@@ -162,6 +162,18 @@ jobs:
           m = m.replace("Open @depthmapmobile on Telegram", "Open the native plugin hub", 1)
           menu.write_text(m, encoding="utf-8")
 
+          # Capture live references from the main editor composition (not the
+          # clipboard sheet) so the plugin can inspect the actual selected layers.
+          host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
+          hs = host.read_text(encoding="utf-8")
+          bind_call = "invoke-static/range {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+          bridge_call = "invoke-static {v4, v7, v8, v28}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+          if bind_call not in hs:
+              raise SystemExit("Main editor live-reference bind call not found in WHNQv")
+          if bridge_call not in hs:
+              hs = hs.replace(bind_call, bind_call + "\\n    " + bridge_call, 1)
+          host.write_text(hs, encoding="utf-8")
+
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
           gh_files = list(Path("work/keyflaw-decoded").glob("smali*/**/GH54Yq.smali"))
@@ -189,7 +201,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$ANDROID_JAR"
           mkdir -p work/plugin-classes dist/plugin-dex
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/PluginsActivity.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -225,6 +237,7 @@ jobs:
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
             matterae-original/android/PluginsActivity.java
+            matterae-original/android/MatterMotionBridge.java
             matterae-original/android/KEYFLAW-ARCHITECTURE.md
             dist/classes5.dex
           if-no-files-found: warn
