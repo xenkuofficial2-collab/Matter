@@ -162,6 +162,36 @@ jobs:
           m = m.replace("Open @depthmapmobile on Telegram", "Open the native plugin hub", 1)
           menu.write_text(m, encoding="utf-8")
 
+          # Suppress the first-launch Telegram promotion without changing
+          # unrelated Telegram import/scanning support elsewhere in Keyflaw.
+          gate = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/firebase/KeyflawGateManager.smali")
+          gs = gate.read_text(encoding="utf-8")
+          sig = ".method public static showFirstLaunchTelegramDialogIfNeeded(Landroid/app/Activity;)V"
+          start = gs.find(sig)
+          if start < 0:
+              raise SystemExit("First-launch Telegram dialog method not found")
+          end = gs.find(".end method", start)
+          if end < 0:
+              raise SystemExit("First-launch Telegram dialog method end not found")
+          replacement = sig + "\\n    .locals 0\\n    return-void\\n.end method"
+          gs = gs[:start] + replacement + gs[end + len(".end method"):]
+          gate.write_text(gs, encoding="utf-8")
+
+          # Opt-in high-quality mode increases the bitrate of the original
+          # H.264 exporter while preserving its requested dimensions and FPS.
+          encoder = Path("work/keyflaw-decoded/smali/QSn8Elr.smali")
+          es = encoder.read_text(encoding="utf-8")
+          marker = ".method public static final v1mQyGQ4(IIII)Landroid/media/MediaFormat;\\n    .locals 1"
+          if marker not in es:
+              raise SystemExit("H.264 MediaFormat factory not found")
+          es = es.replace(marker, marker.replace(".locals 1", ".locals 2"), 1)
+          create = "    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;\\n\\n    move-result-object p0"
+          inject = create + "\\n\\n    move v0, p0\\n    move v1, p1\\n    invoke-static {v0, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I\\n    move-result p2"
+          if create not in es:
+              raise SystemExit("H.264 format creation point not found")
+          es = es.replace(create, inject, 1)
+          encoder.write_text(es, encoding="utf-8")
+
           # Capture live references from the main editor composition (not the
           # clipboard sheet) so the plugin can inspect the actual selected layers.
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
@@ -209,7 +239,7 @@ jobs:
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$ANDROID_JAR"
           mkdir -p work/plugin-classes dist/plugin-dex
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
