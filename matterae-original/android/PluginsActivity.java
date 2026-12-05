@@ -308,7 +308,7 @@ public final class PluginsActivity extends Activity {
             final int compWidth=MatterMotionBridge.compositionWidth(),compHeight=MatterMotionBridge.compositionHeight();
             if(compWidth<=0||compHeight<=0)throw new IllegalStateException("The active composition dimensions are unavailable");
             final double seconds=Double.parseDouble(duration.getText().toString().trim());
-            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds>120)throw new IllegalArgumentException("Enter a duration between 0 and 120 seconds");
+            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
             final int frames=(int)Math.ceil(seconds*60.0),samples=frames+1;
             long estimate=(long)samples*count*12L;
             Runtime runtime=Runtime.getRuntime();
