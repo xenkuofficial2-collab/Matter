@@ -2,6 +2,7 @@ package com.ryn.keyflaw.plugins;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,18 +12,18 @@ import java.util.List;
  * References are weak so opening a plugin cannot keep a closed project alive.
  */
 public final class MatterMotionBridge {
-    private static volatile Object layerList;
-    private static volatile Object transformStore;
-    private static volatile Object keyframeStore;
-    private static volatile Object selectedIdsState;
+    private static volatile WeakReference<Object> layerList = new WeakReference<>(null);
+    private static volatile WeakReference<Object> transformStore = new WeakReference<>(null);
+    private static volatile WeakReference<Object> keyframeStore = new WeakReference<>(null);
+    private static volatile WeakReference<Object> selectedIdsState = new WeakReference<>(null);
 
     private MatterMotionBridge() {}
 
     public static void bind(Object layers, Object transforms, Object keyframes, Object selectedIds) {
-        if (layers != null) layerList = layers;
-        if (transforms != null) transformStore = transforms;
-        if (keyframes != null) keyframeStore = keyframes;
-        if (selectedIds != null) selectedIdsState = selectedIds;
+        if (layers != null) layerList = new WeakReference<>(layers);
+        if (transforms != null) transformStore = new WeakReference<>(transforms);
+        if (keyframes != null) keyframeStore = new WeakReference<>(keyframes);
+        if (selectedIds != null) selectedIdsState = new WeakReference<>(selectedIds);
     }
 
     public static List<String> selectedLayerLabels() {
@@ -51,7 +52,7 @@ public final class MatterMotionBridge {
     }
 
     public static boolean isEditorBound() {
-        return layerList != null && transformStore != null && keyframeStore != null;
+        return layerList.get() != null && transformStore.get() != null && keyframeStore.get() != null;
     }
 
     public static String selectionSummary() {
