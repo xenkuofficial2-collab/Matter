@@ -63,8 +63,16 @@ This is materially better than guessing at project serialization: there is a rea
 - Run #23 first verified the manifest correction. Run #31 includes the same correction alongside the plugin bridge and expanded plugin build.
 - This is static package/manifest verification only. Actual Android PackageManager installation still requires device testing.
 
+## Native keyframe bake implementation (run #46)
+
+- The bridge now invokes Keyflaw's existing `WHNQv.c03f0n(LVUGjXn, LoCgoyQK, String, List<FzZL6>)` import helper. It creates native `fzZL6` samples at 60 Hz and calls the native importer per selected layer.
+- The importer creates `LC9ptsmgBM` records for `kfPosX`, `kfPosY`, `kfPosZ`, `kfRotateX`, `kfRotateY`, and `kfRotate`, then updates the current `LoCgoyQK` transform values. The bridge preserves current Z/rotation values in each sample.
+- Before writing, the bridge backs up those six property tracks and current transform values. On failure it restores them; after success it offers plugin-level undo. This does not enter Keyflaw's own undo stack and the snapshot is in-memory only.
+- The native bake is resource-guarded by estimated heap usage. It has no fixed 3-second/75-frame limit; streaming JSON export remains available for longer bakes.
+- Device validation is still required for reflection resolution, timeline visibility, save/reopen persistence, and plugin-level undo. Do not call the native bake production-ready until those tests pass.
+
 ## Known implementation gaps (do not overstate completion)
 
-- No native Keyflaw keyframe mutation or native timeline bake yet. The bridge captures model references and reads selected layers, but transaction/undo/save semantics and composition coordinate units remain unverified.
+- Composition dimensions and FPS are now read from the live `LlqMEPc2X` object and included in exports. The preview viewport still needs aspect-ratio refinement and on-device coordinate validation.
 - Physics boxes are axis-aligned; circle/box collision is still approximated. The current solver is not full Matter.js.
 - Polygon/silhouette hitboxes, robust collision filters, full constraints, animator stack, shape studio, complete physics timeline, sensor event outputs, generalized plugin registry and public versioned plugin API remain to be implemented.
