@@ -76,6 +76,11 @@ public final class PluginsActivity extends Activity {
         editor=true;page("Matter Motion","Live 2D preview · fixed 60 Hz simulation · adjustable body modes and collision groups.");
         world=new PhysicsView(this);world.setMinimumHeight(dp(270));root.addView(world,new LinearLayout.LayoutParams(-1,dp(290)));
         status=label("Ready · 60 Hz fixed timestep",12,0xffaab6c5);root.addView(status);
+        section("PHYSICS TIMELINE · 60 FPS");
+        TextView timelineLabel=label("Frame 0 · 0.00 s",12,0xffaab6c5);root.addView(timelineLabel);
+        SeekBar timeline=new SeekBar(this);timeline.setMax(600);timeline.setProgress(0);
+        timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){if(u){world.previewAtFrame(n);timelineLabel.setText("Frame "+n+" · "+String.format(java.util.Locale.US,"%.2f s",n/60.0));}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        root.addView(timeline);
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         row.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Simulating":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Reset",()->{world.reset();status.setText("Reset");}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
@@ -107,6 +112,7 @@ public final class PluginsActivity extends Activity {
             final String stamp=String.valueOf(System.currentTimeMillis());
             final File temp=new File(dir,"motion-"+stamp+".tmp");
             final File target=new File(dir,"motion-"+stamp+".kfphysics.json");
+            world.reset();
             final List<Body> snapshot=world.copyBodies();
             final int width=Math.max(1,world.getWidth()),height=Math.max(1,world.getHeight());
             final float floor=height-dp(22),g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
@@ -150,7 +156,8 @@ public final class PluginsActivity extends Activity {
         float gravity=980,bounce=.65f,linkDistance,dragLastX,dragLastY;int mode=0,group=1,selected=-1;long last,dragLastTime;double acc,time;
         PhysicsView(Context c){super(c);setBackgroundColor(0xff151e29);bodies.add(new Body(.28f,.25f,dp(18),false,0,1));bodies.add(new Body(.58f,.12f,dp(24),true,0,1));bodies.add(new Body(.72f,.38f,dp(15),false,0,2));}
         void add(boolean box){bodies.add(new Body(.2f+(bodies.size()%5)*.12f,.12f,dp(box?23:17),box,mode,group));invalidate();}
-        void reset(){for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;}time=0;acc=0;invalidate();}
+        void reset(){for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.collided=false;}time=0;acc=0;last=0;invalidate();}
+        void previewAtFrame(int frame){reset();running=false;int w=Math.max(1,getWidth()),h=Math.max(1,getHeight());float floor=h-dp(22);for(int i=0;i<frame;i++)simulateStep(bodies,1f/60f,w,h,floor,gravity,bounce,linkEnabled,linkDistance);time=frame/60.0;invalidate();}
         @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),floor=h-dp(22);p.setColor(0xff526174);p.setStrokeWidth(dp(2));c.drawLine(dp(8),floor,w-dp(8),floor,p);
             if(running){long now=System.nanoTime();if(last!=0)acc+=Math.min(.05,(now-last)/1e9);last=now;int n=0;while(acc>=1.0/60&&n++<5){step(1f/60,w,floor);acc-=1.0/60;}postInvalidateOnAnimation();}else last=0;
             for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float x=b.x*w,y=b.y*h;p.setStyle(Paint.Style.FILL);p.setColor(b.sensor?0xffaa83e8:(b.mode==1?0xff8292a5:(b.group==1?0xff58b8ee:b.group==2?0xffd39a61:0xff9c8be8)));if(b.box)c.drawRoundRect(new RectF(x-b.r,y-b.r,x+b.r,y+b.r),dp(5),dp(5),p);else c.drawCircle(x,y,b.r,p);p.setTextSize(dp(9));p.setColor(0xff10202d);c.drawText("G"+b.group,x-b.r/2,y+dp(3),p);if(i==selected){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(0xffffffff);c.drawCircle(x,y,b.r+dp(5),p);p.setStyle(Paint.Style.FILL);}if(showMarkers&&b.collided){p.setColor(0xffffd166);p.setStrokeWidth(dp(2));c.drawLine(x-dp(7),y-dp(7),x+dp(7),y+dp(7),p);c.drawLine(x-dp(7),y+dp(7),x+dp(7),y-dp(7),p);}}
@@ -194,6 +201,6 @@ public final class PluginsActivity extends Activity {
                 a.collided=true;b.collided=true;if(a.sensor||b.sensor)continue;boolean ma=!immovable(a),mb=!immovable(b);if(!ma&&!mb)continue;float push=penetration/(ma&&mb?2f:1f);if(ma){a.x-=nx*push/Math.max(1,w);a.y-=ny*push/Math.max(1,h);a.vx-=nx*2f*(1f+bounce);a.vy-=ny*2f*(1f+bounce);}if(mb){b.x+=nx*push/Math.max(1,w);b.y+=ny*push/Math.max(1,h);b.vx+=nx*2f*(1f+bounce);b.vy+=ny*2f*(1f+bounce);}}
             if(linked&&state.size()>1){Body a=state.get(0),b=state.get(1);float dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,d=(float)Math.sqrt(dx*dx+dy*dy);if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;if(!immovable(a)){a.x+=nx*correction/Math.max(1,w);a.y+=ny*correction/Math.max(1,h);}if(!immovable(b)){b.x-=nx*correction/Math.max(1,w);b.y-=ny*correction/Math.max(1,h);}}}
         }
-        @Override public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX(),y=e.getY(),w=Math.max(1,getWidth()),h=Math.max(1,getHeight());if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){float best=Float.MAX_VALUE;selected=-1;for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float dx=b.x*w-x,dy=b.y*h-y,d=(float)Math.sqrt(dx*dx+dy*dy);if(d<best&&d<b.r+dp(14)){best=d;selected=i;}}if(selected>=0){Body b=bodies.get(selected);b.mode=3;dragging=true;dragLastX=x;dragLastY=y;dragLastTime=System.nanoTime();status.setText(selectedSummary());invalidate();}return true;}if(e.getAction()==android.view.MotionEvent.ACTION_MOVE&&dragging&&selected>=0){Body b=bodies.get(selected);long now=System.nanoTime();float dt=Math.max(.001f,(now-dragLastTime)/1e9f);b.vx=(x-dragLastX)/dt;b.vy=(y-dragLastY)/dt;b.x=Math.max(b.r/w,Math.min((w-b.r)/w,x/w));b.y=Math.max(b.r/h,Math.min((h-b.r)/h,y/h));dragLastX=x;dragLastY=y;dragLastTime=now;invalidate();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_UP&&dragging&&selected>=0){bodies.get(selected).mode=0;dragging=false;invalidate();return true;}return true;}
+        @Override public boolean onTouchEvent(android.view.MotionEvent e){float x=e.getX(),y=e.getY(),w=Math.max(1,getWidth()),h=Math.max(1,getHeight());if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){float best=Float.MAX_VALUE;selected=-1;for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float dx=b.x*w-x,dy=b.y*h-y,d=(float)Math.sqrt(dx*dx+dy*dy);if(d<best&&d<b.r+dp(14)){best=d;selected=i;}}if(selected>=0){Body b=bodies.get(selected);b.mode=3;dragging=true;dragLastX=x;dragLastY=y;dragLastTime=System.nanoTime();status.setText(selectedSummary());invalidate();}return true;}if(e.getAction()==android.view.MotionEvent.ACTION_MOVE&&dragging&&selected>=0){Body b=bodies.get(selected);long now=System.nanoTime();float dt=Math.max(.001f,(now-dragLastTime)/1e9f);b.vx=(x-dragLastX)/dt;b.vy=(y-dragLastY)/dt;b.x=Math.max(b.r/w,Math.min((w-b.r)/w,x/w));b.y=Math.max(b.r/h,Math.min((h-b.r)/h,y/h));dragLastX=x;dragLastY=y;dragLastTime=now;invalidate();return true;}if(e.getAction()==android.view.MotionEvent.ACTION_UP&&dragging&&selected>=0){Body b=bodies.get(selected);b.mode=0;b.sx=b.x;b.sy=b.y;dragging=false;invalidate();return true;}return true;}
     }
 }
