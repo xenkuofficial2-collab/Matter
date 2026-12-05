@@ -16,6 +16,10 @@
 
 The scaffold was previously wrong on compile SDK (35), target SDK (35), and version code (1). Its one-activity manifest was a placeholder, not the original manifest. The Gradle export does **not** establish the original Android Gradle Plugin, Kotlin plugin, wrapper, or dependency versions; its generated dependency block is incomplete and must not be treated as authoritative.
 
+## Parallel-install identity change
+
+The recovery scaffold now targets application ID `com.ryn.keyflaw.matterae` while retaining namespace `com.ryn.keyflaw` so recovered class and resource package references remain stable. Its launcher label is `Keyflaw (Matter AE)`. This allows Android to install the rebuilt package beside the original `com.ryn.keyflaw` without replacing the original app or its private data. The new installation will not automatically read the original app's private internal project directory; a user-driven SAF export/import path is needed for project transfer. See [PARALLEL-INSTALL.md](PARALLEL-INSTALL.md). A clean debug build and actual side-by-side device install are still pending. The full restored manifest must also use unique provider authorities, and Firebase/native signer telemetry needs separate validation.
+
 ## Manifest and Android integration
 
 The decoded original manifest declares these app permissions (plus AndroidX/Google-generated declarations):
