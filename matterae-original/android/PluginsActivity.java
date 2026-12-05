@@ -63,9 +63,10 @@ public final class PluginsActivity extends Activity {
         android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
         boolean enabled=prefs.getBoolean("matter-motion.enabled",true);
         Switch toggle=new Switch(this);toggle.setText("Matter Motion enabled");toggle.setTextColor(0xffe6edf5);toggle.setChecked(enabled);
-        toggle.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("matter-motion.enabled",on).apply());
+        card.addView(label("ID: matter-motion  ·  Host API: 1.0  ·  Preview / sensors / constraints / keyframe export",11,0xff8fa2b7));
         card.addView(toggle);
-        Button open=action("Open physics editor",this::physics);open.setEnabled(enabled);toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
+        Button open=action("Open physics editor",this::physics);open.setEnabled(enabled);
+        toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
         card.addView(open);root.addView(card);
         section("LIVE KEYFLAW PROJECT");
         root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
@@ -133,7 +134,7 @@ public final class PluginsActivity extends Activity {
                     });
                 } catch(Exception ex) {
                     temp.delete();
-                    runOnUiThread(()->status.setText("Export failed: "+ex.getMessage()));
+                    runOnUiThread(()->status.setText(cancelExport?"Bake cancelled":"Export failed: "+ex.getMessage()));
                 }
             },"MatterMotionBake");
             exportThread.start();
@@ -143,7 +144,8 @@ public final class PluginsActivity extends Activity {
     private interface Progress { void update(int frame,int total); }
     private interface CancelCheck { boolean cancelled(); }
 
-    @Override public void onBackPressed(){if(editor)home();else super.onBackPressed();}
+    @Override protected void onDestroy(){cancelExport=true;super.onDestroy();}
+    @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
         float x,y,vx,vy,r,sx,sy;boolean box,sensor,collided;int mode,group;
