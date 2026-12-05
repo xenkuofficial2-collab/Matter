@@ -1401,6 +1401,17 @@ public final class PluginsActivity extends Activity {
             return null;
         }
 
+        private float collisionArea(Body body) {
+            double area=0d;
+            if(body.localConvexParts!=null&&body.localConvexParts.length>0) {
+                for(float[] part:body.localConvexParts)
+                    if(part!=null&&part.length>=6)area+=Math.abs(polygonArea(part));
+            }
+            if(area<1d)area=body.localPolygon==null
+                    ?body.halfW*body.halfH*4f:Math.abs(polygonArea(body.localPolygon));
+            return (float)Math.max(1d,area);
+        }
+
         private MatterMotionEngine.Body engineBody(Body b){
             String id=b.targetLayerId==null?"layer-"+System.identityHashCode(b):b.targetLayerId;
             MatterMotionEngine.Body e=new MatterMotionEngine.Body(id,b.x,b.y,b.halfW,b.halfH);
@@ -1409,7 +1420,7 @@ public final class PluginsActivity extends Activity {
             e.sleeping=b.sleeping;e.flipX=b.flipX;e.flipY=b.flipY;e.gravityScale=gravityScale;
             e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
             e.restitution=b.bounciness;e.friction=b.frictionFactor;e.staticFriction=b.frictionFactor;e.airFriction=b.airResistance;
-            float shapeArea=b.localPolygon==null?b.halfW*b.halfH*4f:Math.abs(polygonArea(b.localPolygon));
+            float shapeArea=collisionArea(b);
             e.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,b.weight));
             e.setPolygon(b.localPolygon,b.localConvexParts);
             return e;
@@ -1462,7 +1473,7 @@ public final class PluginsActivity extends Activity {
                     target.gravityScale=gravityScale;target.restitution=source.bounciness;
                     target.friction=source.frictionFactor;target.staticFriction=source.frictionFactor;
                     target.airFriction=source.airResistance;target.flipX=source.flipX;target.flipY=source.flipY;
-                    float shapeArea=source.localPolygon==null?source.halfW*source.halfH*4f:Math.abs(polygonArea(source.localPolygon));
+                    float shapeArea=collisionArea(source);
                     target.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,source.weight));
                 }
                 engine.stepFrame(dt);
