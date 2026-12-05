@@ -156,4 +156,54 @@ class KeyFlowDistributionTest {
         assertNotSame(original, result)
         assertEquals(listOf(0, 20, 29, 30), result.tracks.single().keyframes.map { it.frame })
     }
+
+    @Test
+    fun selectedLayerScopeDoesNotChangeOtherLayers() {
+        val first = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        ))).copy(id = "first")
+        val second = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        ))).copy(id = "second")
+        val project = EditorProject(
+            composition = Composition(durationFrames = 60),
+            layers = listOf(first, second),
+            selectedLayerId = "first"
+        )
+        val result = KeyFlowDistribution.applyToProject(
+            project, 50, "first", options = KeyFlowOptions(scope = KeyFlowScope.SELECTED_LAYER)
+        )
+        assertEquals(listOf(0, 1, 7, 19, 40), result.layers[0].tracks.single().keyframes.map { it.frame })
+        assertEquals(second, result.layers[1])
+    }
+
+    @Test
+    fun allUnlockedLayerScopeSkipsLockedLayers() {
+        val unlockedA = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        ))).copy(id = "a")
+        val unlockedB = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        ))).copy(id = "b")
+        val locked = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        ))).copy(id = "locked", locked = true)
+        val project = EditorProject(
+            composition = Composition(durationFrames = 60),
+            layers = listOf(unlockedA, unlockedB, locked),
+            selectedLayerId = "a"
+        )
+        val result = KeyFlowDistribution.applyToProject(
+            project, 50, "a", options = KeyFlowOptions(scope = KeyFlowScope.ALL_UNLOCKED_LAYERS)
+        )
+        val expectedFrames = listOf(0, 1, 7, 19, 40)
+        assertEquals(expectedFrames, result.layers[0].tracks.single().keyframes.map { it.frame })
+        assertEquals(expectedFrames, result.layers[1].tracks.single().keyframes.map { it.frame })
+        assertEquals(locked, result.layers[2])
+    }
 }

@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
+import android.widget.FrameLayout
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -30,6 +31,7 @@ import com.ryn.keyflaw.editor.KeyFlowCurve
 import com.ryn.keyflaw.editor.KeyFlowDistribution
 import com.ryn.keyflaw.editor.KeyFlowEffect
 import com.ryn.keyflaw.editor.KeyFlowOptions
+import com.ryn.keyflaw.editor.KeyFlowScope
 import com.ryn.keyflaw.editor.KeyFlowPreset
 import com.ryn.keyflaw.editor.KeyFlowPresetCatalog
 import com.ryn.keyflaw.editor.KeyFlowPreferences
@@ -75,6 +77,7 @@ class EditorActivity : Activity() {
     private lateinit var keyFlowSlider: SeekBar
     private var keyFlowAmount: Int = 0
     private var keyFlowSelection: Set<KeyframeAddress>? = null
+    private var activeProperty: String? = null
     private var keyFlowSessionBase: EditorProject? = null
     private var keyFlowSessionSelection: Set<KeyframeAddress>? = null
     private var keyFlowPreferences: KeyFlowPreferences = KeyFlowPreferences()
@@ -115,7 +118,7 @@ class EditorActivity : Activity() {
         root.addView(topBar())
         root.addView(heading("COMPOSITION"))
         preview = PreviewView().apply { setBackgroundColor(0xFF090B10.toInt()) }
-        root.addView(preview, LinearLayout.LayoutParams(-1, 0, 1.25f).apply {
+        root.addView(preview, LinearLayout.LayoutParams(-1, dp(220)).apply {
             topMargin = dp(8); bottomMargin = dp(10)
         })
         root.addView(heading("LAYERS"))
@@ -125,7 +128,7 @@ class EditorActivity : Activity() {
             setBackgroundColor(panel)
         }
         layersScroll.addView(layerList())
-        root.addView(layersScroll, LinearLayout.LayoutParams(-1, 0, 0.85f).apply {
+        root.addView(layersScroll, LinearLayout.LayoutParams(-1, dp(132)).apply {
             topMargin = dp(6); bottomMargin = dp(10)
         })
         root.addView(heading("TIMELINE"))
@@ -133,7 +136,12 @@ class EditorActivity : Activity() {
         root.addView(keyFlowPanel())
         root.addView(heading("TRANSFORM"))
         root.addView(transformPanel())
-        setContentView(root)
+        val page = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(root, ScrollView.LayoutParams(-1, -2))
+        }
+        setContentView(page)
         refreshPreview()
     }
 
@@ -183,8 +191,8 @@ class EditorActivity : Activity() {
                     setOnLongClickListener { renameLayer(layer); true }
                 }
                 addView(nameView, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(smallButton("↑") { reorderLayer(layer.id, -1) })
-                addView(smallButton("↓") { reorderLayer(layer.id, 1) })
+                addView(smallButton("↑") { reorderLayer(layer.id, 1) })
+                addView(smallButton("↓") { reorderLayer(layer.id, -1) })
                 addView(smallButton(if (layer.locked) "Unlock" else "Lock") {
                     updateLayer(layer.id) { it.copy(locked = !it.locked) }
                 })
@@ -232,27 +240,54 @@ class EditorActivity : Activity() {
             playButton = smallButton("Play") { togglePlayback() }
             addView(playButton)
             addView(smallButton("＋ Transform Keys") { addTransformKeyframes() })
-            addView(label("X/Y · Scale · Rotation · Opacity", 11f, muted, false).apply {
+            addView(smallButton("＋ Property") { addCustomPropertyTrack() })
+        })
+        addView(LinearLayout(this@EditorActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(smallButton("＋ Key") { addKeyframeToActiveProperty() })
+            addView(smallButton("Delete keys") { deleteSelectedKeyframes() })
+            addView(label("Tap marker to select/seek; tap name to edit value", 9f, muted, false).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), 0, 0, 0)
+                setPadding(dp(4), 0, 0, 0)
             })
         })
     }
 
-    /** Compact native adaptation of the original KeyFlow title, L-R slider and status. */
+    /** Android layout matching upstream KeyFlow: centered title, L/slider/R row, status line. */
     private fun keyFlowPanel(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        setBackgroundColor(panel)
-        addView(label("KeyFlow", 15f, text, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(6)) })
+        background = GradientDrawable().apply {
+            setColor(panel)
+            cornerRadius = dp(8).toFloat()
+            setStroke(dp(1), 0xFF353D50.toInt())
+        }
+        addView(FrameLayout(this@EditorActivity).apply {
+            addView(label("KeyFlow", 15f, text, true).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            }, FrameLayout.LayoutParams(-1, dp(28), Gravity.CENTER))
+            addView(label("⚙", 15f, muted, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "KeyFlow options"
+                setPadding(dp(8), 0, dp(4), 0)
+                setOnClickListener { showKeyFlowOptionsDialog() }
+            }, FrameLayout.LayoutParams(dp(36), dp(28), Gravity.END or Gravity.CENTER_VERTICAL))
+        }, LinearLayout.LayoutParams(-1, dp(28)))
         addView(LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(label("L", 12f, muted, true).apply { gravity = Gravity.CENTER })
+            addView(label("L", 12f, muted, true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(20), dp(34)).apply { marginEnd = dp(8) })
             keyFlowSlider = SeekBar(this@EditorActivity).apply {
                 max = 200
                 progress = 100 + keyFlowAmount
+                splitTrack = false
                 contentDescription = "KeyFlow timing distribution from left to right"
+                progressTintList = android.content.res.ColorStateList.valueOf(accent)
+                thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF465064.toInt())
+                setPadding(dp(4), 0, dp(4), 0)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
                         if (!fromUser) return
@@ -264,19 +299,23 @@ class EditorActivity : Activity() {
                     override fun onStopTrackingTouch(seekBar: SeekBar?) { finishKeyFlowGesture() }
                 })
             }
-            addView(keyFlowSlider, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(label("R", 12f, muted, true).apply { gravity = Gravity.CENTER })
+            addView(keyFlowSlider, LinearLayout.LayoutParams(0, dp(34), 1f))
+            addView(label("R", 12f, muted, true).apply { gravity = Gravity.CENTER },
+                LinearLayout.LayoutParams(dp(20), dp(34)).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(4)
         })
         keyFlowStatus = label(keyFlowReadyStatus(), 11f, muted, false).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(2))
+            maxLines = 1
+            setPadding(dp(2), dp(4), dp(2), dp(2))
         }
-        addView(keyFlowStatus)
-        addView(label("Options", 10f, accent, true).apply {
-            gravity = Gravity.END
-            setPadding(dp(8), dp(3), dp(4), dp(3))
-            setOnClickListener { showKeyFlowOptionsDialog() }
-        })
+        addView(keyFlowStatus, LinearLayout.LayoutParams(-1, dp(24)))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(8)
+        }
     }
 
     private fun keyFlowAvailableKeys(layer: EditorLayer?): Set<KeyframeAddress> =
@@ -287,14 +326,31 @@ class EditorActivity : Activity() {
         return keyFlowSelection?.intersect(available) ?: available
     }
 
+    private fun keyFlowScopedLayers(layers: List<EditorLayer> = project.layers): List<EditorLayer> =
+        when (keyFlowPreferences.options.scope) {
+            KeyFlowScope.SELECTED_LAYER -> layers.filter { it.id == selectedId }
+            KeyFlowScope.ALL_UNLOCKED_LAYERS -> layers.filterNot { it.locked }
+        }
+
+    private fun keyFlowScopeTargetCount(): Int {
+        val available = keyFlowScopedLayers().flatMap { keyFlowAvailableKeys(it) }.toSet()
+        val targets = keyFlowSelection?.let { available.intersect(it) } ?: available
+        return targets.map { it.frame }.distinct().size
+    }
+
     private fun keyFlowReadyStatus(): String {
         val layer = selectedLayer() ?: return "Ready. Select keyframes to begin."
-        if (layer.locked) return "Selected layer is locked."
-        val count = keyFlowTargets(layer).map { it.frame }.distinct().size
+        val scoped = keyFlowScopedLayers()
+        if (scoped.isEmpty()) return "No unlocked layers are available."
+        if (keyFlowPreferences.options.scope == KeyFlowScope.SELECTED_LAYER && layer.locked) {
+            return "Selected layer is locked."
+        }
+        val count = keyFlowScopeTargetCount()
+        val scopeText = if (keyFlowPreferences.options.scope == KeyFlowScope.ALL_UNLOCKED_LAYERS) "all unlocked layers" else layer.name
         return when {
             count == 0 -> "Ready. Select keyframes to begin."
             count < 3 -> "Select at least three keyframe times."
-            else -> "Ready. Drag to redistribute selected keyframes."
+            else -> "Ready on " + scopeText + ". Drag to redistribute."
         }
     }
 
@@ -305,8 +361,15 @@ class EditorActivity : Activity() {
 
     private fun beginKeyFlowSession(): Boolean {
         val layer = selectedLayer() ?: run { updateKeyFlowStatus("Select a layer first."); return false }
-        if (layer.locked) { updateKeyFlowStatus("Unlock this layer before changing keyframes."); return false }
-        if (keyFlowTargets(layer).map { it.frame }.distinct().size < 3) {
+        if (keyFlowPreferences.options.scope == KeyFlowScope.SELECTED_LAYER && layer.locked) {
+            updateKeyFlowStatus("Unlock this layer before changing keyframes.")
+            return false
+        }
+        if (keyFlowScopedLayers().isEmpty()) {
+            updateKeyFlowStatus("No unlocked layers are available.")
+            return false
+        }
+        if (keyFlowScopeTargetCount() < 3) {
             updateKeyFlowStatus("Select at least three keyframe times.")
             return false
         }
@@ -337,19 +400,23 @@ class EditorActivity : Activity() {
         val base = keyFlowSessionBase ?: return
         val id = selectedId ?: return
         val oldLayer = base.layers.firstOrNull { it.id == id } ?: return
-        val newLayer = runCatching {
-            KeyFlowDistribution.apply(oldLayer, amount, base.composition.durationFrames,
-                keyFlowSessionSelection, keyFlowPreferences.options, playhead)
+        val updatedProject = runCatching {
+            KeyFlowDistribution.applyToProject(
+                base, amount, id, keyFlowSessionSelection, keyFlowPreferences.options, playhead
+            )
         }.getOrElse {
-            project = base
-            updateKeyFlowStatus("KeyFlow could not apply: ${it.message ?: "invalid selection"}")
+            project = base.copy(playheadFrame = playhead)
+            updateKeyFlowStatus("KeyFlow could not apply: " + (it.message ?: "invalid selection"))
             refreshPreview()
             return
         }
-        project = base.copy(layers = base.layers.map { if (it.id == id) newLayer else it })
-        if (keyFlowSessionSelection != null) keyFlowSelection = remapKeyFlowSelection(oldLayer, newLayer, keyFlowSessionSelection!!)
+        project = updatedProject
+        val newLayer = project.layers.firstOrNull { it.id == id } ?: oldLayer
+        if (keyFlowSessionSelection != null) {
+            keyFlowSelection = remapKeyFlowSelection(oldLayer, newLayer, keyFlowSessionSelection!!)
+        }
         updateKeyFlowStatus(if (amount == 0) "Compression: 0% (Original spacing)"
-            else "Compression: ${kotlin.math.abs(amount)}% toward ${if (amount > 0) "Right" else "Left"}")
+            else "Compression: " + kotlin.math.abs(amount) + "% toward " + (if (amount > 0) "Right" else "Left"))
         refreshPreview()
     }
 
@@ -370,7 +437,7 @@ class EditorActivity : Activity() {
 
     private fun resetKeyFlow() {
         val base = keyFlowSessionBase ?: run { updateKeyFlowStatus("There is no active adjustment to reset."); return }
-        project = base
+        project = project.copy(layers = base.layers, playheadFrame = playhead)
         if (project != history.current) history.commit(project)
         keyFlowSelection = keyFlowSessionSelection
         clearKeyFlowSession()
@@ -447,6 +514,10 @@ class EditorActivity : Activity() {
             KeyFlowEffect.values().indexOf(keyFlowPreferences.options.effect)) {
             updateKeyFlowOptions(keyFlowPreferences.options.copy(effect = KeyFlowEffect.values()[it]))
             curve.invalidate()
+        })
+        body.addView(keyFlowSpinner("Scope", listOf("Selected layer", "All unlocked layers"),
+            KeyFlowScope.values().indexOf(keyFlowPreferences.options.scope)) {
+            updateKeyFlowOptions(keyFlowPreferences.options.copy(scope = KeyFlowScope.values()[it]))
         })
         val cascade = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -575,11 +646,187 @@ class EditorActivity : Activity() {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(label(track.property, 10f, muted, true), LinearLayout.LayoutParams(dp(76), dp(28)))
+                val propertyName = label(track.property, 10f, muted, true).apply {
+                    isClickable = true
+                    contentDescription = "Edit " + track.property + " value at frame " + playhead
+                    setOnClickListener {
+                        activeProperty = track.property
+                        editPropertyKeyAtPlayhead(track.property)
+                    }
+                    setOnLongClickListener {
+                        deletePropertyTrack(track.property)
+                        true
+                    }
+                }
+                addView(propertyName, LinearLayout.LayoutParams(dp(76), dp(28)))
                 addView(PropertyKeyStrip(track.property), LinearLayout.LayoutParams(0, dp(28), 1f))
             }
             keyframeTracksContainer.addView(row, LinearLayout.LayoutParams(-1, dp(30)))
         }
+        if (activeProperty == null || layer.tracks.none { it.property == activeProperty }) {
+            activeProperty = layer.tracks.firstOrNull()?.property
+        }
+    }
+
+    private fun addCustomPropertyTrack() {
+        val layer = selectedLayer() ?: return
+        if (layer.locked) {
+            Toast.makeText(this, "Unlock this layer before adding a property.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+        val nameInput = EditText(this).apply {
+            hint = "Property name"
+            setSingleLine(true)
+        }
+        val valueInput = EditText(this).apply {
+            hint = "Initial numeric value"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setSingleLine(true)
+        }
+        body.addView(nameInput)
+        body.addView(valueInput)
+        AlertDialog.Builder(this).setTitle("Add numeric property")
+            .setView(body)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Add") { _, _ ->
+                val name = nameInput.text.toString().trim()
+                val value = valueInput.text.toString().trim().toFloatOrNull()
+                if (name.isBlank() || layer.tracks.any { it.property.equals(name, true) }) {
+                    Toast.makeText(this, "Enter a unique property name.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                if (value == null || !value.isFinite()) {
+                    Toast.makeText(this, "Enter a finite numeric value.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val track = PropertyTrack(name, listOf(Keyframe(playhead, value, Interpolation.EASE_IN_OUT)))
+                activeProperty = name
+                commit(project.copy(layers = project.layers.map {
+                    if (it.id == layer.id) it.copy(tracks = it.tracks + track) else it
+                }))
+                keyFlowSelection = setOf(KeyframeAddress(name, playhead))
+                refreshEditor()
+            }.show()
+    }
+
+    private fun editPropertyKeyAtPlayhead(property: String) {
+        val layer = selectedLayer() ?: return
+        if (layer.locked) {
+            Toast.makeText(this, "Unlock this layer before editing keys.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val track = layer.tracks.firstOrNull { it.property == property } ?: return
+        val existing = track.keyframes.firstOrNull { it.frame == playhead }
+        val initial = existing?.value ?: track.valueAt(playhead.toFloat(), 0f)
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(initial.toString())
+            setSelection(text.length)
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this).setTitle(property + " · frame " + playhead)
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                val value = input.text.toString().trim().toFloatOrNull()
+                if (value == null || !value.isFinite()) {
+                    Toast.makeText(this, "Enter a finite numeric value.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val currentLayer = selectedLayer() ?: return@setPositiveButton
+                val currentTrack = currentLayer.tracks.firstOrNull { it.property == property } ?: return@setPositiveButton
+                val currentKey = currentTrack.keyframes.firstOrNull { it.frame == playhead }
+                val updatedTrack = currentTrack.upsert(
+                    Keyframe(playhead, value, currentKey?.interpolation ?: Interpolation.EASE_IN_OUT)
+                )
+                activeProperty = property
+                commit(project.copy(layers = project.layers.map { candidate ->
+                    if (candidate.id == currentLayer.id) candidate.copy(tracks = candidate.tracks.map {
+                        if (it.property == property) updatedTrack else it
+                    }) else candidate
+                }))
+                keyFlowSelection = setOf(KeyframeAddress(property, playhead))
+                refreshEditor()
+            }.show()
+    }
+
+    private fun addKeyframeToActiveProperty() {
+        val property = activeProperty ?: run {
+            updateKeyFlowStatus("Select a property track first.")
+            return
+        }
+        val layer = selectedLayer() ?: return
+        if (layer.locked) {
+            updateKeyFlowStatus("Unlock this layer before adding keys.")
+            return
+        }
+        val track = layer.tracks.firstOrNull { it.property == property } ?: return
+        if (track.keyframes.any { it.frame == playhead }) {
+            updateKeyFlowStatus(property + " already has a key at frame " + playhead + ".")
+            return
+        }
+        val value = track.valueAt(playhead.toFloat(), 0f)
+        val updatedTrack = track.upsert(Keyframe(playhead, value, Interpolation.EASE_IN_OUT))
+        commit(project.copy(layers = project.layers.map { candidate ->
+            if (candidate.id == layer.id) candidate.copy(tracks = candidate.tracks.map {
+                if (it.property == property) updatedTrack else it
+            }) else candidate
+        }))
+        keyFlowSelection = setOf(KeyframeAddress(property, playhead))
+        refreshEditor()
+    }
+
+    private fun deleteSelectedKeyframes() {
+        val selected = keyFlowSelection ?: run {
+            updateKeyFlowStatus("Choose specific markers before deleting keys.")
+            return
+        }
+        if (selected.isEmpty()) {
+            updateKeyFlowStatus("No keyframes are selected.")
+            return
+        }
+        val layer = selectedLayer() ?: return
+        if (layer.locked) {
+            updateKeyFlowStatus("Unlock this layer before deleting keys.")
+            return
+        }
+        val remainingTracks = layer.tracks.mapNotNull { track ->
+            val remaining = track.keyframes.filterNot {
+                KeyframeAddress(track.property, it.frame) in selected
+            }
+            if (remaining.isEmpty()) null else track.copy(keyframes = remaining)
+        }
+        if (remainingTracks == layer.tracks) return
+        activeProperty = remainingTracks.firstOrNull()?.property
+        commit(project.copy(layers = project.layers.map {
+            if (it.id == layer.id) it.copy(tracks = remainingTracks) else it
+        }))
+        keyFlowSelection = emptySet()
+        refreshEditor()
+        updateKeyFlowStatus("Selected keyframes deleted. Press Undo to restore.")
+    }
+
+    private fun deletePropertyTrack(property: String) {
+        val layer = selectedLayer() ?: return
+        if (layer.locked) return
+        AlertDialog.Builder(this).setTitle("Delete property track")
+            .setMessage("Delete the " + property + " track and all of its keys?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                val currentLayer = selectedLayer() ?: return@setPositiveButton
+                commit(project.copy(layers = project.layers.map {
+                    if (it.id == currentLayer.id) it.copy(tracks = it.tracks.filterNot { t -> t.property == property }) else it
+                }))
+                if (activeProperty == property) activeProperty = selectedLayer()?.tracks?.firstOrNull()?.property
+                keyFlowSelection = emptySet()
+                refreshEditor()
+            }.show()
     }
 
     private fun transformPanel() = LinearLayout(this).apply {
@@ -608,10 +855,13 @@ class EditorActivity : Activity() {
             val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
             changeSelectedTransform(current.copy(rotation = value.toFloat()))
         }
-        addSliderRow(this, "Scale", 25, 300, (displayed.scale.x * 100).toInt().coerceIn(25, 300)) { value ->
+        addSliderRow(this, "Scale X", 1, 500, (displayed.scale.x * 100).toInt().coerceIn(1, 500)) { value ->
             val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
-            val scale = value / 100f
-            changeSelectedTransform(current.copy(scale = Vec2(scale, scale)))
+            changeSelectedTransform(current.copy(scale = current.scale.copy(x = value / 100f)))
+        }
+        addSliderRow(this, "Scale Y", 1, 500, (displayed.scale.y * 100).toInt().coerceIn(1, 500)) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
+            changeSelectedTransform(current.copy(scale = current.scale.copy(y = value / 100f)))
         }
         addSliderRow(this, "Opacity", 0, 100, (displayed.opacity * 100).toInt()) { value ->
             val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
@@ -808,6 +1058,7 @@ class EditorActivity : Activity() {
     override fun onPause() {
         if (::history.isInitialized) {
             finishKeyFlowGesture()
+            if (project != history.current) history.commit(project)
             saveProject(showToast = false)
         }
         super.onPause()
@@ -890,18 +1141,29 @@ class EditorActivity : Activity() {
                     val inset = dp(5).toFloat()
                     val usable = (width - inset * 2).coerceAtLeast(1f)
                     val last = (project.composition.durationFrames - 1).coerceAtLeast(1)
-                    val nearest = frames().minByOrNull { kotlin.math.abs(inset + usable * it / last - event.x) }
-                    if (nearest != null) {
-                        val x = inset + usable * nearest / last
-                        if (kotlin.math.abs(x - event.x) <= dp(20)) {
-                            val address = KeyframeAddress(property, nearest)
-                            val active = keyFlowSelection ?: emptySet()
-                            keyFlowSelection = if (address in active) active - address else active + address
-                            clearKeyFlowSession()
-                            updateKeyFlowStatus()
-                            performClick()
-                        }
+                    val touchedFrame = (((event.x - inset) / usable) * last).toInt().coerceIn(0, last)
+                    val nearest = frames().minByOrNull {
+                        kotlin.math.abs(inset + usable * it / last - event.x)
                     }
+                    val hit = nearest?.takeIf {
+                        kotlin.math.abs(inset + usable * it / last - event.x) <= dp(20)
+                    }
+                    activeProperty = property
+                    playhead = hit ?: touchedFrame
+                    project = project.copy(playheadFrame = playhead)
+                    if (::timelineSeekBar.isInitialized) timelineSeekBar.progress = playhead
+                    if (::frameCounter.isInitialized) {
+                        frameCounter.text = "Frame " + playhead + " / " + (project.composition.durationFrames - 1)
+                    }
+                    if (hit != null) {
+                        val address = KeyframeAddress(property, hit)
+                        val active = keyFlowSelection ?: emptySet()
+                        keyFlowSelection = if (address in active) active - address else active + address
+                        clearKeyFlowSession()
+                    }
+                    updateKeyFlowStatus()
+                    performClick()
+                    refreshEditor()
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> return true

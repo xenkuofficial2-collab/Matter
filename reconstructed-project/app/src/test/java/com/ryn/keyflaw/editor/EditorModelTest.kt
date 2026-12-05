@@ -156,4 +156,19 @@ class EditorModelTest {
         )
     }
 
+
+    @Test
+    fun holdInterpolationSwitchesToNextValueAtTheExactKeyframe() {
+        val track = PropertyTrack("opacity", listOf(
+            Keyframe(0, 0.2f, Interpolation.HOLD),
+            Keyframe(10, 0.8f, Interpolation.LINEAR)
+        ))
+        assertEquals(0.2f, track.valueAt(9.999f, 0f), 0.001f)
+        assertEquals(0.8f, track.valueAt(10f, 0f), 0.001f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun nonFiniteTransformValuesAreRejected() {
+        Transform(position = Vec2(Float.NaN, 0f)).normalized()
+    }
 }

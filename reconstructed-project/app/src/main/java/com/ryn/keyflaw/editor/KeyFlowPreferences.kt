@@ -78,13 +78,15 @@ object KeyFlowPreferencesCodec {
         put("anchor", options.anchor.name)
         put("effect", options.effect.name)
         put("cascadeFrames", options.cascadeFrames)
+        put("scope", options.scope.name)
     }
 
     private fun decodeOptions(json: JSONObject) = KeyFlowOptions(
         curve = enumOrDefault(json.optString("curve"), KeyFlowCurve.POWER),
         anchor = enumOrDefault(json.optString("anchor"), KeyFlowAnchor.RANGE_EDGES),
         effect = enumOrDefault(json.optString("effect"), KeyFlowEffect.STANDARD),
-        cascadeFrames = json.optInt("cascadeFrames", 3).coerceIn(0, 24)
+        cascadeFrames = json.optInt("cascadeFrames", 3).coerceIn(0, 24),
+        scope = enumOrDefault(json.optString("scope"), KeyFlowScope.SELECTED_LAYER)
     )
 
     private fun encodePreset(preset: KeyFlowPreset) = JSONObject().apply {

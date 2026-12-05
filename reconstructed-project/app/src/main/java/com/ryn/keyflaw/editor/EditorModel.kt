@@ -22,11 +22,19 @@ data class Transform(
     val opacity: Float = 1f,
     val anchor: Vec2 = Vec2()
 ) {
-    fun normalized(): Transform = copy(
-        scale = Vec2(scale.x.coerceIn(0.001f, 1000f), scale.y.coerceIn(0.001f, 1000f)),
-        rotation = rotation.normalizedDegrees(),
-        opacity = opacity.coerceIn(0f, 1f)
-    )
+    fun normalized(): Transform {
+        require(
+            position.x.isFinite() && position.y.isFinite() &&
+                scale.x.isFinite() && scale.y.isFinite() &&
+                rotation.isFinite() && opacity.isFinite() &&
+                anchor.x.isFinite() && anchor.y.isFinite()
+        ) { "Transform values must be finite." }
+        return copy(
+            scale = Vec2(scale.x.coerceIn(0.001f, 1000f), scale.y.coerceIn(0.001f, 1000f)),
+            rotation = rotation.normalizedDegrees(),
+            opacity = opacity.coerceIn(0f, 1f)
+        )
+    }
 
     companion object {
         private fun Float.normalizedDegrees(): Float {
@@ -61,9 +69,14 @@ data class PropertyTrack(val property: String, val keyframes: List<Keyframe>) {
 
     fun valueAt(frame: Float, fallback: Float): Float {
         if (keyframes.isEmpty()) return fallback
-        if (frame <= keyframes.first().frame) return keyframes.first().value
-        if (frame >= keyframes.last().frame) return keyframes.last().value
-        val rightIndex = keyframes.indexOfFirst { it.frame >= frame }
+        if (!frame.isFinite()) return fallback
+        // A keyframe's exact time must expose its own value. In particular, a
+        // HOLD segment ends immediately before the next keyframe, not on it.
+        keyframes.firstOrNull { frame == it.frame.toFloat() }?.let { return it.value }
+        if (frame < keyframes.first().frame) return keyframes.first().value
+        if (frame > keyframes.last().frame) return keyframes.last().value
+        val rightIndex = keyframes.indexOfFirst { it.frame > frame }
+        if (rightIndex <= 0) return keyframes.first().value
         val left = keyframes[rightIndex - 1]
         val right = keyframes[rightIndex]
         if (left.interpolation == Interpolation.HOLD) return left.value

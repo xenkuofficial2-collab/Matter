@@ -60,3 +60,20 @@ The editor evaluates X/Y position, X/Y scale, rotation and opacity tracks at the
 - Existing interpolation is retained when editing a key at the current playhead
 - Keyframe values must be finite, layer property-track names unique, and project keys constrained to the active composition frame range
 - Android CI now queues updates on the same branch rather than cancelling the previous active run
+
+
+## Follow-up deep-audit pass
+
+The Android KeyFlow panel now follows the upstream ScriptUI composition more closely: centered title, left/right slider row, and one centered status line. The options entry remains available as a small gear control so native-only extras do not crowd the original panel surface.
+
+Native improvements in this pass:
+- Exact HOLD boundary evaluation now switches to the next key's value on that key's exact frame.
+- Non-finite transform values are rejected before they enter project state.
+- KeyFlow can run on the selected layer or all unlocked layers; locked layers are always skipped in the multi-layer scope.
+- The phone editor content is vertically scrollable so the lower timeline and transform controls remain reachable on short screens.
+- Position, Scale X, Scale Y, Rotation, and Opacity remain separately editable; Scale X and Scale Y no longer overwrite one another.
+- Property rows support editing the numeric value at the playhead, adding a key at the playhead, deleting explicitly selected keys, and creating/removing custom numeric property tracks.
+- Tapping a timeline track seeks the playhead; tapping close to a marker also toggles that property key's selection.
+- Layer up/down actions now match the reverse order used by the visible layer list.
+
+The upstream repository's own MVP has one slider and status text; curves, anchors, live graph preview, presets, reverse, ripple and cascade remain native extensions, not upstream MVP controls. Full AE recursive property access, AE key-selection state, and JSX/CEP hosting are outside this Android project model.

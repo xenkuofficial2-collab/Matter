@@ -13,7 +13,8 @@ class KeyFlowPreferencesTest {
                 curve = KeyFlowCurve.SINE,
                 anchor = KeyFlowAnchor.PLAYHEAD,
                 effect = KeyFlowEffect.CASCADE,
-                cascadeFrames = 8
+                cascadeFrames = 8,
+                scope = KeyFlowScope.ALL_UNLOCKED_LAYERS
             ),
             customPresets = listOf(
                 KeyFlowPreset(
@@ -36,6 +37,7 @@ class KeyFlowPreferencesTest {
         assertEquals(KeyFlowAnchor.RANGE_EDGES, decoded.options.anchor)
         assertEquals(KeyFlowEffect.STANDARD, decoded.options.effect)
         assertEquals(24, decoded.options.cascadeFrames)
+        assertEquals(KeyFlowScope.SELECTED_LAYER, decoded.options.scope)
     }
 
     @Test

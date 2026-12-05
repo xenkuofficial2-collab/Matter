@@ -10,6 +10,7 @@ import kotlin.math.sin
 enum class KeyFlowCurve { POWER, CUBIC, SINE, SMOOTHSTEP, LINEAR }
 enum class KeyFlowAnchor { RANGE_EDGES, CENTER, PLAYHEAD }
 enum class KeyFlowEffect { STANDARD, RIPPLE, CASCADE }
+enum class KeyFlowScope { SELECTED_LAYER, ALL_UNLOCKED_LAYERS }
 
 data class KeyframeAddress(val property: String, val frame: Int) {
     init {
@@ -22,7 +23,8 @@ data class KeyFlowOptions(
     val curve: KeyFlowCurve = KeyFlowCurve.POWER,
     val anchor: KeyFlowAnchor = KeyFlowAnchor.RANGE_EDGES,
     val effect: KeyFlowEffect = KeyFlowEffect.STANDARD,
-    val cascadeFrames: Int = 3
+    val cascadeFrames: Int = 3,
+    val scope: KeyFlowScope = KeyFlowScope.SELECTED_LAYER
 ) {
     init { require(cascadeFrames in 0..24) { "Cascade offset must be between 0 and 24 frames." } }
 }
@@ -155,6 +157,34 @@ object KeyFlowDistribution {
             }
         }
         return layer.copy(tracks = redistributedTracks)
+    }
+
+    /**
+     * Apply KeyFlow to the active layer or every unlocked layer in one
+     * immutable project snapshot. Explicit property/frame selections are
+     * matched on every in-scope layer; a null selection means all keys.
+     */
+    fun applyToProject(
+        project: EditorProject,
+        sliderValue: Int,
+        selectedLayerId: String?,
+        selectedKeys: Set<KeyframeAddress>? = null,
+        options: KeyFlowOptions = KeyFlowOptions(),
+        playheadFrame: Int = project.playheadFrame
+    ): EditorProject {
+        val duration = project.composition.durationFrames
+        val activeIds = when (options.scope) {
+            KeyFlowScope.SELECTED_LAYER -> setOfNotNull(selectedLayerId)
+            KeyFlowScope.ALL_UNLOCKED_LAYERS -> project.layers.filterNot { it.locked }.map { it.id }.toSet()
+        }
+        val updatedLayers = project.layers.map { layer ->
+            if (layer.id !in activeIds) layer
+            else apply(layer, sliderValue, duration, selectedKeys, options, playheadFrame)
+        }
+        return project.copy(
+            layers = updatedLayers,
+            playheadFrame = playheadFrame.coerceIn(0, duration - 1)
+        )
     }
 
     /**
