@@ -374,10 +374,14 @@ public final class PluginsActivity extends Activity {
             LinearLayout textCol=new LinearLayout(this);textCol.setOrientation(1);
             TextView title=label(layer.name,14,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
             String kind=layer.layerType==null||layer.layerType.isEmpty()?"LAYER":layer.layerType;
-            String preview=layer.previewSupported
-                    ?(layer.shapePath!=null?"NATIVE SHAPE PATH":("LIVE "+kind+" SOURCE"))
-                    :"SOURCE BOUNDS UNAVAILABLE";
-            TextView id=label(kind+"  ·  "+preview,9,layer.previewSupported?0xffb3c4d5:0xffd1a58f);
+            String preview=layer.shapePath!=null?"NATIVE SHAPE PATH"
+                    :(!layer.sourcePath.isEmpty()?"MEDIA SOURCE"
+                    :(!layer.textContent.isEmpty()?"TEXT SOURCE"
+                    :(layer.previewSupported?"NATIVE SOURCE":"BOUNDS UNAVAILABLE")));
+            String bounds=layer.width>0&&layer.height>0
+                    ?String.format(java.util.Locale.US,"%.0f × %.0f px",layer.width,layer.height)
+                    :"size unknown";
+            TextView id=label(kind+"  ·  "+preview+"  ·  "+bounds,9,layer.previewSupported?0xffb3c4d5:0xffd1a58f);
             textCol.addView(title);textCol.addView(id);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
             TextView mark=label(active?"✓":"+",18,active?0xfff6d8c8:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
@@ -935,7 +939,6 @@ public final class PluginsActivity extends Activity {
 
         void step(float dt,float width,float floor){simulateStep(bodies,dt,width,compH,floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
-        List<Body> copyActiveBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)if(b.physicsEnabled)out.add(b.copy());return out;}
 
         void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,int compositionWidth,int compositionHeight,int compositionFps,Progress progress,CancelCheck cancel)throws Exception {
             int fps=Math.max(1,compositionFps),frames=(int)Math.ceil(seconds*fps);
