@@ -22,6 +22,6 @@
 
 ## Evidence and next steps
 
-See [the detailed recovery findings](../../recovery/RECOVERY-FINDINGS.md), [native/model analysis](../../recovery/NATIVE-AND-MODEL-ANALYSIS.md), and [successful analysis workflow](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). The Actions artifact is named `keyflaw-1.6.0-recovery-analysis`.
+See [the detailed recovery findings](../recovery/RECOVERY-FINDINGS.md), [native/model analysis](../recovery/NATIVE-AND-MODEL-ANALYSIS.md), and [successful analysis workflow](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). The Actions artifact is named `keyflaw-1.6.0-recovery-analysis`.
 
 Next: map obfuscated `p000` classes, inspect JADX failures against smali, recover the Gradle dependency graph, and reconstruct/test the app incrementally. Keep the original extracted APK files unchanged.
