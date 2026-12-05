@@ -52,6 +52,10 @@ public final class PluginsActivity extends Activity {
     private SeekBar layerPaddingControl, layerRoundingControl, layerSimplifyControl;
     private SeekBar animatorStrengthControl, animatorSpeedControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
+    private Spinner layerNewtonTypeControl, layerTriggerSensorControl, layerTriggerLoopControl;
+    private SeekBar layerNewtonGravityControl, layerAngularDampingControl, layerAematicTensionControl, layerAematicDampingControl;
+    private CheckBox layerFixedRotationControl, layerExportContactsControl, layerTeleportableControl;
+    private LinearLayout solverSubstepsControl, timeDividerControl, collisionToleranceControl;
     private boolean syncingLayerControls,syncingWorldControls;
     private CheckBox wallLeftControl,wallTopControl,wallRightControl,wallBottomControl,showOutsideCompControl;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
@@ -113,6 +117,10 @@ public final class PluginsActivity extends Activity {
         world.timeScale=p.getFloat("timeScale",world.timeScale);
         world.sleepThreshold=p.getFloat("sleepThreshold",world.sleepThreshold);
         world.solverIterations=p.getInt("solverIterations",world.solverIterations);
+        world.solverSubsteps=p.getInt("solverSubsteps",world.solverSubsteps);
+        world.timeDivider=p.getFloat("timeDivider",world.timeDivider);
+        world.collisionTolerance=p.getFloat("collisionTolerance",world.collisionTolerance);
+        world.teleportWalls=p.getBoolean("teleportWalls",world.teleportWalls);
         world.wallLeft=p.getBoolean("wallLeft",world.wallLeft);
         world.wallTop=p.getBoolean("wallTop",world.wallTop);
         world.wallRight=p.getBoolean("wallRight",world.wallRight);
@@ -128,14 +136,18 @@ public final class PluginsActivity extends Activity {
                 .putFloat("staticFriction",world.staticFriction).putFloat("airFriction",world.airFriction)
                 .putFloat("timeScale",world.timeScale).putFloat("sleepThreshold",world.sleepThreshold)
                 .putInt("solverIterations",world.solverIterations)
+                .putInt("solverSubsteps",world.solverSubsteps)
+                .putFloat("timeDivider",world.timeDivider)
+                .putFloat("collisionTolerance",world.collisionTolerance)
+                .putBoolean("teleportWalls",world.teleportWalls)
                 .putBoolean("wallLeft",world.wallLeft).putBoolean("wallTop",world.wallTop)
                 .putBoolean("wallRight",world.wallRight).putBoolean("wallBottom",world.wallBottom)
                 .putBoolean("showOutsideComp",world.showOutsideComp).apply();
     }
     private void resetWorldSettings() {
         if(world==null)return;
-        world.applyPreset("default");world.solverIterations=6;
-        world.wallLeft=true;world.wallTop=true;world.wallRight=true;world.wallBottom=true;
+        world.applyPreset("default");world.solverIterations=6;world.solverSubsteps=2;world.timeDivider=1f;world.collisionTolerance=50f;
+        world.teleportWalls=false;world.wallLeft=true;world.wallTop=true;world.wallRight=true;world.wallBottom=true;
         world.showOutsideComp=false;world.liveSession=null;
         persistWorldSettings();syncWorldSettings();world.invalidate();
     }
@@ -152,6 +164,16 @@ public final class PluginsActivity extends Activity {
         body.frictionFactor=p.getFloat(key+"friction",body.frictionFactor);
         body.airResistance=p.getFloat(key+"airResistance",body.airResistance);
         body.mode=p.getInt(key+"mode",body.mode);
+        body.newtonType=p.getInt(key+"newtonType",body.newtonType);
+        body.gravityScale=p.getFloat(key+"gravityScale",body.gravityScale);
+        body.angularDamping=p.getFloat(key+"angularDamping",body.angularDamping);
+        body.aematicTension=p.getFloat(key+"aematicTension",body.aematicTension);
+        body.aematicDamping=p.getFloat(key+"aematicDamping",body.aematicDamping);
+        body.fixedRotation=p.getBoolean(key+"fixedRotation",body.fixedRotation);
+        body.triggerSensorId=p.getString(key+"triggerSensorId",body.triggerSensorId);
+        body.triggerLoopType=p.getInt(key+"triggerLoopType",body.triggerLoopType);
+        body.exportContacts=p.getBoolean(key+"exportContacts",body.exportContacts);
+        body.teleportable=p.getBoolean(key+"teleportable",body.teleportable);
         body.group=p.getInt(key+"group",body.group);
         body.hitboxType=Math.max(0,Math.min(4,p.getInt(key+"hitboxType",body.hitboxType)));
         body.hitboxPadding=Math.max(-50f,Math.min(50f,p.getFloat(key+"hitboxPadding",body.hitboxPadding)));
@@ -169,7 +191,14 @@ public final class PluginsActivity extends Activity {
         getSharedPreferences("matter-motion.layer-physics",MODE_PRIVATE).edit()
                 .putFloat(key+"weight",body.weight).putFloat(key+"bounciness",body.bounciness)
                 .putFloat(key+"friction",body.frictionFactor).putFloat(key+"airResistance",body.airResistance)
-                .putInt(key+"mode",body.mode).putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
+                .putInt(key+"mode",body.mode).putInt(key+"newtonType",body.newtonType)
+                .putFloat(key+"gravityScale",body.gravityScale).putFloat(key+"angularDamping",body.angularDamping)
+                .putFloat(key+"aematicTension",body.aematicTension).putFloat(key+"aematicDamping",body.aematicDamping)
+                .putBoolean(key+"fixedRotation",body.fixedRotation)
+                .putString(key+"triggerSensorId",body.triggerSensorId==null?"":body.triggerSensorId)
+                .putInt(key+"triggerLoopType",body.triggerLoopType)
+                .putBoolean(key+"exportContacts",body.exportContacts).putBoolean(key+"teleportable",body.teleportable)
+                .putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
                 .putFloat(key+"hitboxPadding",body.hitboxPadding).putFloat(key+"cornerRounding",body.cornerRounding)
                 .putInt(key+"colliderDetail",body.colliderDetail)
                 .putBoolean(key+"sensor",body.sensor).putInt(key+"animatorMask",body.animatorMask)
@@ -196,6 +225,9 @@ public final class PluginsActivity extends Activity {
         if(windStrengthControl!=null)windStrengthControl.setProgress(Math.max(0,Math.min(500,Math.round(windStrength))));
         if(sleepThresholdControl!=null)sleepThresholdControl.setProgress(Math.max(0,Math.min(50,Math.round(world.sleepThreshold*10f))));
         if(solverQualityControl!=null)solverQualityControl.setSelection(world.solverIterations<=4?0:(world.solverIterations<=8?1:2));
+        if(solverSubstepsControl!=null)((SeekBar)solverSubstepsControl.getChildAt(1)).setProgress(Math.max(1,Math.min(8,world.solverSubsteps)));
+        if(timeDividerControl!=null)((SeekBar)timeDividerControl.getChildAt(1)).setProgress(Math.max(0,Math.min(100,Math.round((world.timeDivider-.1f)/4.9f*100f))));
+        if(collisionToleranceControl!=null)((SeekBar)collisionToleranceControl.getChildAt(1)).setProgress(Math.max(1,Math.min(100,Math.round(world.collisionTolerance))));
         if(wallLeftControl!=null)wallLeftControl.setChecked(world.wallLeft);
         if(wallTopControl!=null)wallTopControl.setChecked(world.wallTop);
         if(wallRightControl!=null)wallRightControl.setChecked(world.wallRight);
@@ -560,7 +592,7 @@ public final class PluginsActivity extends Activity {
             public void onNothingSelected(android.widget.AdapterView<?> a){}
             public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
                 if(!syncingLayerControls&&world!=null&&world.selected>=0){
-                    Body body=world.bodies.get(world.selected);body.mode=p;
+                    Body body=world.bodies.get(world.selected);body.mode=p;body.newtonType=-1;
                     body.sleeping=(p==2);if(p==0)body.sleeping=false;
                     if(p==3){body.sleeping=false;body.kinematicReleased=false;}
                     persistLayerPhysics(body);world.liveSession=null;world.invalidate();
@@ -582,6 +614,82 @@ public final class PluginsActivity extends Activity {
         });
         layerSelectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));
         inspector.addView(layerSelectors);
+        TextView newtonToggle=label("NEWTON BODY PROPERTIES  +",11,0xffe2baa8);
+        newtonToggle.setTypeface(null,1);newtonToggle.setPadding(dp(4),dp(10),dp(4),dp(7));
+        LinearLayout newtonPanel=new LinearLayout(this);newtonPanel.setOrientation(1);newtonPanel.setVisibility(View.GONE);
+        newtonPanel.addView(label("Newton body types and physical controls. Classic mode preserves existing Matter Motion settings.",10,0xffaeb9c8));
+        layerNewtonTypeControl=new Spinner(this);
+        layerNewtonTypeControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Classic mode","Dynamic","Static","Kinematic","Dormant","AEmatic","Dead","Triggermatic"}));
+        layerNewtonTypeControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(syncingLayerControls||world==null||world.selected<0)return;
+                Body body=world.bodies.get(world.selected);
+                int[] types={-1,MatterMotionEngine.NEWTON_DYNAMIC,MatterMotionEngine.NEWTON_STATIC,
+                    MatterMotionEngine.NEWTON_KINEMATIC,MatterMotionEngine.NEWTON_DORMANT,
+                    MatterMotionEngine.NEWTON_AEMATIC,MatterMotionEngine.NEWTON_DEAD,MatterMotionEngine.NEWTON_TRIGGERMATIC};
+                body.newtonType=types[Math.max(0,Math.min(types.length-1,p))];
+                body.dormantAwake=false;body.triggerActive=false;body.kinematicReleased=false;
+                persistLayerPhysics(body);world.liveSession=null;world.invalidate();
+            }
+        });
+        newtonPanel.addView(layerNewtonTypeControl,new LinearLayout.LayoutParams(-1,dp(40)));
+        LinearLayout newtonRowA=new LinearLayout(this);newtonRowA.setOrientation(0);
+        layerNewtonGravityControl=layerPropertySlider(newtonRowA,"Body gravity scale",400,300,
+            n->updateSelectedBody(body->body.gravityScale=(n-200)/100f));
+        layerAngularDampingControl=layerPropertySlider(newtonRowA,"Angular damping",100,0,
+            n->updateSelectedBody(body->body.angularDamping=n/100f));
+        spaceButtons(newtonRowA);newtonPanel.addView(newtonRowA);
+        LinearLayout newtonRowB=new LinearLayout(this);newtonRowB.setOrientation(0);
+        layerAematicTensionControl=layerPropertySlider(newtonRowB,"AEmatic tension",200,130,
+            n->updateSelectedBody(body->body.aematicTension=n/100f));
+        layerAematicDampingControl=layerPropertySlider(newtonRowB,"AEmatic damping",200,30,
+            n->updateSelectedBody(body->body.aematicDamping=n/100f));
+        spaceButtons(newtonRowB);newtonPanel.addView(newtonRowB);
+        layerFixedRotationControl=worldCheck("Fixed rotation",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.fixedRotation=value);
+        });
+        layerExportContactsControl=worldCheck("Export contacts",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.exportContacts=value);
+        });
+        layerTeleportableControl=worldCheck("Teleportable",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.teleportable=value);
+        });
+        newtonPanel.addView(layerFixedRotationControl);newtonPanel.addView(layerExportContactsControl);newtonPanel.addView(layerTeleportableControl);
+        newtonPanel.addView(label("TRIGGER SENSOR  ·  LOOP TYPE",10,0xffc99f8e));
+        LinearLayout triggerRow=new LinearLayout(this);triggerRow.setOrientation(0);
+        layerTriggerSensorControl=new Spinner(this);
+        layerTriggerSensorControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,triggerSensorLabels()));
+        layerTriggerSensorControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0){
+                    Body body=world.bodies.get(world.selected);
+                    body.triggerSensorId=p<=0?"":projectLayers.get(Math.min(projectLayers.size()-1,p-1)).id;
+                    persistLayerPhysics(body);world.liveSession=null;
+                }
+            }
+        });
+        layerTriggerLoopControl=new Spinner(this);
+        layerTriggerLoopControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Cycle","Pingpong","Offset","Continue"}));
+        layerTriggerLoopControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0)
+                    updateSelectedBody(body->body.triggerLoopType=p);
+            }
+        });
+        triggerRow.addView(layerTriggerSensorControl,new LinearLayout.LayoutParams(0,dp(40),1));
+        triggerRow.addView(layerTriggerLoopControl,new LinearLayout.LayoutParams(0,dp(40),1));
+        newtonPanel.addView(triggerRow);
+        newtonToggle.setOnClickListener(v->{
+            boolean open=newtonPanel.getVisibility()!=View.VISIBLE;
+            newtonPanel.setVisibility(open?View.VISIBLE:View.GONE);
+            newtonToggle.setText(open?"NEWTON BODY PROPERTIES  −":"NEWTON BODY PROPERTIES  +");
+        });
+        inspector.addView(newtonToggle);inspector.addView(newtonPanel);
         root.addView(inspector);
         syncLayerSettings();
 
@@ -624,7 +732,9 @@ public final class PluginsActivity extends Activity {
         jointRow2.addView(action("Rope",()->world.armConstraint(MatterMotionEngine.ConstraintType.ROPE)),new LinearLayout.LayoutParams(0,-2,1));
         jointRow2.addView(action("Pin",()->world.armConstraint(MatterMotionEngine.ConstraintType.PIN)),new LinearLayout.LayoutParams(0,-2,1));
         jointRow2.addView(action("Weld",()->world.armConstraint(MatterMotionEngine.ConstraintType.WELD)),new LinearLayout.LayoutParams(0,-2,1));
-        jointRow2.addView(action("Hitbox",()->{world.cycleSelectedHitbox();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Piston",()->world.armConstraint(MatterMotionEngine.ConstraintType.PISTON)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Pivot",()->world.armConstraint(MatterMotionEngine.ConstraintType.PIVOT)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Wheel",()->world.armConstraint(MatterMotionEngine.ConstraintType.WHEEL)),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(jointRow2);tools.addView(jointRow2);
         LinearLayout jointRow3=new LinearLayout(this);jointRow3.setOrientation(0);
         jointRow3.addView(action("Remove selected joints",()->{world.removeSelectedConstraints();status.setText("Selected layer joints removed");}),new LinearLayout.LayoutParams(0,-2,1));
@@ -683,6 +793,18 @@ public final class PluginsActivity extends Activity {
         solverColumn.addView(solverQualityControl,new LinearLayout.LayoutParams(-1,dp(38)));
         extraRow3.addView(solverColumn,new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow3);advanced.addView(extraRow3);
+        LinearLayout newtonSolverRow=new LinearLayout(this);newtonSolverRow.setOrientation(0);
+        solverSubstepsControl=settingSlider("Newton substeps",8,2,n->{world.solverSubsteps=Math.max(1,n);world.liveSession=null;persistWorldSettings();});
+        timeDividerControl=settingSlider("Time divider",100,18,n->{world.timeDivider=.1f+n*4.9f/100f;world.liveSession=null;persistWorldSettings();});
+        newtonSolverRow.addView(solverSubstepsControl,new LinearLayout.LayoutParams(0,-2,1));
+        newtonSolverRow.addView(timeDividerControl,new LinearLayout.LayoutParams(0,-2,1));
+        advanced.addView(newtonSolverRow);
+        collisionToleranceControl=settingSlider("Collision tolerance",100,50,n->{world.collisionTolerance=Math.max(1,n);world.liveSession=null;persistWorldSettings();});
+        advanced.addView(collisionToleranceControl);
+        CheckBox teleportWalls=worldCheck("Teleportation portals at composition walls",world.teleportWalls,(button,value)->{
+            if(!syncingWorldControls){world.teleportWalls=value;world.liveSession=null;persistWorldSettings();}
+        });
+        advanced.addView(teleportWalls);
         advanced.setVisibility(View.GONE);
         advancedToggle.setOnClickListener(v->{boolean open=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?"ADVANCED PHYSICS  −":"ADVANCED PHYSICS  +");});
         physics.addView(advancedToggle);physics.addView(advanced);
