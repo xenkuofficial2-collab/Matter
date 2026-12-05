@@ -210,20 +210,20 @@ class EditorActivity : Activity() {
             return@apply
         }
         addSliderRow(this, "X", -500, 500, layer.transform.position.x.toInt()) { value ->
-            changeSelectedTransform(layer.transform.copy(position = layer.transform.position.copy(x = value.toFloat())))
+            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(position = (selectedLayer()?.transform ?: layer.transform).position.copy(x = value.toFloat())))
         }
         addSliderRow(this, "Y", -500, 500, layer.transform.position.y.toInt()) { value ->
-            changeSelectedTransform(layer.transform.copy(position = layer.transform.position.copy(y = value.toFloat())))
+            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(position = (selectedLayer()?.transform ?: layer.transform).position.copy(y = value.toFloat())))
         }
         addSliderRow(this, "Rotation", 0, 360, layer.transform.rotation.toInt()) { value ->
-            changeSelectedTransform(layer.transform.copy(rotation = value.toFloat()))
+            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(rotation = value.toFloat()))
         }
         addSliderRow(this, "Scale", 25, 300, (layer.transform.scale.x * 100).toInt().coerceIn(25, 300)) { value ->
             val scale = value / 100f
-            changeSelectedTransform(layer.transform.copy(scale = Vec2(scale, scale)))
+            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(scale = Vec2(scale, scale)))
         }
         addSliderRow(this, "Opacity", 0, 100, (layer.transform.opacity * 100).toInt()) { value ->
-            changeSelectedTransform(layer.transform.copy(opacity = value / 100f))
+            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(opacity = value / 100f))
         }
     }
 
