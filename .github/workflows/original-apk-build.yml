@@ -164,7 +164,7 @@ jobs:
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           test -s dist/Keyflaw-parallel-unsigned.apk
-          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
