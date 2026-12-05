@@ -4,11 +4,14 @@ plugins {
 }
 
 android {
+    // Keep the original namespace so recovered application classes and R
+    // references remain stable. The distinct applicationId allows side-by-side
+    // installation without sharing or overwriting the original app's data.
     namespace = "com.ryn.keyflaw"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.ryn.keyflaw"
+        applicationId = "com.ryn.keyflaw.matterae"
         minSdk = 26
         targetSdk = 36
         versionCode = 42
@@ -16,6 +19,5 @@ android {
     }
 }
 
-// Recovery scaffold only. The original plugin/dependency versions and signing
-// configuration are not established by the APK. Do not treat this as a
-// reproducible original build until dependencies and source are recovered.
+// Recovery scaffold only. The original signing key and complete dependency
+// graph are unavailable; this is not yet a functionally equivalent rebuild.
