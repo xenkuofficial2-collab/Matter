@@ -1,6 +1,7 @@
 package com.ryn.keyflaw
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -8,7 +9,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
-import android.widget.FrameLayout
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -100,6 +101,7 @@ class EditorActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         addView(smallButton("+ Shape") { addLayer(LayerKind.SHAPE) })
         addView(smallButton("+ Text") { addLayer(LayerKind.TEXT) })
+        addView(smallButton("Edit Text") { editSelectedText() })
         addView(smallButton("Delete") { deleteSelected() })
     }
 
@@ -175,6 +177,13 @@ class EditorActivity : Activity() {
         addSliderRow(this, "Y", -500, 500, layer.transform.position.y.toInt()) { value ->
             changeSelectedTransform(layer.transform.copy(position = layer.transform.position.copy(y = value.toFloat())))
         }
+        addSliderRow(this, "Rotation", 0, 360, layer.transform.rotation.toInt()) { value ->
+            changeSelectedTransform(layer.transform.copy(rotation = value.toFloat()))
+        }
+        addSliderRow(this, "Scale", 25, 300, (layer.transform.scale.x * 100).toInt().coerceIn(25, 300)) { value ->
+            val scale = value / 100f
+            changeSelectedTransform(layer.transform.copy(scale = Vec2(scale, scale)))
+        }
         addSliderRow(this, "Opacity", 0, 100, (layer.transform.opacity * 100).toInt()) { value ->
             changeSelectedTransform(layer.transform.copy(opacity = value / 100f))
         }
@@ -212,6 +221,27 @@ class EditorActivity : Activity() {
         refreshEditor()
     }
 
+    private fun editSelectedText() {
+        val layer = selectedLayer()
+        if (layer == null || layer.kind != LayerKind.TEXT) {
+            Toast.makeText(this, "Select a text layer first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            setText(layer.text)
+            setSelection(layer.text.length)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Edit text layer")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply") { _, _ ->
+                val value = input.text.toString()
+                updateLayer(layer.id) { it.copy(text = value) }
+            }
+            .show()
+    }
     private fun deleteSelected() {
         val id = selectedId ?: return
         commit(project.copy(layers = project.layers.filterNot { it.id == id }, selectedLayerId = null))
@@ -310,7 +340,9 @@ class EditorActivity : Activity() {
                 val centerY = top + ch / 2f + t.position.y * scale
                 val save = canvas.save()
                 canvas.rotate(t.rotation, centerX, centerY)
-                val alpha = (t.opacity.coerceIn(0f, 1f) * 255).toInt()
+                val animatedOpacity = layer.tracks.firstOrNull { it.property == "opacity"
+                    ?.valueAt(playhead.toFloat(), t.opacity) ?: t.opacity
+                val alpha = (animatedOpacity.coerceIn(0f, 1f) * 255).toInt()
                 paint.color = layer.fillArgb.toInt()
                 paint.alpha = alpha
                 val rect = RectF(
