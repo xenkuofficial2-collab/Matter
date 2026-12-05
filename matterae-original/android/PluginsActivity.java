@@ -1268,7 +1268,11 @@ public final class PluginsActivity extends Activity {
     private static final class Body {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,angularVelocity,animatorTime,animatorAmplitude=1f,animatorFrequency=1f;
         float weight=1f,bounciness=1f,frictionFactor=1f,airResistance=0f;
+        float gravityScale=1f,angularDamping=0f,aematicTension=.65f,aematicDamping=.15f;
         float hitboxPadding=0f,cornerRounding=0f;
+        String triggerSensorId="";
+        int newtonType=-1,triggerLoopType=0;
+        boolean fixedRotation,exportContacts,teleportable,dormantAwake,triggerActive;
         int colliderDetail=104;
         boolean alphaSilhouette;
         int alphaPieceCount;
@@ -1293,6 +1297,10 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.angularVelocity=angularVelocity;b.mode=mode;b.sleeping=sleeping;
             b.weight=weight;b.bounciness=bounciness;b.frictionFactor=frictionFactor;b.airResistance=airResistance;
+            b.gravityScale=gravityScale;b.angularDamping=angularDamping;b.aematicTension=aematicTension;b.aematicDamping=aematicDamping;
+            b.triggerSensorId=triggerSensorId;b.newtonType=newtonType;b.triggerLoopType=triggerLoopType;
+            b.fixedRotation=fixedRotation;b.exportContacts=exportContacts;b.teleportable=teleportable;
+            b.dormantAwake=dormantAwake;b.triggerActive=triggerActive;
             b.hitboxPadding=hitboxPadding;b.cornerRounding=cornerRounding;b.colliderDetail=colliderDetail;
             b.alphaSilhouette=alphaSilhouette;b.alphaPieceCount=alphaPieceCount;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
@@ -1325,7 +1333,9 @@ public final class PluginsActivity extends Activity {
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
         float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;
-        int solverIterations=6;
+        int solverIterations=6,solverSubsteps=2;
+        float timeDivider=1f,collisionTolerance=50f;
+        boolean teleportWalls=false;
         boolean showMarkers=true,showHitboxes=false;
         boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true,showOutsideComp=false;
         int mode=0,group=0,selected=-1;
@@ -2119,8 +2129,13 @@ public final class PluginsActivity extends Activity {
             syncEngineGeometry(b,e);
             e.vx=b.vx;e.vy=b.vy;e.angularVelocity=b.angularVelocity;
             e.mode=MatterMotionEngine.effectiveLayerMode(b.simulationSelected,b.mode);
+            e.newtonType=b.simulationSelected?b.newtonType:(b.mode==4?-1:MatterMotionEngine.NEWTON_STATIC);
             e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
-            e.sleeping=b.simulationSelected&&b.sleeping;e.gravityScale=gravityScale;
+            e.sleeping=b.simulationSelected&&b.sleeping;e.gravityScale=gravityScale*b.gravityScale;
+            e.angularDamping=b.angularDamping;e.fixedRotation=b.fixedRotation;
+            e.aematicTension=b.aematicTension;e.aematicDamping=b.aematicDamping;
+            e.triggerSensorId=b.triggerSensorId;e.triggerLoopType=b.triggerLoopType;e.exportContacts=b.exportContacts;
+            e.teleportable=b.teleportable;e.dormantAwake=b.dormantAwake;e.triggerActive=b.triggerActive;
             e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
             e.restitution=b.bounciness;e.friction=b.frictionFactor;e.staticFriction=b.frictionFactor;e.airFriction=b.airResistance;
             float shapeArea=collisionArea(b);
@@ -2146,6 +2161,7 @@ public final class PluginsActivity extends Activity {
                         gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold)
                         .solverIterations(solverIterations)
+                        .solverControls(solverSubsteps,timeDivider,collisionTolerance)
                         .bounds(wallLeft,wallTop,wallRight,wallBottom);
                 for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
@@ -2174,16 +2190,24 @@ public final class PluginsActivity extends Activity {
                     if(target==null)continue;
                     target.enabled=source.physicsEnabled&&layerActiveAt(source,atMs);
                     target.mode=MatterMotionEngine.effectiveLayerMode(source.simulationSelected,source.mode);
+                    target.newtonType=source.simulationSelected?source.newtonType:(source.mode==4?-1:MatterMotionEngine.NEWTON_STATIC);
                     target.sensor=source.sensor;target.group=source.group;
                     target.animatorMask=source.animatorMask;target.animatorAmplitude=source.animatorAmplitude;
                     target.animatorFrequency=source.animatorFrequency;target.animatorTime=source.animatorTime;
-                    target.gravityScale=gravityScale;target.restitution=source.bounciness;
+                    target.gravityScale=gravityScale*source.gravityScale;target.restitution=source.bounciness;
                     target.friction=source.frictionFactor;target.staticFriction=source.frictionFactor;
-                    target.airFriction=source.airResistance;target.flipX=source.flipX;target.flipY=source.flipY;
+                    target.airFriction=source.airResistance;target.angularDamping=source.angularDamping;
+                    target.fixedRotation=source.fixedRotation;target.aematicTension=source.aematicTension;target.aematicDamping=source.aematicDamping;
+                    target.triggerSensorId=source.triggerSensorId;target.triggerLoopType=source.triggerLoopType;
+                    target.exportContacts=source.exportContacts;target.teleportable=source.teleportable;
+                    target.dormantAwake=source.dormantAwake;target.triggerActive=source.triggerActive;
+                    target.flipX=source.flipX;target.flipY=source.flipY;
                     float shapeArea=collisionArea(source);
                     target.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,source.weight));
 
-                    if(source.simulationSelected&&source.mode==3&&!source.kinematicReleased) {
+                    boolean sourceKinematic=source.newtonType==MatterMotionEngine.NEWTON_KINEMATIC
+                            ||(source.newtonType<0&&source.mode==3);
+                    if(source.simulationSelected&&sourceKinematic&&!source.kinematicReleased) {
                         // Kinematic layers follow their authored Keyflaw transform track
                         // exactly for one composition step. Their inverse mass is zero,
                         // so moving shapes push dynamic bodies without being displaced.
@@ -2217,12 +2241,31 @@ public final class PluginsActivity extends Activity {
                         target.vy=(destinationY-target.y)/integrationSeconds;
                         target.angularVelocity=(float)Math.toRadians(nextRotation-source.rotation)/integrationSeconds;
                         if(endTime>0L&&nextTime>=endTime)releaseAfterStep.add(source);
+                    } else if(source.simulationSelected&&source.newtonType==MatterMotionEngine.NEWTON_AEMATIC) {
+                        long nextTime=Math.round(atMs+dt*1000.0);
+                        long sampleTime=source.outPointMs>0L?Math.min(nextTime,source.outPointMs):nextTime;
+                        float nextX=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"S0kCW1EOq",sampleTime,source.nativeX);
+                        float nextY=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"uRBL19FxQ",sampleTime,source.nativeY);
+                        float nextRotation=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"SZCC6Zxc",sampleTime,source.rotation);
+                        float nextScaleX=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"MT6KOG0",sampleTime,source.nativeScaleX*100f)/100f;
+                        float nextScaleY=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"rdC00KvZj",sampleTime,source.nativeScaleY*100f)/100f;
+                        applyKinematicScale(source,target,nextScaleX,nextScaleY);
+                        source.nativeAnchorX=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"iGD7XdLA2",sampleTime,source.nativeAnchorX*100f)/100f;
+                        source.nativeAnchorY=MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"dZoFh",sampleTime,source.nativeAnchorY*100f)/100f;
+                        updateNativeAnchorOffset(source,nextRotation);
+                        float[] centroid=localCenterOfMass(source);
+                        float[] offset=rotateLocal(centroid[0],centroid[1],(float)Math.toRadians(nextRotation));
+                        target.aematicTargetX=compW*.5f+nextX+source.nativeOffsetX+offset[0];
+                        target.aematicTargetY=compH*.5f+nextY+source.nativeOffsetY+offset[1];
+                        target.aematicTargetAngle=(float)Math.toRadians(nextRotation);
+                        target.hasAematicTarget=true;target.sleeping=false;target.mode=0;
+                        target.newtonType=MatterMotionEngine.NEWTON_AEMATIC;
                     } else {
-                        // A Kinematic layer releases into Dynamic at its authored
-                        // out-point. The body keeps the last track velocity and is
-                        // then governed by gravity, contacts, friction and joints.
                         target.mode=MatterMotionEngine.effectiveLayerMode(source.simulationSelected,
                                 source.mode==3?0:source.mode);
+                        if(source.kinematicReleased&&source.newtonType==MatterMotionEngine.NEWTON_KINEMATIC)
+                            target.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;
+                        target.hasAematicTarget=false;
                         target.sleeping=source.simulationSelected
                                 ?(source.kinematicReleased?false:source.sleeping):false;
                         target.vx=source.simulationSelected?source.vx:0f;
@@ -2241,6 +2284,7 @@ public final class PluginsActivity extends Activity {
                     source.vx=target.vx;source.vy=target.vy;
                     source.angularVelocity=target.angularVelocity;source.rotation=(float)Math.toDegrees(target.angle);
                     source.animatorTime=target.animatorTime;source.collided=target.collided;source.sleeping=target.sleeping;
+                    source.dormantAwake=target.dormantAwake;source.triggerActive=target.triggerActive;
                     if(releaseAfterStep.contains(source)) {
                         source.kinematicReleased=true;
                         target.mode=0;
