@@ -47,6 +47,8 @@ public final class PluginsActivity extends Activity {
     private final Set<String> activeLayerIds = new LinkedHashSet<>();
     private final Map<String,Bitmap> artworkCache = new HashMap<>();
     private volatile Thread artworkThread;
+    private static volatile PluginsActivity nativePreviewHost;
+    private Bitmap nativePreviewBitmap;
 
     public static void launch(Context c) {
         if (c == null) return;
@@ -143,7 +145,36 @@ public final class PluginsActivity extends Activity {
         p.topMargin=dp(15);p.bottomMargin=dp(8);root.addView(v,p);
     }
     @Override public void onCreate(Bundle b) { super.onCreate(b);getWindow().setStatusBarColor(0xff10151d);getWindow().setNavigationBarColor(0xff10151d);home(); }
+
+    static void acceptNativePreview(Bitmap bitmap) {
+        if(bitmap==null)return;
+        PluginsActivity host=nativePreviewHost;
+        if(host==null||host.isFinishing()||host.isDestroyed()) {
+            if(!bitmap.isRecycled())bitmap.recycle();
+            return;
+        }
+        host.runOnUiThread(()->{
+            if(host.isFinishing()||host.isDestroyed()||host.world==null) {
+                if(!bitmap.isRecycled())bitmap.recycle();
+                return;
+            }
+            Bitmap old=host.nativePreviewBitmap;
+            host.nativePreviewBitmap=bitmap;
+            host.world.setNativePreviewBitmap(bitmap);
+            if(old!=null&&old!=bitmap&&!old.isRecycled())old.recycle();
+        });
+    }
+
+    private void clearNativePreview() {
+        MatterMotionBridge.clearNativePreviewRequest();
+        if(nativePreviewHost==this)nativePreviewHost=null;
+        Bitmap old=nativePreviewBitmap;
+        nativePreviewBitmap=null;
+        if(world!=null)world.setNativePreviewBitmap(null);
+        if(old!=null&&!old.isRecycled())old.recycle();
+    }
     private void home() {
+        clearNativePreview();
         editor=false;
         page("Plugins","Tools that connect directly to your open Keyflaw project.");
         LinearLayout card=panel();
@@ -181,22 +212,23 @@ public final class PluginsActivity extends Activity {
     }
 
     private void physics() {
+        clearNativePreview();
         editor=true;
         projectLayers=MatterMotionBridge.projectLayers();
         activeLayerIds.clear();
         Set<String> rootIds=new HashSet<>();
         for(MatterMotionBridge.ProjectLayer layer:projectLayers) rootIds.add(layer.id);
         for(String id: MatterMotionBridge.selectedLayerIds()) if(rootIds.contains(id)) activeLayerIds.add(id);
-        // The clipboard/effect-sheet selection is not always the active editor selection.
-        // If it doesn't map to the actual timeline models, show the composition's layers.
-        if(activeLayerIds.isEmpty()) for(MatterMotionBridge.ProjectLayer layer:projectLayers) activeLayerIds.add(layer.id);
+        // Never turn an empty selection into an all-layer simulation. Enable only
+        // layers that were selected in Keyflaw or explicitly toggled in this panel.
 
         page("Matter Motion","Physics viewport · select real composition layers to simulate.");
         LinearLayout stage=panel();
         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
-        TextView viewportNote=label("This is a physics workspace, not Keyflaw's native compositor. Masks, effects, blend modes and animated media are not faithfully rendered here.",10,0xffaeb9c8);
+        TextView viewportNote=label("Live Keyflaw compositor feed · uses the native render thread for masks, effects, blend modes, text and media. Geometry fallback appears only until the first native frame arrives.",10,0xffaeb9c8);
         LinearLayout.LayoutParams viewportNoteP=new LinearLayout.LayoutParams(-1,-2);viewportNoteP.topMargin=dp(4);stage.addView(viewportNote,viewportNoteP);
         world=new PhysicsView(this);
+        nativePreviewHost=this;
         // The preview is a mirror of the full composition. Layer toggles control
         // physics participation, not whether the original artwork is visible.
         world.setProjectLayers(projectLayers);
@@ -343,7 +375,7 @@ public final class PluginsActivity extends Activity {
         Set<String> valid=new HashSet<>();
         for(MatterMotionBridge.ProjectLayer layer:projectLayers)valid.add(layer.id);
         for(String id:MatterMotionBridge.selectedLayerIds())if(valid.contains(id))activeLayerIds.add(id);
-        if(activeLayerIds.isEmpty())for(MatterMotionBridge.ProjectLayer layer:projectLayers)activeLayerIds.add(layer.id);
+        // An empty selection intentionally leaves every body static.
         refreshProjectLayerRows();
         loadProjectArtwork(projectLayers);
         status.setText("Refreshed · "+projectLayers.size()+" real composition layer(s)");
@@ -589,7 +621,7 @@ public final class PluginsActivity extends Activity {
     private interface Progress { void update(int frame,int total); }
     private interface CancelCheck { boolean cancelled(); }
 
-    @Override protected void onDestroy(){cancelExport=true;super.onDestroy();}
+    @Override protected void onDestroy(){cancelExport=true;clearNativePreview();super.onDestroy();}
     @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
@@ -635,8 +667,31 @@ public final class PluginsActivity extends Activity {
         long last,dragLastTime;
         double acc,time;
         float fitScale=1f,fitLeft,fitTop,fitWidth,fitHeight;
+        Bitmap nativeFrame;
 
         PhysicsView(Context c){super(c);setBackgroundColor(0xff101620);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+
+        void setNativePreviewBitmap(Bitmap bitmap) {
+            nativeFrame=bitmap;
+            invalidate();
+        }
+
+        private void publishNativePreviewRequest() {
+            int count=0;
+            for(Body body:bodies)if(body.physicsEnabled&&body.targetLayerId!=null)count++;
+            String[] ids=new String[count];
+            float[] xs=new float[count],ys=new float[count];
+            int at=0;
+            for(Body body:bodies) {
+                if(!body.physicsEnabled||body.targetLayerId==null)continue;
+                ids[at]=body.targetLayerId;
+                xs[at]=body.x-body.nativeOffsetX;
+                ys[at]=body.y-body.nativeOffsetY;
+                at++;
+            }
+            int frameIndex=(int)Math.max(1L,Math.floor(time*fps)+1L);
+            MatterMotionBridge.requestNativePreviewFrame(frameIndex,ids,xs,ys);
+        }
 
         void setProjectLayers(List<MatterMotionBridge.ProjectLayer> layers) {
             bodies.clear();selected=-1;time=0;acc=0;last=0;
@@ -961,16 +1016,24 @@ public final class PluginsActivity extends Activity {
             p.setStyle(Paint.Style.FILL);p.setColor(0xff080c12);canvas.drawRect(0,0,getWidth(),getHeight(),p);
             RectF compRect=new RectF(fitLeft,fitTop,fitLeft+fitWidth,fitTop+fitHeight);
             // Match Keyflaw's default composition canvas instead of showing a made-up navy fill.
-            p.setColor(0xff000000);canvas.drawRect(compRect,p);
+            if(nativeFrame!=null&&!nativeFrame.isRecycled()) {
+                p.setAlpha(255);
+                canvas.drawBitmap(nativeFrame,null,compRect,p);
+            } else {
+                p.setColor(0xff000000);canvas.drawRect(compRect,p);
+            }
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(0xff66778c);canvas.drawRoundRect(compRect,dp(8),dp(8),p);p.setStyle(Paint.Style.FILL);
             float groundY=fitTop+compH*fitScale;
-            p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
+            if(nativeFrame==null||nativeFrame.isRecycled()) {
+                p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
+            }
             if(running) {
                 long now=System.nanoTime();if(last!=0)acc+=Math.min(.05,(now-last)/1e9);last=now;int steps=0;
                 while(acc>=1.0/fps&&steps++<8){simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance,Math.round(time*1000.0));time+=1.0/fps;acc-=1.0/fps;}
                 postInvalidateOnAnimation();
             } else last=0;
 
+            publishNativePreviewRequest();
             canvas.save();canvas.clipRect(compRect);
             long previewTimeMs=Math.round(time*1000.0);
             for(int i=0;i<bodies.size();i++) {
@@ -980,6 +1043,18 @@ public final class PluginsActivity extends Activity {
                 float hw=b.halfW*fitScale,hh=b.halfH*fitScale;
                 RectF rect=new RectF(cx-hw,cy-hh,cx+hw,cy+hh);
                 canvas.save();canvas.rotate(b.rotation,cx,cy);canvas.scale(b.flipX?-1f:1f,b.flipY?-1f:1f,cx,cy);
+                if(nativeFrame!=null&&!nativeFrame.isRecycled()) {
+                    if(showMarkers&&b.collided) {
+                        p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffcc72);
+                        canvas.drawRoundRect(rect,dp(5),dp(5),p);p.setStyle(Paint.Style.FILL);
+                    }
+                    if(i==selected) {
+                        p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
+                        canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
+                    }
+                    canvas.restore();
+                    continue;
+                }
                 boolean drewSource=false;
                 if(b.bitmap!=null&&!b.bitmap.isRecycled()) {
                     p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setColor(0xffffffff);
