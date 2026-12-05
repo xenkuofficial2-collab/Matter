@@ -622,11 +622,14 @@ public final class PluginsActivity extends Activity {
                 float anchorX=layer.anchorX,anchorY=layer.anchorY;
                 if(Float.isNaN(anchorX)||Float.isInfinite(anchorX))anchorX=.5f;
                 if(Float.isNaN(anchorY)||Float.isInfinite(anchorY))anchorY=.5f;
-                float dx=(.5f-anchorX)*sourceW,dy=(.5f-anchorY)*sourceH;
+                float dx=(.5f-anchorX)*sourceW*sx,dy=(.5f-anchorY)*sourceH*sy;
                 double rad=Math.toRadians(layer.rotation);
                 float cos=(float)Math.cos(rad),sin=(float)Math.sin(rad);
-                float offsetX=anchorX*sourceW+cos*sx*dx-sin*sy*dy;
-                float offsetY=anchorY*sourceH+sin*sx*dx+cos*sy*dy;
+                // MatterAE/Keyflaw convention: layer.position is the anchor's
+                // composition coordinate. The visual centre is only the rotated,
+                // scaled offset from that anchor; do not add anchor*sourceSize.
+                float offsetX=cos*dx-sin*dy;
+                float offsetY=sin*dx+cos*dy;
                 float originX=Float.isNaN(layer.x)?compW*.5f:layer.x;
                 float originY=Float.isNaN(layer.y)?compH*.5f:layer.y;
                 float centerX=originX+offsetX,centerY=originY+offsetY;

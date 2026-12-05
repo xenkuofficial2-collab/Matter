@@ -143,7 +143,10 @@ public final class MatterMotionBridge {
     private MatterMotionBridge() {}
 
     public static void bind(Object layers, Object transforms, Object keyframes, Object selectedIds) {
-        if (layers != null) layerList = new WeakReference<>(layers);
+        if (layers != null) {
+            layerList = new WeakReference<>(layers);
+            if (layers instanceof List) rootLayers = new WeakReference<>(layers);
+        }
         if (transforms != null) transformStore = new WeakReference<>(transforms);
         if (keyframes != null) {
             Object previous = keyframeStore.get();
@@ -329,18 +332,24 @@ public final class MatterMotionBridge {
         return null;
     }
 
-    private static Object renameNativeGroup(Object group,String name) {
-        try {
-            for(Method method:group.getClass().getDeclaredMethods()) {
-                if(!"v1mQyGQ4".equals(method.getName())||!java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                        ||method.getParameterTypes().length!=19||method.getReturnType()!=group.getClass())continue;
-                method.setAccessible(true);
-                // Kotlin copy$default mask: keep all fields except the second argument (name).
-                Object renamed=method.invoke(null,group,null,name,null,null,null,null,0L,0L,null,null,
-                        false,false,false,null,null,false,null,-3);
-                if(renamed!=null)return renamed;
-            }
-        } catch(Throwable ignored) {}
+    private static Object renameNativeGroup(Object group,String name) throws Exception {
+        if(group==null)throw new IllegalArgumentException("Missing native group model");
+        for(Method method:group.getClass().getDeclaredMethods()) {
+            if(!"v1mQyGQ4".equals(method.getName())
+                    ||!java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    ||method.getParameterTypes().length!=19
+                    ||method.getReturnType()!=group.getClass())continue;
+            method.setAccessible(true);
+            Object renamed=method.invoke(null,group,null,name,null,null,null,null,0L,0L,null,null,
+                    false,false,false,null,null,false,null,-3);
+            if(renamed!=null&&name.equals(fieldString(renamed,"v1mQyGQ4")))return renamed;
+        }
+        // Fallback for a Keyflaw build where the obfuscated copy helper changed.
+        Field nameField=group.getClass().getDeclaredField("v1mQyGQ4");
+        nameField.setAccessible(true);
+        nameField.set(group,name);
+        if(!name.equals(fieldString(group,"v1mQyGQ4")))
+            throw new IllegalStateException("Could not rename the native group to "+name);
         return group;
     }
 
@@ -417,52 +426,145 @@ public final class MatterMotionBridge {
     @SuppressWarnings("unchecked")
     private static synchronized void groupBakedLayers(String[] ids) throws Exception {
         Object rootObject=rootLayers.get();
-        if(!(rootObject instanceof List))throw new IllegalStateException("Keyflaw timeline list is no longer connected");
-        if(ids==null||ids.length==0)throw new IllegalArgumentException("No layers selected for pre-compose");
+        if(!(rootObject instanceof List))throw new IllegalStateException("Keyflaw's live timeline list is not connected");
+        if(ids==null||ids.length==0)throw new IllegalArgumentException("Select at least one layer to pre-compose");
 
         List<Object> parent=null;
-        List<Object> children=new ArrayList<>();
-        List<Integer> indexes=new ArrayList<>();
+        List<Object> originals=new ArrayList<>();
+        List<Integer> originalIndexes=new ArrayList<>();
+        List<String> childIds=new ArrayList<>();
+        String parentGroupId=null;
         long start=Long.MAX_VALUE,end=0L;
+        boolean hasOpenEndedLayer=false;
+
+        // Resolve every ID against the actual native timeline and keep its original
+        // model and exact index so Undo can restore the project without reconstructing it.
         for(String id:ids) {
             LayerLocation location=findLayerInTree((List<Object>)rootObject,id,0);
-            if(location==null)throw new IllegalStateException("Layer not found in the timeline: "+id);
+            if(location==null)throw new IllegalStateException("Layer is no longer in the timeline: "+id);
             if(parent==null)parent=location.container;
-            else if(parent!=location.container)throw new IllegalStateException("Pre-compose layers from the same group together. Your selection spans different groups.");
-            children.add(location.model);indexes.add(location.index);
-            start=Math.min(start,fieldLong(location.model,"CndAFIXdM",0L));
-            end=Math.max(end,fieldLong(location.model,"KUafst",0L));
-        }
-        if(parent==null||children.isEmpty())throw new IllegalStateException("No native layers are selected");
-        if(!Class.forName("v61bO").isInstance(parent)) {
-            throw new IllegalStateException("Keyflaw's nested group container is not editable. Open the group in the timeline and select its layers again.");
-        }
+            else if(parent!=location.container)throw new IllegalStateException("Select layers from the same timeline group for one pre-compose");
 
-        // Keyflaw's group model expects its own Compose-aware mutable list; a plain
-        // ArrayList creates a visible Scene row but does not reliably render/update its children.
-        Object nativeChildren=Class.forName("v61bO").getConstructor().newInstance();
-        List<Object> nested=(List<Object>)nativeChildren;
-        nested.addAll(children);
-
-        int insertAt=Collections.min(indexes);
-        String groupId=String.valueOf(Class.forName("cUUiVm66").getMethod("biHeCRgkA").invoke(null));
-        Object created=Class.forName("WHNQv")
-                .getMethod("yrDXxc",Class.forName("v61bO"),String.class,String.class,List.class,long.class,long.class)
-                .invoke(null,parent,groupId,"Matter Motion",nested,start==Long.MAX_VALUE?0L:start,end);
-        Object group=renameNativeGroup(created,"Matter Motion");
-
-        List<Integer> reverse=new ArrayList<>(indexes);
-        Collections.sort(reverse,Collections.reverseOrder());
-        try {
-            for(Integer index:reverse)parent.remove(index.intValue());
-            parent.add(Math.min(insertAt,parent.size()),group);
-            lastGroupUndo=new GroupUndo(parent,group,new ArrayList<>(children),new ArrayList<>(indexes));
-        } catch(Throwable failure) {
-            for(int i=0;i<children.size();i++){
-                int at=Math.max(0,Math.min(indexes.get(i),parent.size()));
-                if(!parent.contains(children.get(i)))parent.add(at,children.get(i));
+            Object model=location.model;
+            String modelParent=fieldString(model,"VcEHm");
+            if(originals.isEmpty())parentGroupId=modelParent;
+            else if(!java.util.Objects.equals(parentGroupId,modelParent)) {
+                throw new IllegalStateException("All selected layers must belong to the same parent group");
             }
-            throw failure;
+
+            originals.add(model);
+            originalIndexes.add(location.index);
+            childIds.add(fieldString(model,"fzZ6OQ2f"));
+            start=Math.min(start,fieldLong(model,"CndAFIXdM",0L));
+            long out=fieldLong(model,"KUafst",0L);
+            if(out==0L)hasOpenEndedLayer=true;
+            else end=Math.max(end,out);
+        }
+        if(parent==null||originals.isEmpty())throw new IllegalStateException("No native layers were selected");
+        if(!Class.forName("v61bO").isInstance(parent)) {
+            throw new IllegalStateException("This Keyflaw timeline collection cannot be pre-composed");
+        }
+        if(hasOpenEndedLayer)end=0L;
+
+        // Match Keyflaw's own groupIntoScene() implementation exactly. It generates
+        // a scene_ ID, clones each child with VcEHm set to that ID, and stores child IDs
+        // in the native CWUidU source. The visible Scene label is renamed afterward.
+        String groupId="scene_"+System.currentTimeMillis();
+        List<Object> groupedChildren=new ArrayList<>();
+        Method copyLayer=null;
+        for(Method method:Class.forName("KR2XxHdAY").getDeclaredMethods()) {
+            if("v1mQyGQ4".equals(method.getName())
+                    && java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    && method.getParameterTypes().length==19
+                    && method.getReturnType()==Class.forName("KR2XxHdAY")) {
+                method.setAccessible(true);copyLayer=method;break;
+            }
+        }
+        if(copyLayer==null)throw new IllegalStateException("Keyflaw's native layer-copy operation is unavailable");
+
+        // Preserve timeline order even if the plugin layer list was selected in another order.
+        List<Integer> order=new ArrayList<>();
+        for(int i=0;i<originals.size();i++)order.add(i);
+        Collections.sort(order,(a,b)->Integer.compare(originalIndexes.get(a),originalIndexes.get(b)));
+        List<Object> orderedOriginals=new ArrayList<>();
+        List<Integer> orderedIndexes=new ArrayList<>();
+        List<String> orderedIds=new ArrayList<>();
+        for(Integer i:order) {
+            orderedOriginals.add(originals.get(i));
+            orderedIndexes.add(originalIndexes.get(i));
+            orderedIds.add(childIds.get(i));
+        }
+        originals=orderedOriginals;
+        originalIndexes=orderedIndexes;
+        childIds=orderedIds;
+
+        for(Object model:originals) {
+            Object clone=copyLayer.invoke(null,model,null,null,null,null,null,null,0L,0L,
+                    groupId,null,false,false,false,null,null,false,null,0x3fdff);
+            if(clone==null)throw new IllegalStateException("Keyflaw could not tag a child layer for the new group");
+            if(!groupId.equals(fieldString(clone,"VcEHm"))) {
+                throw new IllegalStateException("Keyflaw rejected the group link for "+fieldString(model,"v1mQyGQ4"));
+            }
+            groupedChildren.add(clone);
+        }
+
+        int insertAt=Collections.min(originalIndexes);
+        String factoryName="WHNQv";
+        Method factory=Class.forName(factoryName).getMethod("yrDXxc",
+                Class.forName("v61bO"),String.class,String.class,List.class,long.class,long.class);
+        Object group=factory.invoke(null,parent,groupId,parentGroupId,new ArrayList<String>(childIds),
+                start==Long.MAX_VALUE?0L:start,end);
+        if(group==null)throw new IllegalStateException("Keyflaw's native pre-compose operation returned no group");
+
+        boolean mutated=false;
+        try {
+            // Remove the selected originals only after every child copy and the group
+            // model have been successfully constructed.
+            List<Integer> descending=new ArrayList<>(originalIndexes);
+            Collections.sort(descending,Collections.reverseOrder());
+            for(Integer index:descending)parent.remove(index.intValue());
+            parent.add(Math.min(insertAt,parent.size()),group);
+            parent.addAll(Math.min(insertAt+1,parent.size()),groupedChildren);
+            mutated=true;
+
+            // This native Keyflaw helper resolves VcEHm links and writes the actual
+            // child ID list into CWUidU. Without this call a group row is empty and
+            // its original shapes vanish from the composition.
+            Class.forName("WHNQv").getMethod("UcgVtsq",Class.forName("v61bO"),String.class)
+                    .invoke(null,parent,groupId);
+
+            int groupIndex=-1;
+            for(int i=0;i<parent.size();i++) {
+                if(groupId.equals(fieldString(parent.get(i),"fzZ6OQ2f"))) {groupIndex=i;group=parent.get(i);break;}
+            }
+            if(groupIndex<0)throw new IllegalStateException("Keyflaw did not retain the new pre-compose group");
+            Object renamed=renameNativeGroup(group,"Matter Motion");
+            if(!"Matter Motion".equals(fieldString(renamed,"v1mQyGQ4"))) {
+                throw new IllegalStateException("Keyflaw created the group but refused its display name");
+            }
+            parent.set(groupIndex,renamed);
+            group=renamed;
+
+            lastGroupUndo=new GroupUndo(parent,group,new ArrayList<>(originals),new ArrayList<>(originalIndexes));
+        } catch(Throwable failure) {
+            // Roll back partial tree mutations if the native helper rejects this group.
+            if(mutated) {
+                for(int i=parent.size()-1;i>=0;i--) {
+                    Object value=parent.get(i);
+                    String id=fieldString(value,"fzZ6OQ2f");
+                    String parentId=fieldString(value,"VcEHm");
+                    if(groupId.equals(id)||groupId.equals(parentId))parent.remove(i);
+                }
+                for(int i=0;i<originals.size();i++) {
+                    int at=Math.max(0,Math.min(originalIndexes.get(i),parent.size()));
+                    parent.add(at,originals.get(i));
+                }
+            }
+            if(failure instanceof java.lang.reflect.InvocationTargetException
+                    &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
+                failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
+            if(failure instanceof Exception)throw (Exception)failure;
+            throw new Exception("Native pre-compose failed",failure);
         }
     }
 
@@ -470,14 +572,21 @@ public final class MatterMotionBridge {
     private static synchronized void ungroupLastBake() {
         GroupUndo undo=lastGroupUndo;
         if(undo==null||!(undo.list instanceof List))return;
-        List<Object> root=(List<Object>)undo.list;
-        for(int i=0;i<root.size();i++)if(root.get(i)==undo.group){root.remove(i);break;}
+        List<Object> parent=(List<Object>)undo.list;
+        String groupId=fieldString(undo.group,"fzZ6OQ2f");
+        // Remove the group and all copies tagged as its children.
+        for(int i=parent.size()-1;i>=0;i--) {
+            Object item=parent.get(i);
+            if(groupId.equals(fieldString(item,"fzZ6OQ2f"))
+                    ||groupId.equals(fieldString(item,"VcEHm")))parent.remove(i);
+        }
+        // Restore the exact original models and their prior timeline order.
         List<Integer> order=new ArrayList<>();
-        for(int i=0;i<undo.indexes.size();i++)order.add(i);
+        for(int i=0;i<undo.children.size();i++)order.add(i);
         Collections.sort(order,(a,b)->Integer.compare(undo.indexes.get(a),undo.indexes.get(b)));
-        for(Integer childOrder:order){
-            int at=Math.max(0,Math.min(undo.indexes.get(childOrder),root.size()));
-            root.add(at,undo.children.get(childOrder));
+        for(Integer i:order) {
+            int at=Math.max(0,Math.min(undo.indexes.get(i),parent.size()));
+            parent.add(at,undo.children.get(i));
         }
         lastGroupUndo=null;
     }

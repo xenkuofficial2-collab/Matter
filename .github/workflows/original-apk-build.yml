@@ -262,8 +262,6 @@ jobs:
               "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
               "    move-object/16 v280, v19",
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
-              "    move-object/16 v280, v6",
-              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindRootLayers(Ljava/lang/Object;)V",
               "    move-object/16 v280, v3",
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->installEditorMoreEntry(Ljava/lang/Object;)V",
           ])
