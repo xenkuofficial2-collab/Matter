@@ -64,8 +64,34 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apktool d -f --rename-manifest-package com.ryn.keyflaw.matterae \
-            -o work/keyflaw-decoded dist/recovered-input.apk
+          apktool d -f -o work/keyflaw-decoded dist/recovered-input.apk
+
+          # Keep component class names bound to the original DEX namespace while
+          # changing only the Android application ID and provider authorities.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("work/keyflaw-decoded/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+          for attr in ("name", "targetActivity", "parentActivityName"):
+              s = re.sub(
+                  rf'android:{attr}="\.(?=[A-Za-z_$])',
+                  rf'android:{attr}="com.ryn.keyflaw.',
+                  s,
+              )
+          s = s.replace('package="com.ryn.keyflaw"', 'package="com.ryn.keyflaw.matterae"', 1)
+          s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.matterae")
+          # Restore the app's fully-qualified implementation classes to their
+          # original DEX namespace after the broad authority/metadata replacement.
+          s = re.sub(
+              r'(android:(?:name|targetActivity|parentActivityName)=")com\.ryn\.keyflaw\.matterae\.',
+              r'\1com.ryn.keyflaw.',
+              s,
+          )
+          p.write_text(s, encoding="utf-8")
+          PY
+
+          grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
           apktool b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           test -s dist/Keyflaw-parallel-unsigned.apk
