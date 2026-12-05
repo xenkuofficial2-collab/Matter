@@ -86,3 +86,8 @@ Do not call the plugin complete until all are tested:
 ## Current blocker
 
 The original source project is absent; only compiled APK payload is available. Workflow run #7 now produces a validly signed parallel-install baseline and the next workflow revision uploads decoded smali/resources as a workbench. The actual insertion point and host capabilities must be established from that workbench before implementing UI or plugin code.
+
+
+## Current implementation status update (2026-12-05)
+
+The first plugin is implemented as a native Keyflaw-integrated MatterAE-inspired **Matter Motion** module, not an Adobe CEP runtime. The current build includes a physics preview, body modes, collision groups, basic sensors/markers/constraint, streamed physics JSON export, and an experimental native Keyflaw position/rotation keyframe bake with plugin-level rollback. Native bake visibility, save/reopen persistence and undo still require device validation. Remaining MatterAE goals include polygon/silhouette hitboxes, full animator stack, Shape Studio, richer constraints, sensor event outputs, full physics timeline, and a generalized versioned plugin lifecycle. No Lite duration cap, license gate or watermark is intended. Continue this plugin work after package installation is resolved; do not drop it.
