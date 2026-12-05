@@ -1,0 +1,89 @@
+name: Build original Keyflaw APK from recovered APK contents
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "recovered-apk/**"
+      - ".github/workflows/original-apk-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-apk-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rebuild-original:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out recovered APK contents
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android build tools
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "build-tools;36.0.0"
+
+      - name: Reassemble original APK payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s recovered-apk/AndroidManifest.xml
+          test -s recovered-apk/resources.arsc
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
+            test -s "recovered-apk/$dex"
+          done
+          test -d recovered-apk/lib/arm64-v8a
+          test -d recovered-apk/assets
+          mkdir -p dist
+          # Reuse the original compiled manifest, resources, DEX, native libraries,
+          # and assets. Only discard the old APK signing block/files before re-signing.
+          (
+            cd recovered-apk
+            zip -q -r ../dist/keyflaw-unsigned.apk . -x 'META-INF/*'
+          )
+          unzip -tq dist/keyflaw-unsigned.apk
+          test "$(stat -c%s dist/keyflaw-unsigned.apk)" -gt 100000000
+          unzip -l dist/keyflaw-unsigned.apk | grep -E 'classes(2|3|4)?\.dex|resources\.arsc|lib/arm64-v8a' | head -30
+          sha256sum dist/keyflaw-unsigned.apk
+
+      - name: Align and sign rebuilt original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/zipalign" -f -p 4 dist/keyflaw-unsigned.apk dist/keyflaw-aligned.apk
+          keytool -genkeypair -v -keystore dist/keyflaw-rebuild.jks \
+            -storepass android -keypass android -alias keyflaw-rebuild \
+            -dname "CN=Keyflaw Rebuild, OU=Recovery, O=Keyflaw, L=Unknown, S=Unknown, C=IN" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          "$BT/apksigner" sign --ks dist/keyflaw-rebuild.jks \
+            --ks-pass pass:android --key-pass pass:android \
+            --out dist/Keyflaw-1.6.0-Recovered.apk dist/keyflaw-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-1.6.0-Recovered.apk
+          "$BT/aapt" dump badging dist/Keyflaw-1.6.0-Recovered.apk | tee dist/package-info.txt
+          grep -F "package: name='com.ryn.keyflaw'" dist/package-info.txt
+          test "$(stat -c%s dist/Keyflaw-1.6.0-Recovered.apk)" -gt 100000000
+          sha256sum dist/Keyflaw-1.6.0-Recovered.apk
+
+      - name: Upload rebuilt original APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-1.6.0-recovered-original-apk
+          path: |
+            dist/Keyflaw-1.6.0-Recovered.apk
+            dist/package-info.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
