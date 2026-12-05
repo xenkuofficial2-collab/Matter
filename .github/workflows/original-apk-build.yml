@@ -97,6 +97,18 @@ jobs:
               "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
               "com.ryn.keyflaw.matterae.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
           )
+          # Apktool stores SDK values in apktool.yml but this recovered manifest
+          # omitted the uses-sdk element. Android's PackageParser needs the SDK
+          # declaration explicitly in the rebuilt binary manifest.
+          if "<uses-sdk " not in s:
+              anchor = 'package="com.ryn.keyflaw.matterae"'
+              pos = s.find(anchor)
+              if pos < 0:
+                  raise SystemExit("Could not locate manifest package attribute")
+              close = s.find(">", pos)
+              if close < 0:
+                  raise SystemExit("Could not locate manifest opening tag end")
+              s = s[:close + 1] + '\\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>' + s[close + 1:]
           activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
                       'android:exported="false" android:theme="@style/Theme.Keyflaw" '
                       'android:screenOrientation="unspecified"/>\n')
@@ -235,6 +247,9 @@ jobs:
           "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
           grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
+          grep -F "sdkVersion:'26'" dist/package-info.txt
+          grep -F "targetSdkVersion:'36'" dist/package-info.txt
+          "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
           test -s dist/Keyflaw-Parallel.apk
           sha256sum dist/Keyflaw-Parallel.apk
 
