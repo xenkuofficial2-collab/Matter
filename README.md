@@ -21,6 +21,7 @@ A compiled APK cannot be converted perfectly back into the original Kotlin/Java 
 - [Parallel installation and project-data preservation](recovery/PARALLEL-INSTALL.md)
 
 - [MatterAE CEP compatibility map](recovery/MATTERAE-API-MAP.md)
+- [Project format and safe transfer](recovery/PROJECT-FORMAT-AND-TRANSFER.md)
 
 ## Plugin support
 
