@@ -31,5 +31,9 @@ android {
     }
 }
 
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 // Recovery scaffold only. The original signing key and complete dependency
 // graph are unavailable; this is not yet a functionally equivalent rebuild.
