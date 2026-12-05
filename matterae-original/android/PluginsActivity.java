@@ -367,7 +367,49 @@ public final class PluginsActivity extends Activity {
         // Selected layers are dynamic candidates. All other visible layers remain
         // in the world as static blockers; only explicit Inactive mode removes them.
 
-        page("Matter Motion","Physics viewport · select real composition layers to simulate.");
+        page("Matter Motion","2D physics workspace · layers, motion, world settings and native bake.");
+        final LinearLayout workspaceShell=root;
+        final String[] workspaceNames={"VIEW","LAYERS","MOTION","WORLD","BAKE"};
+        final LinearLayout[] workspacePages=new LinearLayout[workspaceNames.length];
+        final ScrollView[] workspaceScrolls=new ScrollView[workspaceNames.length];
+        final Button[] workspaceTabs=new Button[workspaceNames.length];
+        LinearLayout workspaceNav=new LinearLayout(this);workspaceNav.setOrientation(0);
+        workspaceNav.setPadding(0,0,0,dp(7));
+        for(int i=0;i<workspaceNames.length;i++){
+            final int tabIndex=i;
+            ScrollView tabScroll=new ScrollView(this);tabScroll.setFillViewport(true);tabScroll.setClipToPadding(false);
+            LinearLayout tabPage=new LinearLayout(this);tabPage.setOrientation(1);
+            tabPage.setPadding(dp(5),dp(7),dp(5),dp(14));
+            tabScroll.addView(tabPage,new ScrollView.LayoutParams(-1,-2));
+            workspaceScrolls[i]=tabScroll;workspacePages[i]=tabPage;
+            Button tab=action(workspaceNames[i],()->{
+                for(int j=0;j<workspacePages.length;j++){
+                    workspaceScrolls[j].setVisibility(j==tabIndex?View.VISIBLE:View.GONE);
+                    boolean selected=j==tabIndex;
+                    workspaceTabs[j].setBackground(rounded(selected?0xff3b4658:0xff151d29,8,selected?0xffd6a38d:0xff2b394b));
+                    workspaceTabs[j].setTextColor(selected?0xffffe8dc:0xffaab7c7);
+                }
+            });
+            tab.setAllCaps(false);tab.setTextSize(10);tab.setMinHeight(dp(36));tab.setPadding(dp(2),0,dp(2),0);
+            tab.setBackground(rounded(i==0?0xff3b4658:0xff151d29,8,i==0?0xffd6a38d:0xff2b394b));
+            tab.setTextColor(i==0?0xffffe8dc:0xffaab7c7);
+            workspaceTabs[i]=tab;
+            LinearLayout.LayoutParams tabParams=new LinearLayout.LayoutParams(0,dp(38),1f);
+            if(i>0)tabParams.leftMargin=dp(4);
+            workspaceNav.addView(tab,tabParams);
+        }
+        FrameLayout workspaceHost=new FrameLayout(this);
+        for(int i=0;i<workspaceScrolls.length;i++){
+            workspaceHost.addView(workspaceScrolls[i],new FrameLayout.LayoutParams(-1,-1));
+            workspaceScrolls[i].setVisibility(i==0?View.VISIBLE:View.GONE);
+        }
+        workspaceShell.addView(workspaceNav,new LinearLayout.LayoutParams(-1,-2));
+        status=label("Ready · unselected layers remain static blockers",11,0xffb8c3d1);
+        LinearLayout.LayoutParams globalStatusP=new LinearLayout.LayoutParams(-1,-2);
+        globalStatusP.bottomMargin=dp(6);workspaceShell.addView(status,globalStatusP);
+        int workspaceHeight=Math.max(dp(420),getResources().getDisplayMetrics().heightPixels-dp(250));
+        workspaceShell.addView(workspaceHost,new LinearLayout.LayoutParams(-1,workspaceHeight));
+        root=workspacePages[0];
         LinearLayout stage=panel();
         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
         TextView viewportNote=label("Independent Matter Motion viewport · physics, hitboxes and joints run inside this plugin. Source artwork is drawn from decoded layer assets, text and vector paths; unsupported source types are shown honestly as collider outlines.",10,0xffaeb9c8);
@@ -387,6 +429,7 @@ public final class PluginsActivity extends Activity {
         stage.addView(world,wp);
         root.addView(stage);
 
+        root=workspacePages[1];
         LinearLayout layerSectionHeader=new LinearLayout(this);layerSectionHeader.setOrientation(0);
         layerSectionHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
         TextView layerSectionTitle=label("LAYERS",11,0xffc99f8e);layerSectionTitle.setTypeface(null,1);layerSectionTitle.setLetterSpacing(.11f);
@@ -440,8 +483,7 @@ public final class PluginsActivity extends Activity {
         playRow.addView(action("Hand tool: off",()->{world.handToolEnabled=!world.handToolEnabled;status.setText(world.handToolEnabled?"Hand tool on · drag selected objects":"Hand tool off · tap to select layers");}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(playRow);
         playback.addView(playRow);
-        status=label("Ready · select one or more project layers",12,0xffb8c3d1);
-        LinearLayout.LayoutParams st=new LinearLayout.LayoutParams(-1,-2);st.topMargin=dp(7);playback.addView(status,st);
+        status.setText("Ready · selected layers move; unselected layers block");
         root.addView(playback);
 
         section("LAYER SETTINGS");
@@ -532,6 +574,7 @@ public final class PluginsActivity extends Activity {
         root.addView(inspector);
         syncLayerSettings();
 
+        root=workspacePages[2];
         section("MOTION MODIFIERS");
         LinearLayout modifiers=panel();
         modifiers.addView(label("Choose a layer in the preview, then combine simple motion modifiers.",12,0xffaeb9c8));
@@ -583,6 +626,7 @@ public final class PluginsActivity extends Activity {
         spaceButtons(sensorZoneRow);tools.addView(sensorZoneRow);
         root.addView(tools);
 
+        root=workspacePages[3];
         section("WORLD SETTINGS");
         LinearLayout physics=panel();
         LinearLayout gravityRow=new LinearLayout(this);gravityRow.setOrientation(0);
@@ -664,6 +708,7 @@ public final class PluginsActivity extends Activity {
         root.addView(physics);
         syncWorldSettings();
 
+        root=workspacePages[4];
         section("BAKE MOTION");
         LinearLayout bake=panel();
         double inferredDuration=MatterMotionBridge.compositionDurationSeconds();
