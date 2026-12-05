@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,8 +18,7 @@ import java.io.FileOutputStream;
 import java.io.BufferedWriter;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
 
 /** Built-in plugin hub and first native plugin. */
 public final class PluginsActivity extends Activity {
@@ -31,6 +31,10 @@ public final class PluginsActivity extends Activity {
     private volatile Thread nativeBakeThread;
     private volatile boolean cancelExport;
     private Button undoNativeButton;
+    private LinearLayout layerRows;
+    private TextView layerCountLabel;
+    private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
+    private final Set<String> activeLayerIds = new LinkedHashSet<>();
 
     public static void launch(Context c) {
         if (c == null) return;
@@ -42,90 +46,218 @@ public final class PluginsActivity extends Activity {
     private TextView label(String s, int size, int color) {
         TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color); return v;
     }
+    private GradientDrawable rounded(int color, int radiusDp, int strokeColor) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color); d.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) d.setStroke(dp(1), strokeColor);
+        return d;
+    }
+    private LinearLayout panel() {
+        LinearLayout p = new LinearLayout(this); p.setOrientation(1);
+        p.setPadding(dp(15), dp(13), dp(15), dp(13));
+        p.setBackground(rounded(0xff171f2b, 22, 0xff273448));
+        return p;
+    }
     private Button action(String s, Runnable r) {
-        Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setOnClickListener(v -> r.run()); return b;
+        Button b = new Button(this); b.setText(s); b.setAllCaps(false);
+        b.setTextColor(0xfff7f4f1); b.setTextSize(13); b.setPadding(dp(16), dp(7), dp(16), dp(7));
+        b.setMinHeight(dp(44)); b.setBackground(rounded(0xff34445c, 28, 0xff536681));
+        b.setStateListAnimator(null); b.setOnClickListener(v -> r.run()); return b;
     }
     private void page(String title, String subtitle) {
-        root = new LinearLayout(this); root.setOrientation(1); root.setPadding(dp(18),dp(14),dp(18),dp(20)); root.setBackgroundColor(0xff10151d);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.addView(root,new ScrollView.LayoutParams(-1,-2)); setContentView(scroll);
-        TextView h=label(title,26,0xfff3f6fb); h.setTypeface(null,1); root.addView(h);
-        TextView sub=label(subtitle,13,0xffaab6c5); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(16);root.addView(sub,p);
+        root = new LinearLayout(this); root.setOrientation(1);
+        root.setPadding(dp(18),dp(18),dp(18),dp(24)); root.setBackgroundColor(0xff0b0f16);
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
+        scroll.setClipToPadding(false); scroll.addView(root,new ScrollView.LayoutParams(-1,-2)); setContentView(scroll);
+        TextView h=label(title,27,0xfff7e8de); h.setTypeface(null,1); root.addView(h);
+        TextView sub=label(subtitle,13,0xffaeb9c8);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(13);root.addView(sub,p);
     }
     private void section(String s) {
-        TextView v=label(s,14,0xffdce5ef);v.setTypeface(null,1);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(14);p.bottomMargin=dp(6);root.addView(v,p);
+        TextView v=label(s.toUpperCase(java.util.Locale.US),11,0xffc99f8e);
+        v.setTypeface(null,1); v.setLetterSpacing(.11f);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        p.topMargin=dp(15);p.bottomMargin=dp(8);root.addView(v,p);
     }
     @Override public void onCreate(Bundle b) { super.onCreate(b);getWindow().setStatusBarColor(0xff10151d);getWindow().setNavigationBarColor(0xff10151d);home(); }
     private void home() {
-        editor=false;page("Plugins","Native extensions that run inside Keyflaw. Existing editor tools and Effect Suites remain unchanged.");
-        section("INSTALLED");
-        LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackgroundColor(0xff1b2532);
-        TextView name=label("Matter Motion",19,0xffffffff);name.setTypeface(null,1);card.addView(name);
-        card.addView(label("Physics editor · live preview · collision controls · native timeline bake + undo · streamed export",13,0xffbac6d4));
-        TextView meta=label("BUILT-IN  ·  v0.1.0  ·  ENABLED",11,0xff77d6ad);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(8);card.addView(meta,mp);
+        editor=false;
+        page("Plugins","Tools that connect directly to your open Keyflaw project.");
+        LinearLayout card=panel();
+        TextView eyebrow=label("BUILT-IN PLUGIN  ·  ENABLED",10,0xffe3b9a7);eyebrow.setTypeface(null,1);card.addView(eyebrow);
+        TextView name=label("Matter Motion",22,0xfffff7f1);name.setTypeface(null,1);
+        LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(5);card.addView(name,np);
+        card.addView(label("2D physics for the layers in your active composition. Select layers, preview motion, then bake a simplified animation back into Keyflaw.",13,0xffb7c2d0));
+        TextView meta=label("ID  matter-motion     HOST API  1.0",10,0xff8f9db0);
+        LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(11);card.addView(meta,mp);
         android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
         boolean enabled=prefs.getBoolean("matter-motion.enabled",true);
-        Switch toggle=new Switch(this);toggle.setText("Matter Motion enabled");toggle.setTextColor(0xffe6edf5);toggle.setChecked(enabled);
-        card.addView(label("ID: matter-motion  ·  Host API: 1.0  ·  Preview / sensors / constraints / keyframe export",11,0xff8fa2b7));
-        card.addView(toggle);
-        Button open=action("Open physics editor",this::physics);open.setEnabled(enabled);
+        Switch toggle=new Switch(this);toggle.setText("Matter Motion enabled");toggle.setTextColor(0xfff0e9e4);toggle.setChecked(enabled);
+        LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=dp(7);card.addView(toggle,tp);
+        Button open=action("Open Matter Motion  ›",this::physics);open.setEnabled(enabled);
+        LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);op.topMargin=dp(8);card.addView(open,op);
         toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
-        card.addView(open);root.addView(card);
-        section("EXPORT QUALITY");
-        android.content.SharedPreferences exportPrefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
-        Switch qualitySwitch=new Switch(this);
-        qualitySwitch.setText("High-quality video export");
-        qualitySwitch.setTextColor(0xffe6edf5);
-        qualitySwitch.setChecked(exportPrefs.getBoolean("export.high_quality",false));
-        qualitySwitch.setOnCheckedChangeListener((v,on)->exportPrefs.edit().putBoolean("export.high_quality",on).apply());
-        root.addView(qualitySwitch);
-        root.addView(label("Raises H.264 export bitrate without changing composition resolution or frame rate. Files will be larger; encoder limits still apply.",12,0xffaab6c5));
-        section("LIVE KEYFLAW PROJECT");
-        root.addView(label(MatterMotionBridge.compositionSummary(),13,0xffaab6c5));
-        root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
-        section("PLUGIN HOST");root.addView(label("Built-in plugins use a versioned host bridge. External code packages are not executed automatically. Uses Keyflaw's existing keyframe importer; a plugin-level rollback is available for the latest bake.",13,0xffaab6c5));
+        root.addView(card);
+
+        section("APP-WIDE EXPORT");
+        LinearLayout exportCard=panel();
+        TextView exportTitle=label("High-quality video export",16,0xfff4f0eb);exportTitle.setTypeface(null,1);exportCard.addView(exportTitle);
+        Switch qualitySwitch=new Switch(this);qualitySwitch.setText("Use higher H.264 bitrate");qualitySwitch.setTextColor(0xffe6edf5);
+        qualitySwitch.setChecked(getSharedPreferences("plugin-registry",MODE_PRIVATE).getBoolean("export.high_quality",false));
+        qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());
+        exportCard.addView(qualitySwitch);
+        exportCard.addView(label("This currently raises bitrate in the hooked H.264 export path. It does not upscale footage or restore detail already lost before encoding.",12,0xffaeb9c8));
+        root.addView(exportCard);
+
+        section("CONNECTED PROJECT");
+        LinearLayout projectCard=panel();
+        projectCard.addView(label(MatterMotionBridge.compositionSummary(),14,0xffeef1f5));
+        projectCard.addView(label(MatterMotionBridge.selectionSummary(),12,0xffaeb9c8));
+        root.addView(projectCard);
         root.addView(action("Back to Keyflaw",this::finish));
     }
+
     private void physics() {
-        editor=true;page("Matter Motion","Live 2D preview · fixed 60 Hz simulation · adjustable body modes and collision groups.");
-        world=new PhysicsView(this);world.bindSelectedLayers(MatterMotionBridge.selectedLayerIds());world.setMinimumHeight(dp(270));root.addView(world,new LinearLayout.LayoutParams(-1,dp(290)));
-        status=label("Ready · 60 Hz fixed timestep",12,0xffaab6c5);root.addView(status);
-        section("PHYSICS TIMELINE · 60 FPS");
-        TextView timelineLabel=label("Frame 0 · 0.00 s",12,0xffaab6c5);root.addView(timelineLabel);
-        SeekBar timeline=new SeekBar(this);timeline.setMax(600);timeline.setProgress(0);
-        timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){if(u){world.previewAtFrame(n);timelineLabel.setText("Frame "+n+" · "+String.format(java.util.Locale.US,"%.2f s",n/60.0));}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        root.addView(timeline);
-        root.addView(action("Bake into Keyflaw native timeline",this::bakeNative));
-        undoNativeButton=action("Undo last plugin bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());root.addView(undoNativeButton);
-        LinearLayout row=new LinearLayout(this);row.setOrientation(0);
-        row.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Simulating":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(action("Reset",()->{world.reset();status.setText("Reset");}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
-        row=new LinearLayout(this);row.setOrientation(0);
-        row.addView(action("+ Ball",()->world.add(false)),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(action("+ Box",()->world.add(true)),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
-        row=new LinearLayout(this);row.setOrientation(0);
-        row.addView(action("Toggle sensor",()->{world.toggleSelectedSensor();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(action("Distance link",()->{world.toggleLink();status.setText(world.linkEnabled?"Distance link enabled":"Distance link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(action("Markers",()->{world.showMarkers=!world.showMarkers;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
-        root.addView(action("Bind selected Keyflaw layers to bodies",()->{int count=world.bindSelectedLayers(MatterMotionBridge.selectedLayerIds());status.setText("Bound "+count+" selected Keyflaw layer(s) to physics bodies");}));
-        section("ANIMATOR STACK");
-        root.addView(label("Select a body, then stack procedural motion layers. These modifiers are deterministic and are included in preview and bake.",12,0xffaab6c5));
+        editor=true;
+        projectLayers=MatterMotionBridge.projectLayers();
+        activeLayerIds.clear();
+        for(String id: MatterMotionBridge.selectedLayerIds()) activeLayerIds.add(id);
+        if(activeLayerIds.isEmpty() && projectLayers.size()==1) activeLayerIds.add(projectLayers.get(0).id);
+
+        page("Matter Motion","Select real project layers. The preview starts empty when no project layers are connected.");
+        LinearLayout stage=panel();
+        TextView stageTitle=label("LIVE MOTION PREVIEW",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
+        world=new PhysicsView(this);
+        world.setProjectLayers(activeProjectLayers());
+        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,dp(250));wp.topMargin=dp(10);
+        stage.addView(world,wp);
+        root.addView(stage);
+
+        section("YOUR PROJECT LAYERS");
+        LinearLayout layersPanel=panel();
+        layerCountLabel=label("",12,0xffbec8d5);layersPanel.addView(layerCountLabel);
+        layerRows=new LinearLayout(this);layerRows.setOrientation(1);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);layersPanel.addView(layerRows,rp);
+        if(projectLayers.isEmpty()) {
+            TextView empty=label("No project layers were found. Return to the Keyflaw editor, make sure a composition is open, then reopen Matter Motion.",13,0xffb6c2d0);
+            empty.setPadding(dp(10),dp(14),dp(10),dp(14));layerRows.addView(empty);
+        }
+        refreshProjectLayerRows();
+        root.addView(layersPanel);
+
+        section("PLAYBACK");
+        LinearLayout playback=panel();
+        TextView timelineLabel=label("Preview  0.00 s",12,0xffe6e9ef);playback.addView(timelineLabel);
+        SeekBar timeline=new SeekBar(this);timeline.setMax(360);timeline.setProgress(0);
+        timeline.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
+        timeline.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2d6c6));
+        timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int n,boolean u){if(u){world.previewAtFrame(n);timelineLabel.setText(String.format(java.util.Locale.US,"Preview  %.2f s",n/60.0));}}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        playback.addView(timeline);
+        LinearLayout playRow=new LinearLayout(this);playRow.setOrientation(0);
+        playRow.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Playing":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        playRow.addView(action("Reset",()->{world.reset();status.setText("Preview reset");}),new LinearLayout.LayoutParams(0,-2,1));
+        playback.addView(playRow);
+        status=label("Ready · select one or more project layers",12,0xffb8c3d1);
+        LinearLayout.LayoutParams st=new LinearLayout.LayoutParams(-1,-2);st.topMargin=dp(7);playback.addView(status,st);
+        root.addView(playback);
+
+        section("MOTION MODIFIERS");
+        LinearLayout modifiers=panel();
+        modifiers.addView(label("Choose a layer in the preview, then combine simple motion modifiers.",12,0xffaeb9c8));
         LinearLayout animatorRow=new LinearLayout(this);animatorRow.setOrientation(0);
-        animatorRow.addView(action("Float",()->{if(world.selected>=0){world.toggleAnimator(1);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));
-        animatorRow.addView(action("Wiggle",()->{if(world.selected>=0){world.toggleAnimator(2);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));
-        animatorRow.addView(action("Orbit",()->{if(world.selected>=0){world.toggleAnimator(4);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));root.addView(animatorRow);
-        root.addView(label("Tap a body to select it. Animator buttons toggle layers on that body; multiple layers can be combined.",11,0xff8fa2b7));
-        section("GRAVITY");SeekBar g=new SeekBar(this);g.setMax(200);g.setProgress(100);g.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.gravity=n*9.8f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(g);
-        section("BOUNCE");SeekBar e=new SeekBar(this);e.setMax(100);e.setProgress(65);e.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.bounce=n/100f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(e);
-        row=new LinearLayout(this);row.setOrientation(0);
-        Spinner modes=new Spinner(this);modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.mode=p;}});row.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
-        Spinner groups=new Spinner(this);String[] gs={"Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.group=p+1;}});row.addView(groups,new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
-        section("BAKE RANGE");duration=new EditText(this);duration.setSingleLine(true);duration.setText("10");duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds — no fixed frame cap");duration.setInputType(8194);root.addView(duration);
-        LinearLayout exportRow=new LinearLayout(this);exportRow.setOrientation(0);
-        exportRow.addView(action("Export keyframes",this::export),new LinearLayout.LayoutParams(0,-2,1));
-        exportRow.addView(action("Cancel bake",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));root.addView(exportRow);
+        animatorRow.addView(action("Float",()->toggleAnimator(1)),new LinearLayout.LayoutParams(0,-2,1));
+        animatorRow.addView(action("Wiggle",()->toggleAnimator(2)),new LinearLayout.LayoutParams(0,-2,1));
+        animatorRow.addView(action("Orbit",()->toggleAnimator(4)),new LinearLayout.LayoutParams(0,-2,1));
+        modifiers.addView(animatorRow);
+        LinearLayout options=new LinearLayout(this);options.setOrientation(0);
+        options.addView(action("+ Collider",()->world.add(false)),new LinearLayout.LayoutParams(0,-2,1));
+        options.addView(action("Link bodies",()->{world.toggleLink();status.setText(world.linkEnabled?"Link enabled":"Link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
+        modifiers.addView(options);
+        root.addView(modifiers);
+
+        section("PHYSICS");
+        LinearLayout physics=panel();
+        SeekBar g=new SeekBar(this);g.setMax(200);g.setProgress(100);
+        g.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
+        g.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.gravity=n*9.8f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        physics.addView(label("Gravity",12,0xffdce4ed));physics.addView(g);
+        SeekBar e=new SeekBar(this);e.setMax(100);e.setProgress(65);
+        e.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
+        e.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.bounce=n/100f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        physics.addView(label("Bounce",12,0xffdce4ed));physics.addView(e);
+        LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
+        Spinner modes=new Spinner(this);modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
+        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.mode=p;if(world.selected>=0)world.bodies.get(world.selected).mode=p;}});
+        selectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
+        Spinner groups=new Spinner(this);String[] gs={"Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
+        groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
+        groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.group=p+1;if(world.selected>=0)world.bodies.get(world.selected).group=p+1;}});
+        selectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));physics.addView(selectors);
+        root.addView(physics);
+
+        section("SMART BAKE");
+        LinearLayout bake=panel();
+        bake.addView(label("Only meaningful motion changes become native keys. Straight sections are simplified instead of creating a key on every frame.",12,0xffb8c3d1));
+        duration=new EditText(this);duration.setSingleLine(true);duration.setText("3");
+        duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds");duration.setInputType(8194);
+        duration.setBackground(rounded(0xff101722,18,0xff38475d));duration.setPadding(dp(14),dp(10),dp(14),dp(10));
+        LinearLayout.LayoutParams dpParams=new LinearLayout.LayoutParams(-1,dp(48));dpParams.topMargin=dp(10);bake.addView(duration,dpParams);
+        Switch smart=new Switch(this);smart.setText("Smart keyframe reduction");smart.setTextColor(0xfff0e9e4);smart.setChecked(true);smart.setEnabled(false);
+        bake.addView(smart);
+        undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
+        LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
+        bakeRow.addView(action("Bake to selected layers",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
+        bakeRow.addView(action("Cancel",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));
+        bake.addView(bakeRow);bake.addView(undoNativeButton);
+        root.addView(bake);
         root.addView(action("Back to plugins",this::home));
         root.addView(action("Return to Keyflaw editor",this::finish));
     }
+
+    private List<MatterMotionBridge.ProjectLayer> activeProjectLayers() {
+        List<MatterMotionBridge.ProjectLayer> chosen=new ArrayList<>();
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers) if(activeLayerIds.contains(layer.id)) chosen.add(layer);
+        return chosen;
+    }
+
+    private void refreshProjectLayerRows() {
+        if(layerRows==null)return;
+        layerRows.removeAllViews();
+        if(projectLayers.isEmpty()) {
+            layerCountLabel.setText("0 project layers connected");
+            TextView none=label("No visible project layers detected. Reopen this panel after loading a composition.",12,0xffabb8c7);
+            none.setPadding(dp(8),dp(12),dp(8),dp(12));layerRows.addView(none);
+            world.setProjectLayers(new ArrayList<>());
+            return;
+        }
+        layerCountLabel.setText(activeLayerIds.size()+" of "+projectLayers.size()+" layers active");
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers) {
+            boolean active=activeLayerIds.contains(layer.id);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12),dp(9),dp(10),dp(9));row.setBackground(rounded(active?0xff283344:0xff111925,18,active?0xff806253:0xff263448));
+            LinearLayout textCol=new LinearLayout(this);textCol.setOrientation(1);
+            TextView title=label(layer.name,14,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
+            TextView id=label(layer.id,9,0xff8292a6);textCol.addView(title);textCol.addView(id);
+            row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
+            TextView mark=label(active?"✓":"+",18,active?0xfff6d8c8:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
+            mark.setBackground(rounded(active?0xffa46f5d:0xff29384b,24,0xff6e7e91));
+            LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(dp(34),dp(34));row.addView(mark,markP);
+            row.setOnClickListener(v->{if(activeLayerIds.contains(layer.id))activeLayerIds.remove(layer.id);else activeLayerIds.add(layer.id);refreshProjectLayerRows();});
+            LinearLayout.LayoutParams rowP=new LinearLayout.LayoutParams(-1,-2);rowP.bottomMargin=dp(7);layerRows.addView(row,rowP);
+        }
+        world.setProjectLayers(activeProjectLayers());
+    }
+
+    private void toggleAnimator(int bit) {
+        if(world==null)return;
+        if(world.selected<0||world.selected>=world.bodies.size()){status.setText("Tap a project layer in the preview first");return;}
+        world.toggleAnimator(bit);status.setText(world.animatorSummary());
+    }
+
     private void export() {
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
         if(exportThread!=null&&exportThread.isAlive()){status.setText("A bake is already running");return;}
