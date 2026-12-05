@@ -163,3 +163,6 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - Build #66 failed during Smali assembly, before APK creation. The failure was not a new app/runtime crash: `move-object/from16` only permits an 8-bit destination register and ordinary `invoke-static` only permits 4-bit argument registers. The allocated temporary locals `v280-v283` exceeded those instruction encodings.
 - Corrected the injected bridge to use `move-object/16` for destinations `v280-v283`, and `invoke-static/range {v280 .. v280}` for the composition bind call. The four-register range invocation remains valid.
 - Next validation gate is a successful DEX assemble/build, followed by device testing of opening and creating a project. The original VerifyError is not yet confirmed fixed on-device.
+
+
+- Build #67 confirmed the four bridge-argument moves assembled, but one remaining second move into `v280` was still encoded as `move-object/from16`. That instruction's destination is limited to v255. Changed that last instruction to `move-object/16`; the next build must confirm full Smali assembly and APK signing before device verification.
