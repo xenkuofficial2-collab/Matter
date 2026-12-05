@@ -131,9 +131,11 @@ public final class PluginsActivity extends Activity {
         editor=true;
         projectLayers=MatterMotionBridge.projectLayers();
         activeLayerIds.clear();
-        for(String id: MatterMotionBridge.selectedLayerIds()) activeLayerIds.add(id);
-        // Keyflaw's separate effect-sheet selection can be empty while the editor has
-        // an open composition. Start with every real root timeline layer instead.
+        Set<String> rootIds=new HashSet<>();
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers) rootIds.add(layer.id);
+        for(String id: MatterMotionBridge.selectedLayerIds()) if(rootIds.contains(id)) activeLayerIds.add(id);
+        // The clipboard/effect-sheet selection is not always the active editor selection.
+        // If it doesn't map to the actual timeline models, show the composition's layers.
         if(activeLayerIds.isEmpty()) for(MatterMotionBridge.ProjectLayer layer:projectLayers) activeLayerIds.add(layer.id);
 
         page("Matter Motion","Select real project layers. The preview starts empty when no project layers are connected.");
@@ -142,7 +144,10 @@ public final class PluginsActivity extends Activity {
         world=new PhysicsView(this);
         world.setProjectLayers(activeProjectLayers());
         loadProjectArtwork(projectLayers);
-        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,dp(250));wp.topMargin=dp(10);
+        float screenDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
+        int previewWidth=Math.max(dp(200),(int)(screenDp-dp(58)));
+        int previewHeight=Math.max(dp(220),Math.min(dp(430),(int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
+        LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,previewHeight);wp.topMargin=dp(10);
         stage.addView(world,wp);
         root.addView(stage);
 
@@ -161,7 +166,7 @@ public final class PluginsActivity extends Activity {
         section("PLAYBACK");
         LinearLayout playback=panel();
         TextView timelineLabel=label("Preview  0.00 s",12,0xffe6e9ef);playback.addView(timelineLabel);
-        SeekBar timeline=new SeekBar(this);timeline.setMax(Math.max(1,3*Math.max(1,MatterMotionBridge.compositionFps())));timeline.setProgress(0);
+        SeekBar timeline=new SeekBar(this);timeline.setMax(Math.max(1,(int)Math.ceil(MatterMotionBridge.compositionDurationSeconds()*Math.max(1,MatterMotionBridge.compositionFps()))));timeline.setProgress(0);
         timeline.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
         timeline.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff2d6c6));
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -215,7 +220,8 @@ public final class PluginsActivity extends Activity {
         section("BAKE TO GROUP");
         LinearLayout bake=panel();
         bake.addView(label("Every composition frame is preserved as a native keyframe. Baked layers are placed inside one collapsed group; open the group to inspect the original layers and their full tracks.",12,0xffb8c3d1));
-        duration=new EditText(this);duration.setSingleLine(true);duration.setText("3");
+        duration=new EditText(this);duration.setSingleLine(true);
+        duration.setText(String.format(java.util.Locale.US,"%.2f",MatterMotionBridge.compositionDurationSeconds()));
         duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds");duration.setInputType(8194);
         duration.setBackground(rounded(0xff101722,18,0xff38475d));duration.setPadding(dp(14),dp(10),dp(14),dp(10));
         LinearLayout.LayoutParams dpParams=new LinearLayout.LayoutParams(-1,dp(48));dpParams.topMargin=dp(10);bake.addView(duration,dpParams);
@@ -452,7 +458,7 @@ public final class PluginsActivity extends Activity {
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
-        boolean box=true,sensor,collided,outlineOnly,flipX,flipY;
+        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer;
         int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
@@ -464,7 +470,7 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
-            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;
+            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
@@ -515,6 +521,7 @@ public final class PluginsActivity extends Activity {
                 body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
                 body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;body.sx=centerX;body.sy=centerY;
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
+                body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
                 body.outlineOnly=!layer.previewSupported;
                 bodies.add(body);
@@ -593,8 +600,8 @@ public final class PluginsActivity extends Activity {
                     if(text.length()>30)text=text.substring(0,29)+"…";
                     Paint.FontMetrics fm=p.getFontMetrics();
                     canvas.drawText(text,cx,cy-(fm.ascent+fm.descent)*.5f,p);drewSource=true;
-                } else if(!b.outlineOnly && b.fillColor!=0) {
-                    // Native solid/vector fills use the layer's real style colour.
+                } else if(b.solidLayer) {
+                    // Only an actual Keyflaw SOLID layer may use a filled rectangle.
                     p.setStyle(Paint.Style.FILL);p.setColor(b.fillColor);
                     canvas.drawRect(rect,p);drewSource=true;
                 }
@@ -613,11 +620,11 @@ public final class PluginsActivity extends Activity {
                     if(title.length()>18)title=title.substring(0,17)+"…";
                     canvas.drawText(title,cx,Math.max(fitTop+dp(10),cy),p);
                 }
-                canvas.restore();
                 if(i==selected) {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
                     canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
                 }
+                canvas.restore();
             }
             if(linkEnabled&&bodies.size()>1) {
                 Body a=bodies.get(0),b=bodies.get(1);p.setColor(0xff79d9b2);p.setStrokeWidth(dp(2));

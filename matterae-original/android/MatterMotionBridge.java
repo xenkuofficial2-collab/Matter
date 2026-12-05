@@ -330,6 +330,13 @@ public final class MatterMotionBridge {
         return 0xffa46bca;
     }
 
+    /** Best available full project duration from the live top-level composition layers. */
+    public static double compositionDurationSeconds() {
+        long maxEnd=0L;
+        for(ProjectLayer layer:projectLayers()) if(layer!=null && layer.outPointMs>maxEnd) maxEnd=layer.outPointMs;
+        return maxEnd>0L?maxEnd/1000.0:3.0;
+    }
+
     private static float readTransform(String id,String propertyName,float fallback) {
         try {
             Object store=transformStore.get();
