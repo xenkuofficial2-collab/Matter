@@ -206,14 +206,17 @@ jobs:
           if locals_pos < 0:
               raise SystemExit("Expected WHNQv editor method register layout changed")
           hs = hs[:locals_pos] + hs[locals_pos:].replace(locals_marker, "    .locals 284", 1)
+          # Smali's move-object/from16 has an 8-bit destination, and ordinary
+          # invoke-static has 4-bit argument registers. These new locals are above
+          # v255, so use move-object/16 and invoke-static/range for valid encodings.
           bridge_code = chr(10).join([
-              "    move-object/from16 v280, v4",
-              "    move-object/from16 v281, v7",
-              "    move-object/from16 v282, v8",
-              "    move-object/from16 v283, v28",
+              "    move-object/16 v280, v4",
+              "    move-object/16 v281, v7",
+              "    move-object/16 v282, v8",
+              "    move-object/16 v283, v28",
               "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
               "    move-object/from16 v280, v19",
-              "    invoke-static {v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
+              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
           ])
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
