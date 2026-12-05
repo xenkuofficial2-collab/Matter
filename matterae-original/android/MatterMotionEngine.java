@@ -1,0 +1,505 @@
+package com.ryn.keyflaw.plugins;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Self-contained deterministic 2D motion core for Matter Motion.
+ * It does not call Keyflaw's compositor, playback engine, or transform store.
+ * The host bridge is only used to read source-layer metadata and write a bake.
+ */
+public final class MatterMotionEngine {
+    private static final float MAX_STEP = 1f / 120f;
+    private static final float EPSILON = 1e-5f;
+
+    private MatterMotionEngine() {}
+
+    public static final class Body {
+        public final String id;
+        public float x, y, vx, vy, angle, angularVelocity;
+        public float halfWidth, halfHeight, mass = 1f;
+        public float restitution = .65f, friction = .30f, staticFriction = .50f;
+        public float airFriction = .01f, gravityScale = 1f;
+        public float animatorTime, animatorAmplitude = 1f, animatorFrequency = 1f;
+        public float[] polygon;
+        public float[][] convexParts;
+        private float[][] worldPartsCache;
+        public int mode, group = 1, animatorMask, collisionCategory = 1, collisionMask = -1;
+        public boolean enabled = true, sensor, sleeping, flipX, flipY, collided;
+        public boolean fixedRotation;
+
+        public Body(String id, float x, float y, float halfWidth, float halfHeight) {
+            this.id = id == null ? "" : id;
+            this.x = x;
+            this.y = y;
+            this.halfWidth = Math.max(.5f, halfWidth);
+            this.halfHeight = Math.max(.5f, halfHeight);
+            this.polygon = rectangle(this.halfWidth, this.halfHeight);
+            this.convexParts = new float[][] { this.polygon };
+            float area = Math.max(1f, this.halfWidth * this.halfHeight * 4f);
+            this.mass = Math.max(.05f, area / 10000f);
+        }
+
+        public void setPolygon(float[] vertices, float[][] parts) {
+            if (vertices == null || vertices.length < 6) return;
+            polygon = vertices.clone();
+            if (parts == null || parts.length == 0) convexParts = new float[][] { polygon };
+            else {
+                convexParts = new float[parts.length][];
+                for (int i = 0; i < parts.length; i++)
+                    convexParts[i] = parts[i] == null ? null : parts[i].clone();
+            }
+            worldPartsCache = null;
+        }
+
+        float inverseMass() {
+            if (!enabled || mode == 1 || mode == 3 || mode == 4) return 0f;
+            if (mode == 2 && sleeping) return 0f;
+            return 1f / Math.max(.001f, mass);
+        }
+
+        float inverseInertia() {
+            if (fixedRotation) return 0f;
+            float inv = inverseMass();
+            if (inv == 0f) return 0f;
+            float inertia = mass * (halfWidth * halfWidth + halfHeight * halfHeight) / 3f;
+            return 1f / Math.max(.001f, inertia);
+        }
+
+        void wake() { if (mode == 2) sleeping = false; }
+    }
+
+    public enum ConstraintType { DISTANCE, SPRING, ROPE, PIN, WELD }
+
+    /** Immutable joint definition. Anchors are local to each body's centre. */
+    public static final class Constraint {
+        public final String id, bodyA, bodyB;
+        public final ConstraintType type;
+        public final float ax, ay, bx, by, length, stiffness, damping, relativeAngle;
+        public final boolean collideConnected;
+
+        public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
+                          float ax, float ay, float bx, float by, float length,
+                          float stiffness, float damping, float relativeAngle,
+                          boolean collideConnected) {
+            this.id = id == null ? "joint" : id;
+            this.bodyA = bodyA == null ? "" : bodyA;
+            this.bodyB = bodyB == null ? "" : bodyB;
+            this.type = type == null ? ConstraintType.DISTANCE : type;
+            this.ax = ax; this.ay = ay; this.bx = bx; this.by = by;
+            this.length = Math.max(0f, length);
+            this.stiffness = clamp(stiffness, .01f, 1f);
+            this.damping = clamp(damping, 0f, 1f);
+            this.relativeAngle = relativeAngle;
+            this.collideConnected = collideConnected;
+        }
+
+        public static Constraint between(String id, Body a, Body b, ConstraintType type) {
+            float dx = b.x - a.x, dy = b.y - a.y;
+            float distance = (float)Math.sqrt(dx * dx + dy * dy);
+            float ax=0f,ay=0f,bx=0f,by=0f;
+            if(type==ConstraintType.PIN){
+                float mx=(a.x+b.x)*.5f,my=(a.y+b.y)*.5f;
+                float[] localA=rotate(mx-a.x,my-a.y,-a.angle);
+                float[] localB=rotate(mx-b.x,my-b.y,-b.angle);
+                ax=localA[0];ay=localA[1];bx=localB[0];by=localB[1];
+            }
+            return new Constraint(id, a.id, b.id, type, ax, ay, bx, by,
+                    distance, type == ConstraintType.SPRING ? .35f : .85f,
+                    type == ConstraintType.SPRING ? .18f : .08f,
+                    b.angle - a.angle, false);
+        }
+    }
+
+    public enum SensorEventType { ENTER, STAY, EXIT }
+
+    public static final class SensorEvent {
+        public final SensorEventType type;
+        public final String sensorId, bodyId;
+        SensorEvent(SensorEventType type, String sensorId, String bodyId) {
+            this.type = type; this.sensorId = sensorId; this.bodyId = bodyId;
+        }
+        @Override public String toString() { return type + ": " + sensorId + " → " + bodyId; }
+    }
+
+    public static final class SensorZone {
+        public final String id;
+        public final float x, y, width, height;
+        public SensorZone(String id, float x, float y, float width, float height) {
+            this.id = id == null ? "zone" : id;
+            this.x = x; this.y = y;
+            this.width = Math.max(1f, width); this.height = Math.max(1f, height);
+        }
+    }
+
+    public static final class World {
+        private final List<Body> bodies = new ArrayList<>();
+        private final List<Constraint> constraints = new ArrayList<>();
+        private final List<SensorZone> zones = new ArrayList<>();
+        private final List<SensorEvent> sensorEvents = new ArrayList<>();
+        private final Map<String, Body> byId = new HashMap<>();
+        private final Set<String> previousZonePairs = new HashSet<>();
+        private final Set<String> currentSensorPairs = new HashSet<>();
+        private float width, height, gravityX, gravityY;
+        private float timeScale = 1f, airFriction = .01f, restitution = .65f;
+        private float friction = .30f, staticFriction = .50f;
+        private int solverIterations = 6;
+
+        public World(float width, float height) {
+            this.width = Math.max(1f, width);
+            this.height = Math.max(1f, height);
+        }
+
+        public World settings(float gravityX, float gravityY, float timeScale,
+                              float restitution, float friction, float staticFriction,
+                              float airFriction) {
+            this.gravityX = gravityX;
+            this.gravityY = gravityY;
+            this.timeScale = clamp(timeScale, .05f, 3f);
+            this.restitution = clamp(restitution, 0f, 1f);
+            this.friction = clamp(friction, 0f, 1f);
+            this.staticFriction = clamp(staticFriction, 0f, 1f);
+            this.airFriction = clamp(airFriction, 0f, .25f);
+            return this;
+        }
+
+        public World addBody(Body body) {
+            if (body != null && body.id.length() > 0) {
+                Body old = byId.put(body.id, body);
+                if (old != null) bodies.remove(old);
+                bodies.add(body);
+            }
+            return this;
+        }
+        public World addConstraint(Constraint constraint) {
+            if (constraint != null) constraints.add(constraint);
+            return this;
+        }
+        public World addSensorZone(SensorZone zone) {
+            if (zone != null) zones.add(zone);
+            return this;
+        }
+        public World seedSensorPairs(Set<String> pairs) {
+            previousZonePairs.clear();
+            if(pairs!=null){synchronized(pairs){previousZonePairs.addAll(pairs);}}
+            return this;
+        }
+        public Set<String> activeSensorPairs() { return new HashSet<>(previousZonePairs); }
+        public List<Body> bodies() { return Collections.unmodifiableList(bodies); }
+        public List<SensorEvent> sensorEvents() { return Collections.unmodifiableList(sensorEvents); }
+
+        /**
+         * Advance one composition frame. Every frame is subdivided to <= 1/120 s;
+         * preview, seek and bake use this same entry point and therefore the same steps.
+         */
+        public void stepFrame(float frameSeconds) {
+            if (!(frameSeconds > 0f) || Float.isNaN(frameSeconds) || Float.isInfinite(frameSeconds)) return;
+            sensorEvents.clear();
+            currentSensorPairs.clear();
+            for (Body body : bodies) body.collided = false;
+            float total = frameSeconds * timeScale;
+            int steps = Math.max(1, Math.min(64, (int)Math.ceil(total / MAX_STEP)));
+            float dt = total / steps;
+            for (int i = 0; i < steps; i++) stepFixed(dt);
+            updateZones();
+        }
+
+        private void stepFixed(float dt) {
+            float damping = (float)Math.pow(Math.max(.001f, 1f - airFriction), dt * 60f);
+            for (Body b : bodies) {
+                if (!b.enabled || b.mode == 4) continue;
+                boolean dynamic = b.mode == 0 || (b.mode == 2 && !b.sleeping);
+                boolean kinematic = b.mode == 3;
+                if (!dynamic && !kinematic) continue;
+                b.animatorTime += dt;
+                if (dynamic) {
+                    float amp = b.animatorAmplitude;
+                    float freq = Math.max(.05f, b.animatorFrequency);
+                    float strength = (float)Math.sqrt(gravityX * gravityX + gravityY * gravityY);
+                    if ((b.animatorMask & 1) != 0)
+                        b.vy += (float)Math.sin(b.animatorTime * 2.4f * freq) * gravityY * .20f * amp * dt;
+                    if ((b.animatorMask & 2) != 0)
+                        b.vx += (float)Math.sin(b.animatorTime * 7.5f * freq) * strength * .08f * amp * dt;
+                    if ((b.animatorMask & 4) != 0) {
+                        float phase = b.animatorTime * 1.6f * freq;
+                        b.vx += (float)Math.cos(phase) * strength * .12f * amp * dt;
+                        b.vy += (float)Math.sin(phase) * strength * .12f * amp * dt;
+                    }
+                    b.vx += gravityX * b.gravityScale * dt;
+                    b.vy += gravityY * b.gravityScale * dt;
+                }
+                b.x += b.vx * dt;
+                b.y += b.vy * dt;
+                if (!b.fixedRotation) b.angle += b.angularVelocity * dt;
+                float bodyDamping = damping * (float)Math.pow(Math.max(.001f, 1f - b.airFriction), dt * 60f);
+                if (dynamic) { b.vx *= bodyDamping; b.vy *= bodyDamping; b.angularVelocity *= bodyDamping; }
+            }
+
+            for (int iteration = 0; iteration < solverIterations; iteration++) {
+                solveConstraints(dt);
+                solveContacts(dt);
+            }
+            solveBounds();
+        }
+
+        private void solveConstraints(float dt) {
+            for (Constraint c : constraints) {
+                Body a = byId.get(c.bodyA), b = byId.get(c.bodyB);
+                if (a == null || b == null || !a.enabled || !b.enabled || a.mode == 4 || b.mode == 4) continue;
+                float ca=(float)Math.cos(a.angle),sa=(float)Math.sin(a.angle);
+                float cb=(float)Math.cos(b.angle),sb=(float)Math.sin(b.angle);
+                float rax=c.ax*ca-c.ay*sa,ray=c.ax*sa+c.ay*ca;
+                float rbx=c.bx*cb-c.by*sb,rby=c.bx*sb+c.by*cb;
+                float ax = a.x + rax, ay = a.y + ray;
+                float bx = b.x + rbx, by = b.y + rby;
+                float dx = bx - ax, dy = by - ay;
+                float distance = (float)Math.sqrt(dx * dx + dy * dy);
+                if (distance < EPSILON) distance = EPSILON;
+                float nx = dx / distance, ny = dy / distance;
+                float error;
+                if (c.type == ConstraintType.PIN) error = distance;
+                else if (c.type == ConstraintType.ROPE) { if (distance <= c.length) continue; error = distance - c.length; }
+                else error = distance - c.length;
+                float invA = a.inverseMass(), invB = b.inverseMass(), total = invA + invB;
+                if (total <= 0f) continue;
+                float correction = error * c.stiffness / total;
+                if (invA > 0f) { a.x += nx * correction * invA; a.y += ny * correction * invA; }
+                if (invB > 0f) { b.x -= nx * correction * invB; b.y -= ny * correction * invB; }
+                if (c.type == ConstraintType.WELD) {
+                    float angleError = wrapAngle((b.angle - a.angle) - c.relativeAngle) * c.stiffness;
+                    float ia = a.inverseInertia(), ib = b.inverseInertia(), it = ia + ib;
+                    if (it > 0f) {
+                        if (ia > 0f) a.angle += angleError * ia / it;
+                        if (ib > 0f) b.angle -= angleError * ib / it;
+                    }
+                }
+                float relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+                float dampImpulse = relative * c.damping / total;
+                if (invA > 0f) { a.vx += nx * dampImpulse * invA; a.vy += ny * dampImpulse * invA; }
+                if (invB > 0f) { b.vx -= nx * dampImpulse * invB; b.vy -= ny * dampImpulse * invB; }
+            }
+        }
+
+        private void solveContacts(float dt) {
+            for (int i = 0; i < bodies.size(); i++) {
+                Body a = bodies.get(i);
+                if (!a.enabled || a.mode == 4) continue;
+                for (int j = i + 1; j < bodies.size(); j++) {
+                    Body b = bodies.get(j);
+                    if (!b.enabled || b.mode == 4 || !canCollide(a, b) || connectedWithoutCollision(a.id, b.id)) continue;
+                    Contact contact = collide(a, b);
+                    if (contact == null) continue;
+                    a.collided = true; b.collided = true;
+                    if (a.sensor || b.sensor) {
+                        currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
+                        continue;
+                    }
+                    if (a.mode == 2 && a.sleeping && (b.inverseMass() > 0f || Math.abs(b.vx)+Math.abs(b.vy) > .001f)) a.wake();
+                    if (b.mode == 2 && b.sleeping && (a.inverseMass() > 0f || Math.abs(a.vx)+Math.abs(a.vy) > .001f)) b.wake();
+                    resolveContact(a, b, contact);
+                }
+            }
+        }
+
+        private boolean canCollide(Body a, Body b) {
+            if (a.group != b.group) return false;
+            int ca = a.collisionCategory;
+            int cb = b.collisionCategory;
+            return (a.collisionMask & cb) != 0 && (b.collisionMask & ca) != 0;
+        }
+
+        private boolean connectedWithoutCollision(String a, String b) {
+            for (Constraint c : constraints)
+                if (!c.collideConnected && ((c.bodyA.equals(a) && c.bodyB.equals(b)) || (c.bodyA.equals(b) && c.bodyB.equals(a)))) return true;
+            return false;
+        }
+
+        private void resolveContact(Body a, Body b, Contact c) {
+            float invA = a.inverseMass(), invB = b.inverseMass(), total = invA + invB;
+            if (total <= 0f) return;
+            float correction = Math.max(0f, c.depth - .02f) * .72f / total;
+            if (invA > 0f) { a.x -= c.nx * correction * invA; a.y -= c.ny * correction * invA; }
+            if (invB > 0f) { b.x += c.nx * correction * invB; b.y += c.ny * correction * invB; }
+            float rax = c.px - a.x, ray = c.py - a.y;
+            float rbx = c.px - b.x, rby = c.py - b.y;
+            float vax = a.vx - a.angularVelocity * ray, vay = a.vy + a.angularVelocity * rax;
+            float vbx = b.vx - b.angularVelocity * rby, vby = b.vy + b.angularVelocity * rbx;
+            float rvx = vbx - vax, rvy = vby - vay;
+            float vn = rvx * c.nx + rvy * c.ny;
+            if (vn >= 0f) return;
+            float ran = cross(rax, ray, c.nx, c.ny), rbn = cross(rbx, rby, c.nx, c.ny);
+            float denominator = total + ran * ran * a.inverseInertia() + rbn * rbn * b.inverseInertia();
+            if (denominator <= EPSILON) return;
+            float e = Math.min(restitution, Math.min(a.restitution, b.restitution));
+            float impulse = -(1f + e) * vn / denominator;
+            applyImpulse(a, -c.nx * impulse, -c.ny * impulse, rax, ray);
+            applyImpulse(b, c.nx * impulse, c.ny * impulse, rbx, rby);
+            float tx = rvx - vn * c.nx, ty = rvy - vn * c.ny;
+            float tl = (float)Math.sqrt(tx * tx + ty * ty);
+            if (tl < EPSILON) return;
+            tx /= tl; ty /= tl;
+            float rat = cross(rax, ray, tx, ty), rbt = cross(rbx, rby, tx, ty);
+            float td = total + rat * rat * a.inverseInertia() + rbt * rbt * b.inverseInertia();
+            if (td <= EPSILON) return;
+            float jt = -(rvx * tx + rvy * ty) / td;
+            float sf = (float)Math.sqrt(Math.max(0f, a.staticFriction * b.staticFriction));
+            float df = (float)Math.sqrt(Math.max(0f, a.friction * b.friction));
+            float maxStatic = impulse * sf;
+            if (Math.abs(jt) > maxStatic) jt = clamp(jt, -impulse * df, impulse * df);
+            applyImpulse(a, -tx * jt, -ty * jt, rax, ray);
+            applyImpulse(b, tx * jt, ty * jt, rbx, rby);
+        }
+
+        private void applyImpulse(Body body, float ix, float iy, float rx, float ry) {
+            float inv = body.inverseMass();
+            if (inv <= 0f) return;
+            body.vx += ix * inv; body.vy += iy * inv;
+            if (!body.fixedRotation) body.angularVelocity += cross(rx, ry, ix, iy) * body.inverseInertia();
+        }
+
+        private void solveBounds() {
+            for (Body b : bodies) {
+                if (!b.enabled || b.mode == 1 || b.mode == 2 && b.sleeping || b.mode == 4) continue;
+                float[] ext = rotatedExtents(b);
+                float minX = Math.min(ext[0], width * .5f), maxX = Math.max(width - ext[0], width * .5f);
+                float minY = Math.min(ext[1], height * .5f), maxY = Math.max(height - ext[1], height * .5f);
+                float e = Math.min(restitution, b.restitution);
+                if (b.x < minX) { b.x = minX; if (b.vx < 0f) b.vx = -b.vx * e; }
+                if (b.x > maxX) { b.x = maxX; if (b.vx > 0f) b.vx = -b.vx * e; }
+                if (b.y < minY) { b.y = minY; if (b.vy < 0f) b.vy = -b.vy * e; }
+                if (b.y > maxY) { b.y = maxY; if (b.vy > 0f) b.vy = -b.vy * e; }
+            }
+        }
+
+        private void updateZones() {
+            Set<String> now = new HashSet<>(currentSensorPairs);
+            for (SensorZone zone : zones) {
+                float l = zone.x - zone.width * .5f, r = zone.x + zone.width * .5f;
+                float t = zone.y - zone.height * .5f, b = zone.y + zone.height * .5f;
+                for (Body body : bodies) {
+                    if (!body.enabled || body.mode == 4 || body.id.equals(zone.id)) continue;
+                    float[] ext = rotatedExtents(body);
+                    if (body.x + ext[0] < l || body.x - ext[0] > r || body.y + ext[1] < t || body.y - ext[1] > b) continue;
+                    String pair = "zone:" + zone.id + "\u0000" + body.id;
+                    now.add(pair);
+                }
+            }
+            for (String pair : now) {
+                int split = pair.indexOf('\u0000');
+                if (split < 0) continue;
+                String sensor = pair.substring(0, split);
+                String sensorId = sensor.startsWith("body:") ? sensor.substring(5)
+                        : sensor.startsWith("zone:") ? sensor.substring(5) : sensor;
+                SensorEventType type = previousZonePairs.contains(pair) ? SensorEventType.STAY : SensorEventType.ENTER;
+                sensorEvents.add(new SensorEvent(type, sensorId, pair.substring(split + 1)));
+            }
+            for (String pair : previousZonePairs) if (!now.contains(pair)) {
+                int split = pair.indexOf('\u0000');
+                if (split < 0) continue;
+                String sensor = pair.substring(0, split);
+                String sensorId = sensor.startsWith("body:") ? sensor.substring(5)
+                        : sensor.startsWith("zone:") ? sensor.substring(5) : sensor;
+                sensorEvents.add(new SensorEvent(SensorEventType.EXIT, sensorId, pair.substring(split + 1)));
+            }
+            previousZonePairs.clear(); previousZonePairs.addAll(now);
+        }
+
+        private Contact collide(Body a, Body b) {
+            float[][] pa = worldParts(a), pb = worldParts(b);
+            Contact best = null;
+            for (float[] va : pa) for (float[] vb : pb) {
+                Contact c = sat(va, vb, a, b);
+                if (c != null && (best == null || c.depth < best.depth)) best = c;
+            }
+            return best;
+        }
+
+        private Contact sat(float[] a, float[] b, Body ba, Body bb) {
+            float[] result = {0f, 0f, Float.POSITIVE_INFINITY};
+            if (!axes(a, a, b, result) || !axes(b, a, b, result) || !Float.isFinite(result[2])) return null;
+            float dx = bb.x - ba.x, dy = bb.y - ba.y;
+            if (dx * result[0] + dy * result[1] < 0f) { result[0] = -result[0]; result[1] = -result[1]; }
+            float minA=Float.POSITIVE_INFINITY,maxA=Float.NEGATIVE_INFINITY;
+            float minB=Float.POSITIVE_INFINITY,maxB=Float.NEGATIVE_INFINITY;
+            for(int i=0;i<a.length;i+=2){float v=a[i]*result[0]+a[i+1]*result[1];minA=Math.min(minA,v);maxA=Math.max(maxA,v);}
+            for(int i=0;i<b.length;i+=2){float v=b[i]*result[0]+b[i+1]*result[1];minB=Math.min(minB,v);maxB=Math.max(maxB,v);}
+            float pa = (minA + maxA) * .5f, pb = (minB + maxB) * .5f;
+            float px = ba.x + dx * .5f + result[0] * (pb - pa) * .5f;
+            float py = ba.y + dy * .5f + result[1] * (pb - pa) * .5f;
+            return new Contact(result[0], result[1], result[2], px, py);
+        }
+
+        private boolean axes(float[] source, float[] a, float[] b, float[] best) {
+            for (int i = 0; i < source.length; i += 2) {
+                int j = (i + 2) % source.length;
+                float ex = source[j] - source[i], ey = source[j + 1] - source[i + 1];
+                float length = (float)Math.sqrt(ex * ex + ey * ey);
+                if (length < EPSILON) continue;
+                float nx = -ey / length, ny = ex / length;
+                float minA=Float.POSITIVE_INFINITY,maxA=Float.NEGATIVE_INFINITY;
+                float minB=Float.POSITIVE_INFINITY,maxB=Float.NEGATIVE_INFINITY;
+                for(int k=0;k<a.length;k+=2){float v=a[k]*nx+a[k+1]*ny;minA=Math.min(minA,v);maxA=Math.max(maxA,v);}
+                for(int k=0;k<b.length;k+=2){float v=b[k]*nx+b[k+1]*ny;minB=Math.min(minB,v);maxB=Math.max(maxB,v);}
+                float overlap = Math.min(maxA, maxB) - Math.max(minA, minB);
+                if (overlap <= 0f) return false;
+                if (overlap < best[2]) { best[0] = nx; best[1] = ny; best[2] = overlap; }
+            }
+            return true;
+        }
+
+        private float[][] worldParts(Body body) {
+            float[][] local = body.convexParts;
+            if (local == null || local.length == 0) local = new float[][] { rectangle(body.halfWidth, body.halfHeight) };
+            float[][] result=body.worldPartsCache;
+            if(result==null||result.length!=local.length)result=body.worldPartsCache=new float[local.length][];
+            float c = (float)Math.cos(body.angle), s = (float)Math.sin(body.angle);
+            float flipX=body.flipX?-1f:1f,flipY=body.flipY?-1f:1f;
+            for (int i = 0; i < local.length; i++) {
+                float[] src = local[i];
+                if (src == null || src.length < 6) src=rectangle(body.halfWidth,body.halfHeight);
+                float[] out=result[i];
+                if(out==null||out.length!=src.length)out=result[i]=new float[src.length];
+                for (int k = 0; k < src.length; k += 2) {
+                    float x = src[k] * flipX;
+                    float y = src[k + 1] * flipY;
+                    out[k] = body.x + x * c - y * s;
+                    out[k + 1] = body.y + x * s + y * c;
+                }
+            }
+            return result;
+        }
+
+        private float[] rotatedExtents(Body body) {
+            float c = (float)Math.abs(Math.cos(body.angle)), s = (float)Math.abs(Math.sin(body.angle));
+            return new float[] { c * body.halfWidth + s * body.halfHeight, s * body.halfWidth + c * body.halfHeight };
+        }
+    }
+
+    private static final class Contact {
+        final float nx, ny, depth, px, py;
+        Contact(float nx, float ny, float depth, float px, float py) {
+            this.nx = nx; this.ny = ny; this.depth = depth; this.px = px; this.py = py;
+        }
+    }
+
+    private static float[] rectangle(float hw, float hh) {
+        return new float[] { -hw, -hh, hw, -hh, hw, hh, -hw, hh };
+    }
+    private static float[] rotate(float x, float y, float angle) {
+        float c = (float)Math.cos(angle), s = (float)Math.sin(angle);
+        return new float[] { x * c - y * s, x * s + y * c };
+    }
+    private static float cross(float ax, float ay, float bx, float by) { return ax * by - ay * bx; }
+    private static float wrapAngle(float a) {
+        while (a > Math.PI) a -= (float)(Math.PI * 2d);
+        while (a < -Math.PI) a += (float)(Math.PI * 2d);
+        return a;
+    }
+    private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
+}
+

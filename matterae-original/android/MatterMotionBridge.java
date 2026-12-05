@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Path;
-import android.graphics.Bitmap;
-import android.os.SystemClock;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -36,31 +34,9 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> rootLayers = new WeakReference<>(null);
     private static volatile WeakReference<View> editorMoreEntry = new WeakReference<>(null);
     private static volatile List<UndoLayer> lastUndo = null;
-
-    private static volatile PreviewRequest nativePreviewRequest;
-    private static volatile long lastNativePreviewCaptureUptime;
-
-    private static final class PreviewRequest {
-        final int frameIndex;
-        final String[] ids;
-        final float[] x;
-        final float[] y;
-        PreviewRequest(int frameIndex,String[] ids,float[] x,float[] y) {
-            this.frameIndex=Math.max(1,frameIndex);
-            this.ids=ids==null?new String[0]:ids.clone();
-            this.x=x==null?new float[0]:x.clone();
-            this.y=y==null?new float[0]:y.clone();
-        }
-    }
-
-    private static final class PreviewLayerBackup {
-        final String id;
-        final List<?> xTrack,yTrack;
-        final float x,y;
-        PreviewLayerBackup(String id,List<?> xTrack,List<?> yTrack,float x,float y) {
-            this.id=id;this.xTrack=xTrack;this.yTrack=yTrack;this.x=x;this.y=y;
-        }
-    }
+    private static volatile WeakReference<Object> undoComposition = new WeakReference<>(null);
+    private static volatile WeakReference<Object> undoKeyframes = new WeakReference<>(null);
+    private static volatile WeakReference<Object> undoTransforms = new WeakReference<>(null);
 
     private static final class LayerLocation {
         final List<Object> container;
@@ -166,17 +142,25 @@ public final class MatterMotionBridge {
             // separately from bindSheetMtLayers() in the editor Compose method.
             layerList = new WeakReference<>(layers);
         }
-        if (transforms != null) transformStore = new WeakReference<>(transforms);
+        if (transforms != null) {
+            Object previousTransforms=transformStore.get();
+            if(previousTransforms!=null&&previousTransforms!=transforms)clearLastUndo();
+            transformStore = new WeakReference<>(transforms);
+        }
         if (keyframes != null) {
             Object previous = keyframeStore.get();
-            if (previous != null && previous != keyframes) lastUndo = null;
+            if (previous != null && previous != keyframes) clearLastUndo();
             keyframeStore = new WeakReference<>(keyframes);
         }
         if (selectedIds != null) selectedIdsState = new WeakReference<>(selectedIds);
     }
 
     public static void bindComposition(Object value) {
-        if (value != null) composition = new WeakReference<>(value);
+        if (value != null) {
+            Object previous=composition.get();
+            if(previous!=null&&previous!=value)clearLastUndo();
+            composition = new WeakReference<>(value);
+        }
     }
 
     /** The same mutable root-layer collection that backs Keyflaw's timeline. */
@@ -463,91 +447,6 @@ public final class MatterMotionBridge {
     }
 
 
-    /**
-     * Supplies one immutable physics-preview pose to the Keyflaw GL render thread.
-     * Positions are native layer-origin coordinates, not canvas-centre coordinates.
-     */
-    public static void requestNativePreviewFrame(int frameIndex,String[] ids,float[] x,float[] y) {
-        if(ids==null||x==null||y==null||ids.length!=x.length||ids.length!=y.length) {
-            nativePreviewRequest=null;
-            return;
-        }
-        nativePreviewRequest=new PreviewRequest(frameIndex,ids,x,y);
-    }
-
-    public static void clearNativePreviewRequest() {
-        nativePreviewRequest=null;
-    }
-
-    /**
-     * Invoked from sDnRi.onDrawFrame while Keyflaw's EGL context is current.
-     * Applying temporary X/Y values here lets the actual Keyflaw compositor render
-     * the physics pose with its own masks, effects, blend modes, text and media.
-     */
-    public static void onNativeRendererFrame(Object renderer,int hostFrame) {
-        PreviewRequest request=nativePreviewRequest;
-        if(renderer==null||request==null)return;
-        long now=SystemClock.uptimeMillis();
-        if(now-lastNativePreviewCaptureUptime<66L)return;
-        lastNativePreviewCaptureUptime=now;
-        Bitmap frame=null;
-        try {
-            frame=captureNativePreview(renderer,request);
-        } catch(Throwable ignored) {
-            // Keep the existing workspace fallback visible if this Keyflaw version
-            // does not expose the expected renderer or transform-store methods.
-        }
-        if(frame!=null)PluginsActivity.acceptNativePreview(frame);
-    }
-
-    private static Bitmap captureNativePreview(Object renderer,PreviewRequest request) throws Exception {
-        Object keys=keyframeStore.get(),transforms=transformStore.get();
-        if(keys==null||transforms==null)return null;
-        Class<?> keyPropClass=Class.forName("rCEYVi");
-        Class<?> transformPropClass=Class.forName("oFFN83ek");
-        Object keyX=keyPropClass.getField("S0kCW1EOq").get(null);
-        Object keyY=keyPropClass.getField("uRBL19FxQ").get(null);
-        Object propX=transformPropClass.getField("POSITION_X").get(null);
-        Object propY=transformPropClass.getField("POSITION_Y").get(null);
-        Method getTrack=keys.getClass().getMethod("CndAFIXdM",String.class,keyPropClass);
-        Method setTrack=keys.getClass().getMethod("l5z18uwsb",String.class,keyPropClass,List.class);
-        Method getTransform=transforms.getClass().getMethod("fzZ6OQ2f",String.class,transformPropClass);
-        Method setTransform=transforms.getClass().getMethod("URJ8dKDdJ",String.class,transformPropClass,float.class);
-        List<PreviewLayerBackup> backups=new ArrayList<>();
-        try {
-            for(int i=0;i<request.ids.length;i++) {
-                String id=request.ids[i];
-                if(id==null||id.isEmpty())continue;
-                Object originalX=getTrack.invoke(keys,id,keyX);
-                Object originalY=getTrack.invoke(keys,id,keyY);
-                Object originalPosX=getTransform.invoke(transforms,id,propX);
-                Object originalPosY=getTransform.invoke(transforms,id,propY);
-                if(!(originalPosX instanceof Number)||!(originalPosY instanceof Number))
-                    throw new IllegalStateException("Native layer position unavailable");
-                List<?> xTrack=originalX instanceof List?new ArrayList<>((List<?>)originalX):Collections.emptyList();
-                List<?> yTrack=originalY instanceof List?new ArrayList<>((List<?>)originalY):Collections.emptyList();
-                PreviewLayerBackup backup=new PreviewLayerBackup(id,xTrack,yTrack,
-                        ((Number)originalPosX).floatValue(),((Number)originalPosY).floatValue());
-                backups.add(backup);
-                setTrack.invoke(keys,id,keyX,Collections.emptyList());
-                setTrack.invoke(keys,id,keyY,Collections.emptyList());
-                setTransform.invoke(transforms,id,propX,request.x[i]);
-                setTransform.invoke(transforms,id,propY,request.y[i]);
-            }
-            Method capture=renderer.getClass().getMethod("HmBcV8tc",int.class,int.class);
-            Object result=capture.invoke(renderer,request.frameIndex,1280);
-            return result instanceof Bitmap?(Bitmap)result:null;
-        } finally {
-            for(int i=backups.size()-1;i>=0;i--) {
-                PreviewLayerBackup b=backups.get(i);
-                try { setTrack.invoke(keys,b.id,keyX,b.xTrack); } catch(Throwable ignored) {}
-                try { setTrack.invoke(keys,b.id,keyY,b.yTrack); } catch(Throwable ignored) {}
-                try { setTransform.invoke(transforms,b.id,propX,b.x); } catch(Throwable ignored) {}
-                try { setTransform.invoke(transforms,b.id,propY,b.y); } catch(Throwable ignored) {}
-            }
-        }
-    }
-
     private static int callInt(Object target, String method) {
         if (target == null) return 0;
         try {
@@ -591,19 +490,38 @@ public final class MatterMotionBridge {
         } catch (Throwable ignored) { return Collections.emptyList(); }
     }
 
-    public static boolean hasNativeUndo() { return lastUndo != null && !lastUndo.isEmpty(); }
+    private static void clearLastUndo(){
+        lastUndo=null;undoComposition=new WeakReference<>(null);undoKeyframes=new WeakReference<>(null);undoTransforms=new WeakReference<>(null);
+    }
+
+    private static void rememberUndoOwner(){
+        undoComposition=new WeakReference<>(composition.get());
+        undoKeyframes=new WeakReference<>(keyframeStore.get());
+        undoTransforms=new WeakReference<>(transformStore.get());
+    }
+
+    private static boolean undoOwnerMatches(){
+        return undoKeyframes.get()==keyframeStore.get()
+                &&undoTransforms.get()==transformStore.get()
+                &&undoComposition.get()==composition.get();
+    }
+
+    public static boolean hasNativeUndo() {
+        return lastUndo != null && !lastUndo.isEmpty() && undoOwnerMatches();
+    }
 
     /**
-     * Bake translation onto the selected original layers only. No Scene/GROUP is
-     * manufactured. Existing X/Y keys outside each layer's in/out span are retained.
+     * Bake plugin-computed X/Y/rotation onto original layers. Existing keys outside
+     * the baked time range are preserved; no Keyflaw compositor or playback solver is used.
      */
     public static synchronized int bakeNative(String[] layerIds, long[] times,
-            float[][] xPixels, float[][] yPixels, long[] inPoints, long[] outPoints) throws Exception {
+            float[][] xPixels, float[][] yPixels, float[][] rotations,
+            long[] inPoints, long[] outPoints) throws Exception {
         Object keys=keyframeStore.get(), transforms=transformStore.get();
         if(keys==null||transforms==null) throw new IllegalStateException("The Keyflaw editor is no longer connected");
-        if(layerIds==null||times==null||xPixels==null||yPixels==null||inPoints==null||outPoints==null||times.length==0)
+        if(layerIds==null||times==null||xPixels==null||yPixels==null||rotations==null||inPoints==null||outPoints==null||times.length==0)
             throw new IllegalArgumentException("Missing bake tracks or layer timing");
-        if(xPixels.length<layerIds.length||yPixels.length<layerIds.length
+        if(xPixels.length<layerIds.length||yPixels.length<layerIds.length||rotations.length<layerIds.length
                 ||inPoints.length<layerIds.length||outPoints.length<layerIds.length)
             throw new IllegalArgumentException("Not enough per-layer bake data");
         for(int f=1;f<times.length;f++) if(times[f]<=times[f-1])
@@ -626,27 +544,29 @@ public final class MatterMotionBridge {
         java.lang.reflect.Method setTransform=transformClass.getMethod("URJ8dKDdJ",String.class,transformPropClass,float.class);
         Object keyX=keyPropClass.getField("S0kCW1EOq").get(null);
         Object keyY=keyPropClass.getField("uRBL19FxQ").get(null);
+        Object keyRotation=keyPropClass.getField("SZCC6Zxc").get(null);
         Object propX=transformPropClass.getField("POSITION_X").get(null);
         Object propY=transformPropClass.getField("POSITION_Y").get(null);
-        Object[] keyProps={keyX,keyY}, transformProps={propX,propY};
+        Object propRotation=transformPropClass.getField("ROTATION").get(null);
+        Object[] keyProps={keyX,keyY,keyRotation}, transformProps={propX,propY,propRotation};
 
         List<UndoLayer> backup=new ArrayList<>();
         for(int i=0;i<layerIds.length;i++) {
-            if(layerIds[i]==null||layerIds[i].length()==0||xPixels[i]==null||yPixels[i]==null
-                    ||xPixels[i].length!=times.length||yPixels[i].length!=times.length)
+            if(layerIds[i]==null||layerIds[i].length()==0||xPixels[i]==null||yPixels[i]==null||rotations[i]==null
+                    ||xPixels[i].length!=times.length||yPixels[i].length!=times.length||rotations[i].length!=times.length)
                 throw new IllegalArgumentException("Invalid target layer or frame count");
             long start=Math.max(0L,inPoints[i]);
             long end=outPoints[i]>0L?outPoints[i]:times[times.length-1];
             boolean hasSample=false;
             for(long t:times) if(t>=start&&t<=end){hasSample=true;break;}
             if(!hasSample) throw new IllegalArgumentException("No samples fall inside layer timing for "+layerIds[i]);
-            List<?>[] tracks=new List<?>[2];
-            for(int p=0;p<2;p++) {
+            List<?>[] tracks=new List<?>[3];
+            for(int p=0;p<3;p++) {
                 Object value=getTrack.invoke(keys,layerIds[i],keyProps[p]);
                 tracks[p]=value instanceof List?new ArrayList<>((List<?>)value):new ArrayList<>();
             }
-            float[] values=new float[2];
-            for(int p=0;p<2;p++) {
+            float[] values=new float[3];
+            for(int p=0;p<3;p++) {
                 Object value=getTransform.invoke(transforms,layerIds[i],transformProps[p]);
                 if(!(value instanceof Number)) throw new IllegalStateException("Native position unavailable for "+layerIds[i]);
                 values[p]=((Number)value).floatValue();
@@ -658,37 +578,42 @@ public final class MatterMotionBridge {
             for(int i=0;i<layerIds.length;i++) {
                 long start=Math.max(0L,inPoints[i]);
                 long end=outPoints[i]>0L?outPoints[i]:times[times.length-1];
-                List<Object> newX=new ArrayList<>(),newY=new ArrayList<>();
-                float lastX=0f,lastY=0f;
+                List<Object> newX=new ArrayList<>(),newY=new ArrayList<>(),newRotation=new ArrayList<>();
+                float lastX=0f,lastY=0f,lastRotation=0f;
                 long firstBaked=Long.MAX_VALUE,lastBaked=Long.MIN_VALUE;
                 for(int f=0;f<times.length;f++) {
                     if(times[f]<start||times[f]>end) continue;
                     newX.add(keyframeCtor.newInstance(null,times[f],xPixels[i][f],null,null,null,0,null,null,null,null,0x7f9));
                     newY.add(keyframeCtor.newInstance(null,times[f],yPixels[i][f],null,null,null,0,null,null,null,null,0x7f9));
-                    lastX=xPixels[i][f];lastY=yPixels[i][f];
+                    newRotation.add(keyframeCtor.newInstance(null,times[f],rotations[i][f],null,null,null,0,null,null,null,null,0x7f9));
+                    lastX=xPixels[i][f];lastY=yPixels[i][f];lastRotation=rotations[i][f];
                     firstBaked=Math.min(firstBaked,times[f]);lastBaked=Math.max(lastBaked,times[f]);
                 }
                 List<Object> xTrack=mergeOutsideBakedRange(backup.get(i).tracks[0],newX,keyTimeField,firstBaked,lastBaked);
                 List<Object> yTrack=mergeOutsideBakedRange(backup.get(i).tracks[1],newY,keyTimeField,firstBaked,lastBaked);
+                List<Object> rotationTrack=mergeOutsideBakedRange(backup.get(i).tracks[2],newRotation,keyTimeField,firstBaked,lastBaked);
                 setTrack.invoke(keys,layerIds[i],keyX,xTrack);
                 setTrack.invoke(keys,layerIds[i],keyY,yTrack);
+                setTrack.invoke(keys,layerIds[i],keyRotation,rotationTrack);
                 setTransform.invoke(transforms,layerIds[i],propX,lastX);
                 setTransform.invoke(transforms,layerIds[i],propY,lastY);
+                setTransform.invoke(transforms,layerIds[i],propRotation,lastRotation);
             }
             notifyHostProjectEdited();
             lastUndo=backup;
+            rememberUndoOwner();
             return layerIds.length;
         } catch(Throwable failure) {
             try {
                 restoreNative(backup,keys,transforms,setTrack,setTransform);
                 notifyHostProjectEdited();
             } catch(Throwable rollbackFailure) { failure.addSuppressed(rollbackFailure); }
-            lastUndo=null;
+            clearLastUndo();
             if(failure instanceof java.lang.reflect.InvocationTargetException
                     &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
                 failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
             if(failure instanceof Exception) throw (Exception)failure;
-            throw new Exception("Native Keyflaw translation bake failed",failure);
+            throw new Exception("Native Keyflaw physics bake failed",failure);
         }
     }
 
@@ -713,15 +638,53 @@ public final class MatterMotionBridge {
     public static synchronized int undoLastNativeBake() throws Exception {
         List<UndoLayer> backup=lastUndo;
         if(backup==null||backup.isEmpty()) return 0;
+        if(!undoOwnerMatches()){
+            clearLastUndo();
+            throw new IllegalStateException("The active Keyflaw project changed. The old bake undo was discarded to protect this project.");
+        }
         Object keys=keyframeStore.get(), transforms=transformStore.get();
         if(keys==null||transforms==null) throw new IllegalStateException("The Keyflaw editor is no longer connected");
         Class<?> keyClass=keys.getClass(), transformClass=transforms.getClass();
-        restoreNative(backup,keys,transforms,
-                keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),
-                transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("oFFN83ek"),float.class));
-        notifyHostProjectEdited();
-        lastUndo=null;
-        return backup.size();
+        Class<?> keyPropClass=Class.forName("rCEYVi"), transformPropClass=Class.forName("oFFN83ek");
+        java.lang.reflect.Method getTrack=keyClass.getMethod("CndAFIXdM",String.class,keyPropClass);
+        java.lang.reflect.Method getTransform=transformClass.getMethod("fzZ6OQ2f",String.class,transformPropClass);
+        java.lang.reflect.Method setTrack=keyClass.getMethod("l5z18uwsb",String.class,keyPropClass,List.class);
+        java.lang.reflect.Method setTransform=transformClass.getMethod("URJ8dKDdJ",String.class,transformPropClass,float.class);
+        List<UndoLayer> current=snapshotNative(backup,keys,transforms,getTrack,getTransform);
+        try {
+            restoreNative(backup,keys,transforms,setTrack,setTransform);
+            notifyHostProjectEdited();
+            clearLastUndo();
+            return backup.size();
+        } catch(Throwable failure) {
+            try { restoreNative(current,keys,transforms,setTrack,setTransform); notifyHostProjectEdited(); }
+            catch(Throwable rollbackFailure){failure.addSuppressed(rollbackFailure);}
+            if(failure instanceof java.lang.reflect.InvocationTargetException
+                    &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
+                failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
+            if(failure instanceof Exception)throw (Exception)failure;
+            throw new Exception("Native Keyflaw bake undo failed; the previous live state was restored where possible",failure);
+        }
+    }
+
+    private static List<UndoLayer> snapshotNative(List<UndoLayer> basis,Object keys,Object transforms,
+            Method getTrack,Method getTransform) throws Exception {
+        List<UndoLayer> current=new ArrayList<>();
+        for(UndoLayer item:basis){
+            List<?>[] tracks=new List<?>[item.properties.length];
+            float[] values=new float[item.transformProperties.length];
+            for(int i=0;i<tracks.length;i++){
+                Object value=getTrack.invoke(keys,item.id,item.properties[i]);
+                tracks[i]=value instanceof List?new ArrayList<>((List<?>)value):Collections.emptyList();
+            }
+            for(int i=0;i<values.length;i++){
+                Object value=getTransform.invoke(transforms,item.id,item.transformProperties[i]);
+                if(!(value instanceof Number))throw new IllegalStateException("Current native position unavailable for "+item.id);
+                values[i]=((Number)value).floatValue();
+            }
+            current.add(new UndoLayer(item.id,item.properties,tracks,item.transformProperties,values));
+        }
+        return current;
     }
 
     private static void notifyHostProjectEdited() {

@@ -47,8 +47,7 @@ public final class PluginsActivity extends Activity {
     private final Set<String> activeLayerIds = new LinkedHashSet<>();
     private final Map<String,Bitmap> artworkCache = new HashMap<>();
     private volatile Thread artworkThread;
-    private static volatile PluginsActivity nativePreviewHost;
-    private Bitmap nativePreviewBitmap;
+    private volatile String artworkWarning="";
 
     public static void launch(Context c) {
         if (c == null) return;
@@ -146,42 +145,14 @@ public final class PluginsActivity extends Activity {
     }
     @Override public void onCreate(Bundle b) { super.onCreate(b);getWindow().setStatusBarColor(0xff10151d);getWindow().setNavigationBarColor(0xff10151d);home(); }
 
-    static void acceptNativePreview(Bitmap bitmap) {
-        if(bitmap==null)return;
-        PluginsActivity host=nativePreviewHost;
-        if(host==null||host.isFinishing()||host.isDestroyed()) {
-            if(!bitmap.isRecycled())bitmap.recycle();
-            return;
-        }
-        host.runOnUiThread(()->{
-            if(host.isFinishing()||host.isDestroyed()||host.world==null) {
-                if(!bitmap.isRecycled())bitmap.recycle();
-                return;
-            }
-            Bitmap old=host.nativePreviewBitmap;
-            host.nativePreviewBitmap=bitmap;
-            host.world.setNativePreviewBitmap(bitmap);
-            if(old!=null&&old!=bitmap&&!old.isRecycled())old.recycle();
-        });
-    }
-
-    private void clearNativePreview() {
-        MatterMotionBridge.clearNativePreviewRequest();
-        if(nativePreviewHost==this)nativePreviewHost=null;
-        Bitmap old=nativePreviewBitmap;
-        nativePreviewBitmap=null;
-        if(world!=null)world.setNativePreviewBitmap(null);
-        if(old!=null&&!old.isRecycled())old.recycle();
-    }
     private void home() {
-        clearNativePreview();
         editor=false;
         page("Plugins","Tools that connect directly to your open Keyflaw project.");
         LinearLayout card=panel();
         TextView eyebrow=label("BUILT-IN PLUGIN  ·  ENABLED",10,0xffe3b9a7);eyebrow.setTypeface(null,1);card.addView(eyebrow);
         TextView name=label("Matter Motion",22,0xfffff7f1);name.setTypeface(null,1);
         LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=dp(5);card.addView(name,np);
-        card.addView(label("2D physics for your active composition. Preview actual image/video layers and bake every composition frame into a collapsed native group.",13,0xffb7c2d0));
+        card.addView(label("Standalone 2D motion workspace with its own rigid-body solver, hitboxes, joints, sensors, animators and editable native keyframe baking.",13,0xffb7c2d0));
         TextView meta=label("ID  matter-motion     HOST API  1.0",10,0xff8f9db0);
         LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(11);card.addView(meta,mp);
         android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
@@ -212,7 +183,6 @@ public final class PluginsActivity extends Activity {
     }
 
     private void physics() {
-        clearNativePreview();
         editor=true;
         projectLayers=MatterMotionBridge.projectLayers();
         activeLayerIds.clear();
@@ -225,12 +195,11 @@ public final class PluginsActivity extends Activity {
         page("Matter Motion","Physics viewport · select real composition layers to simulate.");
         LinearLayout stage=panel();
         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
-        TextView viewportNote=label("Live Keyflaw compositor feed · uses the native render thread for masks, effects, blend modes, text and media. Geometry fallback appears only until the first native frame arrives.",10,0xffaeb9c8);
+        TextView viewportNote=label("Independent Matter Motion viewport · physics, hitboxes and joints run inside this plugin. Source artwork is drawn from decoded layer assets, text and vector paths; unsupported source types are shown honestly as collider outlines.",10,0xffaeb9c8);
         LinearLayout.LayoutParams viewportNoteP=new LinearLayout.LayoutParams(-1,-2);viewportNoteP.topMargin=dp(4);stage.addView(viewportNote,viewportNoteP);
         world=new PhysicsView(this);
-        nativePreviewHost=this;
-        // The preview is a mirror of the full composition. Layer toggles control
-        // physics participation, not whether the original artwork is visible.
+        // This is a plugin-owned composition workspace. All source layers remain
+        // visible; layer toggles control only physics participation and native bake.
         world.setProjectLayers(projectLayers);
         world.setActiveLayerIds(activeLayerIds);
         loadProjectArtwork(projectLayers);
@@ -298,7 +267,35 @@ public final class PluginsActivity extends Activity {
         LinearLayout markerRow=new LinearLayout(this);markerRow.setOrientation(0);
         markerRow.addView(action("Collision markers",()->{world.toggleCollisionMarkers();status.setText(world.showMarkers?"Collision markers on":"Collision markers off");}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(markerRow);LinearLayout.LayoutParams markerP=new LinearLayout.LayoutParams(-1,-2);markerP.topMargin=dp(6);modifiers.addView(markerRow,markerP);
+        LinearLayout animatorTuning=new LinearLayout(this);animatorTuning.setOrientation(0);
+        animatorTuning.addView(settingSlider("Animator strength",200,100,n->{world.setSelectedAnimatorAmplitude(n/100f);world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        animatorTuning.addView(settingSlider("Animator speed",300,100,n->{world.setSelectedAnimatorFrequency(n/100f);world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(animatorTuning);modifiers.addView(animatorTuning);
         root.addView(modifiers);
+
+        section("JOINTS & HITBOXES");
+        LinearLayout tools=panel();
+        tools.addView(label("Choose a joint, then tap two objects in the viewport. These constraints are solved by Matter Motion, not by Keyflaw's native renderer.",12,0xffb8c3d1));
+        LinearLayout jointRow1=new LinearLayout(this);jointRow1.setOrientation(0);
+        jointRow1.addView(action("Distance",()->world.armConstraint(MatterMotionEngine.ConstraintType.DISTANCE)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow1.addView(action("Spring",()->world.armConstraint(MatterMotionEngine.ConstraintType.SPRING)),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(jointRow1);tools.addView(jointRow1);
+        LinearLayout jointRow2=new LinearLayout(this);jointRow2.setOrientation(0);
+        jointRow2.addView(action("Rope",()->world.armConstraint(MatterMotionEngine.ConstraintType.ROPE)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Pin",()->world.armConstraint(MatterMotionEngine.ConstraintType.PIN)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Weld",()->world.armConstraint(MatterMotionEngine.ConstraintType.WELD)),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow2.addView(action("Hitbox",()->{world.cycleSelectedHitbox();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(jointRow2);tools.addView(jointRow2);
+        LinearLayout jointRow3=new LinearLayout(this);jointRow3.setOrientation(0);
+        jointRow3.addView(action("Remove selected joints",()->{world.removeSelectedConstraints();status.setText("Selected layer joints removed");}),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow3.addView(action("Clear all joints",()->{world.clearConstraints();status.setText("All Matter Motion joints cleared");}),new LinearLayout.LayoutParams(0,-2,1));
+        jointRow3.addView(action("Hitbox overlay",()->{world.toggleHitboxOverlay();status.setText(world.showHitboxes?"Hitbox overlay on":"Hitbox overlay off");}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(jointRow3);tools.addView(jointRow3);
+        LinearLayout sensorZoneRow=new LinearLayout(this);sensorZoneRow.setOrientation(0);
+        sensorZoneRow.addView(action("Create sensor zone",()->{world.addSensorZoneForSelected();}),new LinearLayout.LayoutParams(0,-2,1));
+        sensorZoneRow.addView(action("Clear sensor zones",()->{world.clearSensorZones();status.setText("Sensor zones cleared");}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(sensorZoneRow);tools.addView(sensorZoneRow);
+        root.addView(tools);
 
         section("WORLD SETTINGS");
         LinearLayout physics=panel();
@@ -336,7 +333,7 @@ public final class PluginsActivity extends Activity {
         spaceButtons(presets);LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
         LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
         Spinner modes=new Spinner(this);modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
-        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.mode=p;if(world.selected>=0)world.bodies.get(world.selected).mode=p;}});
+        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;}}});
         selectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
         Spinner groups=new Spinner(this);String[] gs={"Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
         groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
@@ -349,7 +346,7 @@ public final class PluginsActivity extends Activity {
         double inferredDuration=MatterMotionBridge.compositionDurationSeconds();
         int bakeFps=Math.max(1,MatterMotionBridge.compositionFps());
         int bakeFrames=Math.max(1,(int)Math.ceil(inferredDuration*bakeFps));
-        bake.addView(label("Bake simulated X/Y motion onto the original selected layers. The range is automatic; no manual seconds field and no fake Scene pre-compose.",12,0xffb8c3d1));
+        bake.addView(label("Bake simulated X/Y position and rotation onto the original selected layers. The range is automatic; no manual seconds field and no fake Scene pre-compose.",12,0xffb8c3d1));
         bake.addView(label("Frame 0–"+bakeFrames+" · "+bakeFps+" fps · estimated from layer out-points",10,0xffd2a18e));
         undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
         LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
@@ -435,6 +432,7 @@ public final class PluginsActivity extends Activity {
             if(cached!=null)target.setLayerBitmap(layer.id,cached);
         }
         if(artworkThread!=null&&artworkThread.isAlive())return;
+        artworkWarning="";
         artworkThread=new Thread(()->{
             for(MatterMotionBridge.ProjectLayer layer:layers) {
                 if(isFinishing()||isDestroyed())return;
@@ -445,6 +443,8 @@ public final class PluginsActivity extends Activity {
                     runOnUiThread(()->{if(!isFinishing()&&world==target){target.setLayerBitmap(layer.id,bitmap);target.invalidate();}});
                 }
             }
+            final String warning=artworkWarning;
+            if(!warning.isEmpty())runOnUiThread(()->{if(!isFinishing()&&world==target&&status!=null)status.setText("Preview warning: "+warning);});
         },"MatterMotionArtwork");
         artworkThread.start();
     }
@@ -458,18 +458,26 @@ public final class PluginsActivity extends Activity {
                 if(path.startsWith("content://"))retriever.setDataSource(this,Uri.parse(path));
                 else retriever.setDataSource(resolveLayerFile(path).getAbsolutePath());
                 return retriever.getFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-            } catch(Throwable ignored) { return null; }
+            } catch(Throwable failure) { recordArtworkFailure(layer,failure); return null; }
             finally { try{retriever.release();}catch(Throwable ignored){} }
         }
         BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
-        try(InputStream in=openLayerArtwork(path)){if(in!=null)BitmapFactory.decodeStream(in,null,bounds);}catch(Throwable ignored){}
-        if(bounds.outWidth<=0||bounds.outHeight<=0)return null;
+        try(InputStream in=openLayerArtwork(path)){if(in!=null)BitmapFactory.decodeStream(in,null,bounds);}catch(Throwable failure){recordArtworkFailure(layer,failure);return null;}
+        if(bounds.outWidth<=0||bounds.outHeight<=0){recordArtworkFailure(layer,new IllegalStateException("image bounds could not be decoded"));return null;}
         int sample=1;
         while(Math.max(bounds.outWidth/sample,bounds.outHeight/sample)>1024)sample*=2;
         BitmapFactory.Options options=new BitmapFactory.Options();
         options.inSampleSize=sample;options.inPreferredConfig=Bitmap.Config.ARGB_8888;
         try(InputStream in=openLayerArtwork(path)){return in==null?null:BitmapFactory.decodeStream(in,null,options);}
-        catch(Throwable ignored){return null;}
+        catch(Throwable failure){recordArtworkFailure(layer,failure);return null;}
+    }
+
+    private void recordArtworkFailure(MatterMotionBridge.ProjectLayer layer,Throwable failure){
+        if(artworkWarning.isEmpty()){
+            String name=layer==null||layer.name==null?"layer":layer.name;
+            String detail=failure==null?"unknown source error":failure.getClass().getSimpleName()+": "+String.valueOf(failure.getMessage());
+            artworkWarning=name+" — "+detail;
+        }
     }
 
     private File resolveLayerFile(String path) {
@@ -556,6 +564,9 @@ public final class PluginsActivity extends Activity {
             final List<Body> initial=world.copyActiveBodies();
             final float g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
+            final List<MatterMotionEngine.Constraint> bakeConstraints=world.copyConstraints();
+            final Set<String> bakeSensorPairs=world.copySensorPairs();
+            final List<MatterMotionEngine.SensorZone> bakeSensorZones=world.copySensorZones();
             final String[] layerIds=selected.toArray(new String[0]);
             final long[] inPoints=new long[count],outPoints=new long[count];
             Map<String,Body> bodyById=new HashMap<>();
@@ -571,8 +582,9 @@ public final class PluginsActivity extends Activity {
             nativeBakeThread=new Thread(()->{
                 try {
                     long[] times=new long[samples];
-                    float[][] xs=new float[count][samples],ys=new float[count][samples];
+                    float[][] xs=new float[count][samples],ys=new float[count][samples],rotations=new float[count][samples];
                     List<Body> state=new ArrayList<>();for(Body body:initial)state.add(body.copy());
+                    PhysicsView.SimulationSession session=world.createSimulationSession(state,bakeConstraints,bakeSensorZones,bakeSensorPairs,linked,linkDistance);
                     for(int frame=0;frame<samples;frame++) {
                         if(cancelExport)throw new Exception("Bake cancelled");
                         long atMs=Math.round(frame*1000.0/fps);
@@ -581,8 +593,9 @@ public final class PluginsActivity extends Activity {
                             Body sample=state.get(body);
                             xs[body][frame]=sample.x-sample.nativeOffsetX;
                             ys[body][frame]=sample.y-sample.nativeOffsetY;
+                            rotations[body][frame]=sample.rotation;
                         }
-                        if(frame<frames)world.simulateStep(state,1f/fps,compWidth,compHeight,compHeight,g,e,linked,linkDistance,atMs);
+                        if(frame<frames)session.step(1f/fps,atMs);
                         if(frame%Math.max(1,fps*2)==0){
                             final int current=frame;
                             runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+current+" / "+frames);});
@@ -592,7 +605,7 @@ public final class PluginsActivity extends Activity {
                     runOnUiThread(()->{
                         if(cancelExport){status.setText("Bake cancelled");return;}
                         try {
-                            int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys,inPoints,outPoints);
+                            int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys,rotations,inPoints,outPoints);
                             status.setText("Baked motion onto "+baked+" original layer(s) · "+fps+" fps");
                             if(undoNativeButton!=null)undoNativeButton.setEnabled(true);
                             Toast.makeText(this,"Motion keys written to the original layers. No Scene/group was created.",Toast.LENGTH_LONG).show();
@@ -621,19 +634,19 @@ public final class PluginsActivity extends Activity {
     private interface Progress { void update(int frame,int total); }
     private interface CancelCheck { boolean cancelled(); }
 
-    @Override protected void onDestroy(){cancelExport=true;clearNativePreview();super.onDestroy();}
+    @Override protected void onDestroy(){cancelExport=true;super.onDestroy();}
     @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
-        float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,animatorTime;
+        float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,angularVelocity,animatorTime,animatorAmplitude=1f,animatorFrequency=1f;
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
         long inPointMs,outPointMs;
         float[] localPolygon;
         float[][] localConvexParts;
-        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true;
-        int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
+        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true,sleeping;
+        int mode=0,group=1,animatorMask,hitboxType,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
         Path shapePath;
@@ -642,11 +655,11 @@ public final class PluginsActivity extends Activity {
         }
         Body copy() {
             Body b=new Body(x,y,halfW,halfH,group);
-            b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
+            b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.angularVelocity=angularVelocity;b.mode=mode;b.sleeping=sleeping;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;b.inPointMs=inPointMs;b.outPointMs=outPointMs;
             b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;b.physicsEnabled=physicsEnabled;
-            b.fillColor=fillColor;b.targetLayerId=targetLayerId;
-            b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
+            b.fillColor=fillColor;b.targetLayerId=targetLayerId;b.hitboxType=hitboxType;
+            b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.animatorAmplitude=animatorAmplitude;b.animatorFrequency=animatorFrequency;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
             b.localPolygon=localPolygon==null?null:localPolygon.clone();
             if(localConvexParts!=null){b.localConvexParts=new float[localConvexParts.length][];for(int i=0;i<localConvexParts.length;i++)b.localConvexParts[i]=localConvexParts[i]==null?null:localConvexParts[i].clone();}
@@ -656,45 +669,34 @@ public final class PluginsActivity extends Activity {
 
     private final class PhysicsView extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        final RectF compositionRect=new RectF(),scratchRect=new RectF(),scratchBounds=new RectF();
+        final Matrix scratchMatrix=new Matrix();
+        final Path scratchPath=new Path();
         final List<Body> bodies=new ArrayList<>();
+        final java.util.concurrent.CopyOnWriteArrayList<MatterMotionEngine.Constraint> constraints=new java.util.concurrent.CopyOnWriteArrayList<>();
+        final java.util.concurrent.CopyOnWriteArrayList<MatterMotionEngine.SensorZone> sensorZones=new java.util.concurrent.CopyOnWriteArrayList<>();
+        final Set<String> sensorPairs=Collections.synchronizedSet(new HashSet<>());
+        int sensorZoneCounter=1;
         final int compW=Math.max(1,MatterMotionBridge.compositionWidth());
         final int compH=Math.max(1,MatterMotionBridge.compositionHeight());
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
         float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
-        boolean showMarkers=true;
+        boolean showMarkers=true,showHitboxes=false;
         int mode=0,group=1,selected=-1;
         long last,dragLastTime;
         double acc,time;
         float fitScale=1f,fitLeft,fitTop,fitWidth,fitHeight;
-        Bitmap nativeFrame;
+        MatterMotionEngine.ConstraintType pendingConstraintType;
+        String pendingConstraintFirst;
+        int dragOriginalMode=-1;
+        volatile String lastSensorEvent="";
+        SimulationSession liveSession;
 
-        PhysicsView(Context c){super(c);setBackgroundColor(0xff101620);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-
-        void setNativePreviewBitmap(Bitmap bitmap) {
-            nativeFrame=bitmap;
-            invalidate();
-        }
-
-        private void publishNativePreviewRequest() {
-            int count=0;
-            for(Body body:bodies)if(body.physicsEnabled&&body.targetLayerId!=null)count++;
-            String[] ids=new String[count];
-            float[] xs=new float[count],ys=new float[count];
-            int at=0;
-            for(Body body:bodies) {
-                if(!body.physicsEnabled||body.targetLayerId==null)continue;
-                ids[at]=body.targetLayerId;
-                xs[at]=body.x-body.nativeOffsetX;
-                ys[at]=body.y-body.nativeOffsetY;
-                at++;
-            }
-            int frameIndex=(int)Math.max(1L,Math.floor(time*fps)+1L);
-            MatterMotionBridge.requestNativePreviewFrame(frameIndex,ids,xs,ys);
-        }
+        PhysicsView(Context c){super(c);setBackgroundColor(0xff101620);}
 
         void setProjectLayers(List<MatterMotionBridge.ProjectLayer> layers) {
-            bodies.clear();selected=-1;time=0;acc=0;last=0;
+            bodies.clear();constraints.clear();sensorZones.clear();sensorPairs.clear();pendingConstraintType=null;pendingConstraintFirst=null;liveSession=null;selected=-1;time=0;acc=0;last=0;
             for(MatterMotionBridge.ProjectLayer layer:layers) {
                 if(layer==null||layer.id==null)continue;
                 float sourceW=Math.max(0f,layer.width),sourceH=Math.max(0f,layer.height);
@@ -712,9 +714,7 @@ public final class PluginsActivity extends Activity {
                 float dx=(.5f-anchorX)*sourceW*sx,dy=(.5f-anchorY)*sourceH*sy;
                 double rad=Math.toRadians(layer.rotation);
                 float cos=(float)Math.cos(rad),sin=(float)Math.sin(rad);
-                // Match Keyflaw's native klpKJ.EXi3D placement:
-                // centre = position + anchorPoint + R * S * (centre - anchorPoint).
-                // The position field is the layer's top-left origin, not its anchor.
+                // Convert native layer-origin coordinates into the plugin's visual-centre model.
                 float offsetX=anchorX*sourceW+cos*dx-sin*dy;
                 float offsetY=anchorY*sourceH+sin*dx+cos*dy;
                 float originX=Float.isNaN(layer.x)?compW*.5f:layer.x;
@@ -726,6 +726,7 @@ public final class PluginsActivity extends Activity {
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
+                body.hitboxType=body.shapePath==null?1:0;
                 body.localPolygon=buildLocalCollisionPolygon(body.shapePath,width,height);
                 body.localConvexParts=decomposeToConvexParts(body.localPolygon);
                 body.outlineOnly=!layer.previewSupported;
@@ -994,8 +995,8 @@ public final class PluginsActivity extends Activity {
         }
 
         void reset() {
-            for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.collided=false;b.animatorTime=0;}
-            time=0;acc=0;last=0;invalidate();
+            for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.angularVelocity=0;b.collided=false;b.animatorTime=0;b.sleeping=(b.mode==2);}
+            time=0;acc=0;last=0;lastSensorEvent="";sensorPairs.clear();liveSession=null;invalidate();
         }
 
         void fitComposition() {
@@ -1007,63 +1008,58 @@ public final class PluginsActivity extends Activity {
 
         void previewAtFrame(int frame) {
             reset();running=false;
-            for(int i=0;i<frame;i++)simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance,Math.round(i*1000.0/fps));
+            SimulationSession session=createSimulationSession(bodies,copyConstraints(),copySensorZones(),copySensorPairs(),linkEnabled,linkDistance);
+            for(int i=0;i<frame;i++)session.step(1f/fps,Math.round(i*1000.0/fps));
             time=frame/(double)fps;invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);fitComposition();
             p.setStyle(Paint.Style.FILL);p.setColor(0xff080c12);canvas.drawRect(0,0,getWidth(),getHeight(),p);
-            RectF compRect=new RectF(fitLeft,fitTop,fitLeft+fitWidth,fitTop+fitHeight);
-            // Match Keyflaw's default composition canvas instead of showing a made-up navy fill.
-            if(nativeFrame!=null&&!nativeFrame.isRecycled()) {
-                p.setAlpha(255);
-                canvas.drawBitmap(nativeFrame,null,compRect,p);
-            } else {
-                p.setColor(0xff000000);canvas.drawRect(compRect,p);
-            }
+            RectF compRect=compositionRect;
+            compRect.set(fitLeft,fitTop,fitLeft+fitWidth,fitTop+fitHeight);
+            // Matter Motion renders the stage itself; this canvas never calls into
+            // Keyflaw's EGL renderer or temporarily edits host transform/keyframe state.
+            p.setColor(0xff05070b);canvas.drawRect(compRect,p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(0xff66778c);canvas.drawRoundRect(compRect,dp(8),dp(8),p);p.setStyle(Paint.Style.FILL);
             float groundY=fitTop+compH*fitScale;
-            if(nativeFrame==null||nativeFrame.isRecycled()) {
-                p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
-            }
+            p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
             if(running) {
                 long now=System.nanoTime();if(last!=0)acc+=Math.min(.05,(now-last)/1e9);last=now;int steps=0;
-                while(acc>=1.0/fps&&steps++<8){simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance,Math.round(time*1000.0));time+=1.0/fps;acc-=1.0/fps;}
+                while(acc>=1.0/fps&&steps++<8){stepLive(1f/fps,Math.round(time*1000.0));time+=1.0/fps;acc-=1.0/fps;}
                 postInvalidateOnAnimation();
             } else last=0;
+            if(!lastSensorEvent.isEmpty()&&status!=null){status.setText("Sensor event · "+lastSensorEvent);lastSensorEvent="";}
 
-            publishNativePreviewRequest();
             canvas.save();canvas.clipRect(compRect);
             long previewTimeMs=Math.round(time*1000.0);
+            for(MatterMotionEngine.SensorZone zone:sensorZones){
+                RectF zoneRect=scratchRect;
+                zoneRect.set(fitLeft+(zone.x-zone.width*.5f)*fitScale,fitTop+(zone.y-zone.height*.5f)*fitScale,
+                        fitLeft+(zone.x+zone.width*.5f)*fitScale,fitTop+(zone.y+zone.height*.5f)*fitScale);
+                p.setColor(0x2a9d80d0);p.setStyle(Paint.Style.FILL);canvas.drawRect(zoneRect,p);
+                p.setColor(0xffbd91d8);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.5f));
+                p.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(6),dp(4)},0));canvas.drawRect(zoneRect,p);
+                p.setPathEffect(null);p.setStyle(Paint.Style.FILL);
+            }
             for(int i=0;i<bodies.size();i++) {
                 Body b=bodies.get(i);
                 if(!layerActiveAt(b,previewTimeMs))continue;
                 float cx=fitLeft+b.x*fitScale,cy=fitTop+b.y*fitScale;
                 float hw=b.halfW*fitScale,hh=b.halfH*fitScale;
-                RectF rect=new RectF(cx-hw,cy-hh,cx+hw,cy+hh);
+                RectF rect=scratchRect;
+                rect.set(cx-hw,cy-hh,cx+hw,cy+hh);
                 canvas.save();canvas.rotate(b.rotation,cx,cy);canvas.scale(b.flipX?-1f:1f,b.flipY?-1f:1f,cx,cy);
-                if(nativeFrame!=null&&!nativeFrame.isRecycled()) {
-                    if(showMarkers&&b.collided) {
-                        p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffcc72);
-                        canvas.drawRoundRect(rect,dp(5),dp(5),p);p.setStyle(Paint.Style.FILL);
-                    }
-                    if(i==selected) {
-                        p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
-                        canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
-                    }
-                    canvas.restore();
-                    continue;
-                }
                 boolean drewSource=false;
                 if(b.bitmap!=null&&!b.bitmap.isRecycled()) {
                     p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setColor(0xffffffff);
                     canvas.drawBitmap(b.bitmap,null,rect,p);drewSource=true;
                 } else if(b.shapePath!=null) {
-                    Path nativePath=new Path(b.shapePath);
-                    RectF pathBounds=new RectF();nativePath.computeBounds(pathBounds,true);
+                    Path nativePath=scratchPath;
+                    nativePath.set(b.shapePath);
+                    RectF pathBounds=scratchBounds;nativePath.computeBounds(pathBounds,true);
                     if(pathBounds.width()>0&&pathBounds.height()>0) {
-                        Matrix map=new Matrix();
+                        Matrix map=scratchMatrix;map.reset();
                         map.setRectToRect(pathBounds,rect,Matrix.ScaleToFit.FILL);
                         nativePath.transform(map);
                         p.setStyle(Paint.Style.FILL);p.setColor(b.fillColor);p.setAlpha(255);
@@ -1100,6 +1096,16 @@ public final class PluginsActivity extends Activity {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffcc72);
                     canvas.drawRoundRect(rect,dp(5),dp(5),p);p.setStyle(Paint.Style.FILL);
                 }
+                if(showHitboxes&&b.localPolygon!=null&&b.localPolygon.length>=6) {
+                    Path hitbox=scratchPath;hitbox.reset();
+                    for(int vertex=0;vertex<b.localPolygon.length;vertex+=2){
+                        float hx=cx+b.localPolygon[vertex]*fitScale;
+                        float hy=cy+b.localPolygon[vertex+1]*fitScale;
+                        if(vertex==0)hitbox.moveTo(hx,hy);else hitbox.lineTo(hx,hy);
+                    }
+                    hitbox.close();p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);
+                    p.setStrokeWidth(dp(1.5f));p.setColor(0xff79d9b2);canvas.drawPath(hitbox,p);p.setStyle(Paint.Style.FILL);
+                }
                 if(i==selected) {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
                     canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
@@ -1112,6 +1118,16 @@ public final class PluginsActivity extends Activity {
                     p.setColor(0xff79d9b2);p.setStrokeWidth(dp(2));
                     canvas.drawLine(fitLeft+a.x*fitScale,fitTop+a.y*fitScale,fitLeft+b.x*fitScale,fitTop+b.y*fitScale,p);
                 }
+            }
+            for(MatterMotionEngine.Constraint joint:constraints) {
+                Body a=findBody(joint.bodyA),b=findBody(joint.bodyB);
+                if(a==null||b==null)continue;
+                int color=joint.type==MatterMotionEngine.ConstraintType.SPRING?0xffd6a38d:
+                        joint.type==MatterMotionEngine.ConstraintType.ROPE?0xffa7c6df:
+                        joint.type==MatterMotionEngine.ConstraintType.PIN?0xffc3a6e8:0xff79d9b2;
+                p.setColor(color);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);
+                canvas.drawLine(fitLeft+a.x*fitScale,fitTop+a.y*fitScale,fitLeft+b.x*fitScale,fitTop+b.y*fitScale,p);
+                p.setStyle(Paint.Style.FILL);
             }
             canvas.restore();
             p.setColor(0xffced7e2);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.LEFT);
@@ -1127,8 +1143,9 @@ public final class PluginsActivity extends Activity {
         }
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleCollisionMarkers(){showMarkers=!showMarkers;invalidate();}
-        void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
-        String selectedSummary(){return selected<0?"Tap a real project-layer shape or outline":"Selected: "+bodies.get(selected).targetLayerName+(bodies.get(selected).sensor?" · sensor":"");}
+        void toggleHitboxOverlay(){showHitboxes=!showHitboxes;invalidate();}
+        void toggleLink(){linkEnabled=!linkEnabled;liveSession=null;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
+        String selectedSummary(){if(selected<0)return "Tap a real project-layer shape or outline";Body b=bodies.get(selected);String[] hit={"Native","Rectangle","Ellipse","Circle"};return "Selected: "+b.targetLayerName+(b.sensor?" · sensor":"")+" · hitbox: "+hit[Math.max(0,Math.min(3,b.hitboxType))];}
         void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
         String animatorSummary(){if(selected<0)return "Select a layer first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
 
@@ -1137,118 +1154,175 @@ public final class PluginsActivity extends Activity {
             return body.outPointMs<=0L||atMs<=body.outPointMs;
         }
 
-        void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance) {
-            simulateStep(state,dt,width,height,floor,gravity,bounce,linked,linkDistance,Math.round(time*1000.0));
+        private Body findBody(String id){
+            if(id==null)return null;
+            for(Body body:bodies)if(id.equals(body.targetLayerId))return body;
+            return null;
         }
 
-        void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance,long atMs) {
-            float scaledDt=dt*Math.max(.05f,Math.min(3f,timeScale));
-            float drag=(float)Math.pow(Math.max(.001f,1f-airFriction),scaledDt*60f);
-            float gx=(gravityX+windX)*gravityScale,gy=(gravity+windY)*gravityScale;
-            for(Body b:state) {
-                b.collided=false;
-                if(!b.physicsEnabled||!layerActiveAt(b,atMs))continue;
-                b.animatorTime+=scaledDt;
-                if(b.mode==1||b.mode==2||b.mode==4)continue;
-                float animatorStrength=Math.max(Math.abs(gx),Math.abs(gy));
-                if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gy*.20f*scaledDt;
-                if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*animatorStrength*.08f*scaledDt;
-                if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*animatorStrength*.12f*scaledDt;b.vy+=(float)Math.sin(phase)*animatorStrength*.12f*scaledDt;}
-                if(b.mode==3){b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
-                else {b.vx+=gx*scaledDt;b.vy+=gy*scaledDt;b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
-                b.vx*=drag;b.vy*=drag;
-                float extentX=rotatedExtentX(b),extentY=rotatedExtentY(b);
-                if(b.y+extentY>floor){b.y=floor-extentY;b.vy=-Math.abs(b.vy)*bounce;b.vx*=Math.max(0f,1f-friction*scaledDt*6f);}
-                if(b.x-extentX<0){b.x=extentX;b.vx=Math.abs(b.vx)*bounce;}
-                if(b.x+extentX>width){b.x=width-extentX;b.vx=-Math.abs(b.vx)*bounce;}
-            }
-            // Separate collision correction from the integration pass and iterate
-            // contacts so stacks and multi-body impacts settle instead of tunnelling.
-            for(int pass=0;pass<4;pass++) {
-            for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++) {
-                Body a=state.get(i),b=state.get(j);
-                if(!a.physicsEnabled||!b.physicsEnabled||!layerActiveAt(a,atMs)||!layerActiveAt(b,atMs)||a.group!=b.group||a.mode==4||b.mode==4)continue;
-                float[] manifold=satCollision(a,b);
-                if(manifold==null)continue;
-                a.collided=true;b.collided=true;
-                if(a.sensor||b.sensor)continue;
-                boolean moveA=!(a.mode==1||a.mode==2||a.mode==4),moveB=!(b.mode==1||b.mode==2||b.mode==4);
-                float invA=moveA?1f:0f,invB=moveB?1f:0f,total=invA+invB;
-                if(total<=0f)continue;
-                float nx=manifold[0],ny=manifold[1],depth=manifold[2];
-                float correction=Math.max(0f,depth-.05f)/total;
-                if(moveA){a.x-=nx*correction;a.y-=ny*correction;}
-                if(moveB){b.x+=nx*correction;b.y+=ny*correction;}
+        private MatterMotionEngine.Body engineBody(Body b){
+            String id=b.targetLayerId==null?"layer-"+System.identityHashCode(b):b.targetLayerId;
+            MatterMotionEngine.Body e=new MatterMotionEngine.Body(id,b.x,b.y,b.halfW,b.halfH);
+            e.vx=b.vx;e.vy=b.vy;e.angle=(float)Math.toRadians(b.rotation);e.angularVelocity=b.angularVelocity;
+            e.mode=b.mode;e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
+            e.sleeping=b.sleeping;e.flipX=b.flipX;e.flipY=b.flipY;e.gravityScale=gravityScale;
+            e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
+            e.restitution=bounce;e.friction=friction;e.staticFriction=staticFriction;e.airFriction=0f;
+            e.mass=Math.max(.05f,(b.halfW*b.halfH*4f)/10000f);
+            e.setPolygon(b.localPolygon,b.localConvexParts);
+            return e;
+        }
 
-                float rvx=b.vx-a.vx,rvy=b.vy-a.vy;
-                float along=rvx*nx+rvy*ny;
-                if(along<0f) {
-                    float impulse=-(1f+bounce)*along/total;
-                    float ix=impulse*nx,iy=impulse*ny;
-                    if(moveA){a.vx-=ix;a.vy-=iy;}
-                    if(moveB){b.vx+=ix;b.vy+=iy;}
-                    float tx=rvx-along*nx,ty=rvy-along*ny;
-                    float tangentLength=(float)Math.sqrt(tx*tx+ty*ty);
-                    if(tangentLength>.0001f) {
-                        tx/=tangentLength;ty/=tangentLength;
-                        float jt=-(rvx*tx+rvy*ty)/total;
-                        float dynamicLimit=impulse*friction;
-                        float staticLimit=impulse*staticFriction;
-                        if(Math.abs(jt)>staticLimit)jt=Math.max(-dynamicLimit,Math.min(dynamicLimit,jt));
-                        float fx=jt*tx,fy=jt*ty;
-                        if(moveA){a.vx-=fx;a.vy-=fy;}
-                        if(moveB){b.vx+=fx;b.vy+=fy;}
-                    }
+        List<MatterMotionEngine.Constraint> copyConstraints(){return new ArrayList<>(constraints);}
+        List<MatterMotionEngine.SensorZone> copySensorZones(){return new ArrayList<>(sensorZones);}
+
+        private final class SimulationSession {
+            final List<Body> sourceBodies;
+            final MatterMotionEngine.World engine;
+            final Map<String,MatterMotionEngine.Body> engineBodies=new HashMap<>();
+            final Map<Body,String> ids=new IdentityHashMap<>();
+            final Set<String> sensorMemory;
+            SimulationSession(List<Body> state,float width,float height,List<MatterMotionEngine.Constraint> joints,
+                              List<MatterMotionEngine.SensorZone> zones,Set<String> sensorSeed,
+                              boolean linked,float linkedDistance) {
+                sourceBodies=state;
+                sensorMemory=sensorSeed==null?new HashSet<>():sensorSeed;
+                engine=new MatterMotionEngine.World(width,height).settings(
+                        gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction);
+                for(Body body:state){
+                    MatterMotionEngine.Body nativeBody=engineBody(body);
+                    String id=nativeBody.id;
+                    ids.put(body,id);engineBodies.put(id,nativeBody);engine.addBody(nativeBody);
+                }
+                if(joints!=null)for(MatterMotionEngine.Constraint joint:joints)engine.addConstraint(joint);
+                if(zones!=null)for(MatterMotionEngine.SensorZone zone:zones)engine.addSensorZone(zone);
+                if(sensorSeed!=null)engine.seedSensorPairs(sensorSeed);
+                if(linked&&state.size()>1){
+                    Body first=state.get(0),second=state.get(1);
+                    MatterMotionEngine.Body a=engineBodies.get(ids.get(first)),b=engineBodies.get(ids.get(second));
+                    if(a!=null&&b!=null)engine.addConstraint(MatterMotionEngine.Constraint.between(
+                            "legacy-link",a,b,MatterMotionEngine.ConstraintType.DISTANCE));
                 }
             }
-            for(Body body:state)if(body.physicsEnabled&&layerActiveAt(body,atMs)) {
-                float ex=rotatedExtentX(body),ey=rotatedExtentY(body);
-                float minX=Math.min(ex,width*.5f),maxX=Math.max(width-ex,width*.5f);
-                float minY=Math.min(ey,height*.5f),maxY=Math.max(height-ey,height*.5f);
-                body.x=Math.max(minX,Math.min(maxX,body.x));
-                body.y=Math.max(minY,Math.min(maxY,body.y));
-            }
-            }
-            if(linked&&state.size()>1){
-                Body a=state.get(0),b=state.get(1);
-                if(layerActiveAt(a,atMs)&&layerActiveAt(b,atMs)) {
-                    float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.sqrt(dx*dx+dy*dy);
-                    if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;
-                        if(!(a.mode==1||a.mode==2||a.mode==4)){a.x+=nx*correction;a.y+=ny*correction;}
-                        if(!(b.mode==1||b.mode==2||b.mode==4)){b.x-=nx*correction;b.y-=ny*correction;}
-                    }
+            void step(float dt,long atMs){
+                engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction);
+                for(Body source:sourceBodies){
+                    MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
+                    if(target==null)continue;
+                    target.enabled=source.physicsEnabled&&layerActiveAt(source,atMs);
+                    target.mode=source.mode;target.sleeping=source.sleeping;target.sensor=source.sensor;
+                    target.group=source.group;target.vx=source.vx;target.vy=source.vy;
+                    target.angularVelocity=source.angularVelocity;target.angle=(float)Math.toRadians(source.rotation);
+                    target.animatorMask=source.animatorMask;target.animatorAmplitude=source.animatorAmplitude;
+                    target.animatorFrequency=source.animatorFrequency;target.animatorTime=source.animatorTime;
+                    target.gravityScale=gravityScale;target.restitution=bounce;target.friction=friction;
+                    target.staticFriction=staticFriction;target.flipX=source.flipX;target.flipY=source.flipY;
+                    target.mass=Math.max(.05f,(source.halfW*source.halfH*4f)/10000f);
                 }
-            }
-            // Collision correction and distance constraints can push a body back
-            // through an edge after the first wall pass. Clamp once more at the end
-            // of every solver step so no baked sample can leave composition bounds.
-            for(Body b:state) {
-                if(!b.physicsEnabled||!layerActiveAt(b,atMs)||b.mode==4)continue;
-                float ex=rotatedExtentX(b),ey=rotatedExtentY(b);
-                float minX=Math.min(ex,width*.5f),maxX=Math.max(width-ex,width*.5f);
-                float minY=Math.min(ey,height*.5f),maxY=Math.max(height-ey,height*.5f);
-                if(b.x<minX){b.x=minX;if(b.vx<0)b.vx=Math.abs(b.vx)*bounce;}
-                if(b.x>maxX){b.x=maxX;if(b.vx>0)b.vx=-Math.abs(b.vx)*bounce;}
-                if(b.y<minY){b.y=minY;if(b.vy<0)b.vy=Math.abs(b.vy)*bounce;}
-                if(b.y>maxY){b.y=maxY;if(b.vy>0)b.vy=-Math.abs(b.vy)*bounce;}
+                engine.stepFrame(dt);
+                for(Body source:sourceBodies){
+                    MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
+                    if(target==null)continue;
+                    source.x=target.x;source.y=target.y;source.vx=target.vx;source.vy=target.vy;
+                    source.angularVelocity=target.angularVelocity;source.rotation=(float)Math.toDegrees(target.angle);
+                    source.animatorTime=target.animatorTime;source.collided=target.collided;source.sleeping=target.sleeping;
+                }
+                sensorMemory.clear();sensorMemory.addAll(engine.activeSensorPairs());
+                if(!engine.sensorEvents().isEmpty())lastSensorEvent=engine.sensorEvents().get(engine.sensorEvents().size()-1).toString();
             }
         }
 
-        void step(float dt,float width,float floor){simulateStep(bodies,dt,width,compH,floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
+        private SimulationSession createSimulationSession(List<Body> state,List<MatterMotionEngine.Constraint> joints,
+                List<MatterMotionEngine.SensorZone> zones,Set<String> sensorSeed,boolean linked,float linkedDistance){
+            return new SimulationSession(state,compW,compH,joints,zones,sensorSeed,linked,linkedDistance);
+        }
+
+        private void stepLive(float dt,long atMs){
+            if(liveSession==null)liveSession=createSimulationSession(bodies,copyConstraints(),copySensorZones(),copySensorPairs(),linkEnabled,linkDistance);
+            liveSession.step(dt,atMs);
+            synchronized(sensorPairs){sensorPairs.clear();sensorPairs.addAll(liveSession.sensorMemory);}
+        }
+
+        private MatterMotionEngine.Body engineBody(Body b){
+            String id=b.targetLayerId==null?"layer-"+System.identityHashCode(b):b.targetLayerId;
+            MatterMotionEngine.Body e=new MatterMotionEngine.Body(id,b.x,b.y,b.halfW,b.halfH);
+            e.vx=b.vx;e.vy=b.vy;e.angle=(float)Math.toRadians(b.rotation);e.angularVelocity=b.angularVelocity;
+            e.mode=b.mode;e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
+            e.sleeping=b.sleeping;e.flipX=b.flipX;e.flipY=b.flipY;e.gravityScale=gravityScale;
+            e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
+            e.restitution=bounce;e.friction=friction;e.staticFriction=staticFriction;e.airFriction=0f;
+            e.mass=Math.max(.05f,(b.halfW*b.halfH*4f)/10000f);
+            e.setPolygon(b.localPolygon,b.localConvexParts);
+            return e;
+        }
+
+        void armConstraint(MatterMotionEngine.ConstraintType type){
+            pendingConstraintType=type;pendingConstraintFirst=null;
+            status.setText("Joint tool: tap the first layer, then the second layer");
+        }
+
+        void completeConstraint(Body a,Body b){
+            if(a==null||b==null||a==b||a.targetLayerId==null||b.targetLayerId==null){status.setText("Choose two different project layers for this joint");return;}
+            MatterMotionEngine.Constraint joint=MatterMotionEngine.Constraint.between(
+                    "mm-"+System.nanoTime(),engineBody(a),engineBody(b),pendingConstraintType);
+            constraints.add(joint);liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;
+            status.setText("Created "+joint.type.name().toLowerCase(java.util.Locale.US)+" joint · "+a.targetLayerName+" ↔ "+b.targetLayerName);
+            invalidate();
+        }
+
+        void removeSelectedConstraints(){
+            if(selected<0||selected>=bodies.size())return;
+            String id=bodies.get(selected).targetLayerId;
+            if(id==null)return;
+            for(MatterMotionEngine.Constraint c:constraints)if(c.bodyA.equals(id)||c.bodyB.equals(id))constraints.remove(c);
+            liveSession=null;invalidate();
+        }
+        void clearConstraints(){constraints.clear();liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;invalidate();}
+        Set<String> copySensorPairs(){synchronized(sensorPairs){return new HashSet<>(sensorPairs);}}
+        void addSensorZoneForSelected(){
+            if(selected<0||selected>=bodies.size()){status.setText("Select a layer to place a sensor zone");return;}
+            Body b=bodies.get(selected);
+            MatterMotionEngine.SensorZone zone=new MatterMotionEngine.SensorZone("sensor-zone-"+(sensorZoneCounter++),b.x,b.y,
+                    Math.max(48f,b.halfW*3.2f),Math.max(48f,b.halfH*3.2f));
+            sensorZones.add(zone);liveSession=null;status.setText("Sensor zone created around "+b.targetLayerName);invalidate();
+        }
+        void clearSensorZones(){sensorZones.clear();sensorPairs.clear();lastSensorEvent="";liveSession=null;invalidate();}
+
+        void cycleSelectedHitbox(){
+            if(selected<0||selected>=bodies.size()){status.setText("Select a layer before changing its hitbox");return;}
+            Body b=bodies.get(selected);b.hitboxType=(b.hitboxType+1)%4;
+            float width=b.halfW*2f,height=b.halfH*2f;
+            if(b.hitboxType==0)b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
+            else if(b.hitboxType==1)b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,b.halfW,b.halfH,-b.halfW,b.halfH};
+            else {
+                int count=40;float rx=b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfW;
+                float ry=b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfH;
+                b.localPolygon=new float[count*2];
+                for(int i=0;i<count;i++){double a=Math.PI*2d*i/count;b.localPolygon[i*2]=(float)Math.cos(a)*rx;b.localPolygon[i*2+1]=(float)Math.sin(a)*ry;}
+            }
+            b.localConvexParts=decomposeToConvexParts(b.localPolygon);liveSession=null;invalidate();
+        }
+        void setSelectedAnimatorAmplitude(float value){if(selected>=0&&selected<bodies.size())bodies.get(selected).animatorAmplitude=Math.max(0f,Math.min(2f,value));}
+        void setSelectedAnimatorFrequency(float value){if(selected>=0&&selected<bodies.size())bodies.get(selected).animatorFrequency=Math.max(.1f,Math.min(3f,value));}
+        void step(float dt,float width,float floor){stepLive(dt,Math.round(time*1000.0));time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
 
         void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,int compositionWidth,int compositionHeight,int compositionFps,Progress progress,CancelCheck cancel)throws Exception {
             int fps=Math.max(1,compositionFps),frames=(int)Math.ceil(seconds*fps);
+            List<MatterMotionEngine.Constraint> joints=copyConstraints();
+            List<MatterMotionEngine.SensorZone> zones=copySensorZones();
+            Set<String> sensorSeed=copySensorPairs();
+            SimulationSession session=createSimulationSession(state,joints,zones,sensorSeed,linked,linkDistance);
             try(BufferedWriter out=new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file),StandardCharsets.UTF_8),65536)) {
-                out.write("{\"format\":\"keyflaw.physics.keyframes\",\"version\":2,\"fps\":"+fps+",\"durationSeconds\":"+Double.toString(seconds));
+                out.write("{\"format\":\"keyflaw.physics.keyframes\",\"version\":3,\"fps\":"+fps+",\"durationSeconds\":"+Double.toString(seconds));
                 out.write(",\"coordinateSpace\":\"composition-pixels\",\"nativeProjectBake\":false,\"frames\":[");
                 for(int frame=0;frame<=frames;frame++) {
                     if(cancel.cancelled())throw new Exception("Bake cancelled");
                     if(frame>0)out.write(",");
                     out.write("{\"frame\":"+frame+",\"timeMs\":"+Math.round(frame*1000.0/fps)+",\"bodies\":[");
-                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":"+JSONObject.quote(b.targetLayerId==null?"":b.targetLayerId)+",\"x\":"+b.x+",\"y\":"+b.y+"}");}
+                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":"+JSONObject.quote(b.targetLayerId==null?"":b.targetLayerId)+",\"x\":"+b.x+",\"y\":"+b.y+",\"rotationDegrees\":"+b.rotation+"}");}
                     out.write("]}");
-                    if(frame<frames)simulateStep(state,1f/fps,compositionWidth,compositionHeight,compositionHeight,gravity,bounce,linked,linkDistance);
+                    if(frame<frames)session.step(1f/fps,Math.round((frame+1)*1000.0/fps));
                     if(frame%Math.max(1,fps*2)==0){out.flush();progress.update(frame,frames);}
                 }
                 out.write("]}");out.flush();
@@ -1280,9 +1354,16 @@ public final class PluginsActivity extends Activity {
                     if(hit){float d=dx*dx+dy*dy;if(d<best){best=d;selected=i;}}
                 }
                 if(selected>=0){
-                    if(handToolEnabled){dragging=true;dragLastX=px;dragLastY=py;dragLastTime=System.nanoTime();}
+                    if(pendingConstraintType!=null){
+                        Body picked=bodies.get(selected);
+                        if(pendingConstraintFirst==null){pendingConstraintFirst=picked.targetLayerId;status.setText("First joint body: "+picked.targetLayerName+" · tap the second body");}
+                        else {Body first=findBody(pendingConstraintFirst);completeConstraint(first,picked);}
+                        invalidate();return true;
+                    }
+                    if(handToolEnabled){Body picked=bodies.get(selected);dragOriginalMode=picked.mode;picked.mode=3;dragging=true;dragLastX=px;dragLastY=py;dragLastTime=System.nanoTime();}
                     status.setText(selectedSummary());invalidate();
-                }
+                } else if(pendingConstraintType!=null){status.setText("Joint tool is armed · tap a visible layer body");}
+
                 return true;
             }
             if(e.getAction()==android.view.MotionEvent.ACTION_MOVE&&dragging&&selected>=0){
@@ -1290,7 +1371,15 @@ public final class PluginsActivity extends Activity {
                 b.x=Math.max(b.halfW,Math.min(compW-b.halfW,px));b.y=Math.max(b.halfH,Math.min(compH-b.halfH,py));
                 long now=System.nanoTime();float dt=Math.max(.001f,(now-dragLastTime)/1e9f);b.vx=(b.x-dragLastX)/dt;b.vy=(b.y-dragLastY)/dt;dragLastX=b.x;dragLastY=b.y;dragLastTime=now;invalidate();return true;
             }
-            if(e.getAction()==android.view.MotionEvent.ACTION_UP&&dragging){dragging=false;invalidate();return true;}
+            if(e.getAction()==android.view.MotionEvent.ACTION_UP&&dragging){
+                dragging=false;
+                if(selected>=0&&selected<bodies.size()){
+                    Body released=bodies.get(selected);
+                    if(dragOriginalMode==0||dragOriginalMode==2){released.mode=0;released.sleeping=false;status.setText("Kinematic drag released · dynamic motion resumed");}
+                    else released.mode=dragOriginalMode;
+                }
+                dragOriginalMode=-1;invalidate();return true;
+            }
             return true;
         }
     }
