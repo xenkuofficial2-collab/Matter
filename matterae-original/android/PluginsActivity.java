@@ -446,7 +446,7 @@ public final class PluginsActivity extends Activity {
         LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
         LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
         Spinner modes=new Spinner(this);layerModeControl=modes;modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
-        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;persistLayerPhysics(body);world.liveSession=null;}}}});
+        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;if(p==3){body.sleeping=false;body.kinematicReleased=false;}persistLayerPhysics(body);world.liveSession=null;}}}});
         selectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
         Spinner groups=new Spinner(this);layerGroupControl=groups;String[] gs={"No group","Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
         groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
@@ -799,7 +799,9 @@ public final class PluginsActivity extends Activity {
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
+        float nativeX,nativeY,nativeWidth,nativeHeight,nativeScaleX=1f,nativeScaleY=1f,nativeAnchorX=.5f,nativeAnchorY=.5f;
         long inPointMs,outPointMs;
+        boolean kinematicReleased;
         float[] localPolygon;
         float[][] localConvexParts;
         boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true,sleeping;
@@ -814,7 +816,10 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.angularVelocity=angularVelocity;b.mode=mode;b.sleeping=sleeping;
             b.weight=weight;b.bounciness=bounciness;b.frictionFactor=frictionFactor;b.airResistance=airResistance;
-            b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;b.inPointMs=inPointMs;b.outPointMs=outPointMs;
+            b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
+            b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
+            b.nativeScaleX=nativeScaleX;b.nativeScaleY=nativeScaleY;b.nativeAnchorX=nativeAnchorX;b.nativeAnchorY=nativeAnchorY;
+            b.inPointMs=inPointMs;b.outPointMs=outPointMs;b.kinematicReleased=kinematicReleased;
             b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;b.physicsEnabled=physicsEnabled;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;b.hitboxType=hitboxType;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.animatorAmplitude=animatorAmplitude;b.animatorFrequency=animatorFrequency;
@@ -887,7 +892,11 @@ public final class PluginsActivity extends Activity {
                 float centerX=originX+offsetX,centerY=originY+offsetY;
                 Body body=new Body(centerX,centerY,width*.5f,height*.5f,0);
                 body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
-                body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;body.inPointMs=Math.max(0L,layer.inPointMs);body.outPointMs=Math.max(0L,layer.outPointMs);body.sx=centerX;body.sy=centerY;
+                body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;
+                body.nativeX=nativeX;body.nativeY=nativeY;body.nativeWidth=sourceW;body.nativeHeight=sourceH;
+                body.nativeScaleX=sx;body.nativeScaleY=sy;body.nativeAnchorX=anchorX;body.nativeAnchorY=anchorY;
+                body.inPointMs=Math.max(0L,layer.inPointMs);body.outPointMs=Math.max(0L,layer.outPointMs);
+                body.sx=centerX;body.sy=centerY;
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
@@ -922,6 +931,15 @@ public final class PluginsActivity extends Activity {
         void setActiveLayerIds(Set<String> activeIds) {
             for(Body body:bodies)body.physicsEnabled=activeIds!=null&&activeIds.contains(body.targetLayerId);
             invalidate();
+        }
+
+        private void updateNativeAnchorOffset(Body body,float rotation) {
+            float dx=(.5f-body.nativeAnchorX)*body.nativeWidth*body.nativeScaleX;
+            float dy=(.5f-body.nativeAnchorY)*body.nativeHeight*body.nativeScaleY;
+            double rad=Math.toRadians(rotation);
+            float c=(float)Math.cos(rad),sn=(float)Math.sin(rad);
+            body.nativeOffsetX=body.nativeAnchorX*body.nativeWidth+c*dx-sn*dy;
+            body.nativeOffsetY=body.nativeAnchorY*body.nativeHeight+sn*dx+c*dy;
         }
 
         private float[] buildLocalCollisionPolygon(Path path,float targetWidth,float targetHeight) {
@@ -1220,7 +1238,7 @@ public final class PluginsActivity extends Activity {
         }
 
         void reset() {
-            for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.angularVelocity=0;b.collided=false;b.animatorTime=0;b.sleeping=(b.mode==2);}
+            for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.angularVelocity=0;b.collided=false;b.animatorTime=0;b.sleeping=(b.mode==2);b.kinematicReleased=false;}
             time=0;acc=0;last=0;lastSensorEvent="";sensorPairs.clear();liveSession=null;invalidate();
         }
 
@@ -1461,13 +1479,13 @@ public final class PluginsActivity extends Activity {
             void step(float dt,long atMs){
                 engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold);
+                Set<Body> releaseAfterStep=Collections.newSetFromMap(new IdentityHashMap<Body,Boolean>());
+                float integrationSeconds=Math.max(.0001f,dt*timeScale);
                 for(Body source:sourceBodies){
                     MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
                     if(target==null)continue;
                     target.enabled=source.physicsEnabled&&layerActiveAt(source,atMs);
-                    target.mode=source.mode;target.sleeping=source.sleeping;target.sensor=source.sensor;
-                    target.group=source.group;target.vx=source.vx;target.vy=source.vy;
-                    target.angularVelocity=source.angularVelocity;target.angle=(float)Math.toRadians(source.rotation);
+                    target.sensor=source.sensor;target.group=source.group;
                     target.animatorMask=source.animatorMask;target.animatorAmplitude=source.animatorAmplitude;
                     target.animatorFrequency=source.animatorFrequency;target.animatorTime=source.animatorTime;
                     target.gravityScale=gravityScale;target.restitution=source.bounciness;
@@ -1475,6 +1493,44 @@ public final class PluginsActivity extends Activity {
                     target.airFriction=source.airResistance;target.flipX=source.flipX;target.flipY=source.flipY;
                     float shapeArea=collisionArea(source);
                     target.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,source.weight));
+
+                    if(source.mode==3&&!source.kinematicReleased) {
+                        // Kinematic layers follow their authored Keyflaw transform track
+                        // exactly for one composition step. Their inverse mass is zero,
+                        // so moving shapes push dynamic bodies without being displaced.
+                        long nextTime=Math.round(atMs+dt*1000.0);
+                        long endTime=source.outPointMs>0L?source.outPointMs
+                                :Math.max(source.inPointMs,Math.round(MatterMotionBridge.compositionDurationSeconds()*1000.0));
+                        long sampleTime=endTime>0L?Math.min(nextTime,endTime):nextTime;
+                        float nextNativeX=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"S0kCW1EOq",sampleTime,source.nativeX);
+                        float nextNativeY=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"uRBL19FxQ",sampleTime,source.nativeY);
+                        float nextRotation=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"SZCC6Zxc",sampleTime,source.rotation);
+                        float nextAnchorX=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"iGD7XdLA2",sampleTime,source.nativeAnchorX*100f)/100f;
+                        float nextAnchorY=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"dZoFh",sampleTime,source.nativeAnchorY*100f)/100f;
+                        source.nativeAnchorX=nextAnchorX;source.nativeAnchorY=nextAnchorY;
+                        updateNativeAnchorOffset(source,nextRotation);
+                        float destinationX=compW*.5f+nextNativeX+source.nativeOffsetX;
+                        float destinationY=compH*.5f+nextNativeY+source.nativeOffsetY;
+                        target.mode=3;target.sleeping=false;
+                        target.vx=(destinationX-target.x)/integrationSeconds;
+                        target.vy=(destinationY-target.y)/integrationSeconds;
+                        target.angularVelocity=(float)Math.toRadians(nextRotation-source.rotation)/integrationSeconds;
+                        if(endTime>0L&&nextTime>=endTime)releaseAfterStep.add(source);
+                    } else {
+                        // A Kinematic layer releases into Dynamic at its authored
+                        // out-point. The body keeps the last track velocity and is
+                        // then governed by gravity, contacts, friction and joints.
+                        target.mode=source.mode==3?0:source.mode;
+                        target.sleeping=source.kinematicReleased?false:source.sleeping;
+                        target.vx=source.vx;target.vy=source.vy;
+                        target.angularVelocity=source.angularVelocity;
+                        target.angle=(float)Math.toRadians(source.rotation);
+                    }
                 }
                 engine.stepFrame(dt);
                 for(Body source:sourceBodies){
@@ -1483,6 +1539,11 @@ public final class PluginsActivity extends Activity {
                     source.x=target.x;source.y=target.y;source.vx=target.vx;source.vy=target.vy;
                     source.angularVelocity=target.angularVelocity;source.rotation=(float)Math.toDegrees(target.angle);
                     source.animatorTime=target.animatorTime;source.collided=target.collided;source.sleeping=target.sleeping;
+                    if(releaseAfterStep.contains(source)) {
+                        source.kinematicReleased=true;
+                        target.mode=0;
+                        target.sleeping=false;
+                    }
                 }
                 sensorMemory.clear();sensorMemory.addAll(engine.activeSensorPairs());
                 if(!engine.sensorEvents().isEmpty())lastSensorEvent=engine.sensorEvents().get(engine.sensorEvents().size()-1).toString();
