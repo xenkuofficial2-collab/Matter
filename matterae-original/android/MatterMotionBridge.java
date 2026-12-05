@@ -252,16 +252,24 @@ public final class MatterMotionBridge {
                 +" · "+selectable.size()+" selectable layers";
     }
 
+    /**
+     * Build a composition snapshot at a specific composition time. The plugin opens
+     * at frame zero, so the no-argument entry point intentionally samples 0 ms.
+     */
     public static List<ProjectLayer> projectLayers() {
+        return projectLayers(0L);
+    }
+
+    public static List<ProjectLayer> projectLayers(long timeMs) {
         List<?> source=selectableLayerSnapshot();
         if(source.isEmpty())return Collections.emptyList();
         List<ProjectLayer> out=new ArrayList<>();
         Set<String> seen=new HashSet<>();
-        appendNativeLayers(source,out,seen,0);
+        appendNativeLayers(source,out,seen,0,Math.max(0L,timeMs));
         return out;
     }
 
-    private static void appendNativeLayers(List<?> models,List<ProjectLayer> out,Set<String> seen,int depth) {
+    private static void appendNativeLayers(List<?> models,List<ProjectLayer> out,Set<String> seen,int depth,long timeMs) {
         if(models==null||depth>8)return;
         for(Object model:models) {
             if(model==null)continue;
@@ -284,7 +292,7 @@ public final class MatterMotionBridge {
                             if(found==null)found=findLayerInTree(rootListSnapshot(),(String)childRef,depth+1);
                             childModel=found==null?null:found.model;
                         }
-                        if(childModel!=null)appendNativeLayers(Collections.singletonList(childModel),out,seen,depth+1);
+                        if(childModel!=null)appendNativeLayers(Collections.singletonList(childModel),out,seen,depth+1,timeMs);
                     }
                 }
                 continue;
@@ -296,23 +304,29 @@ public final class MatterMotionBridge {
             if(name.length()==0)name=layerType.length()==0?"Layer":layerType;
 
             Object transform=field(model,"l5z18uwsb");
-            float baseX=fieldFloat(transform,"fzZ6OQ2f",0f);
-            float baseY=fieldFloat(transform,"v1mQyGQ4",0f);
-            float x=readTransform(id,"POSITION_X",baseX);
-            float y=readTransform(id,"POSITION_Y",baseY);
+            float baseX=readTransform(id,"POSITION_X",fieldFloat(transform,"fzZ6OQ2f",0f));
+            float baseY=readTransform(id,"POSITION_Y",fieldFloat(transform,"v1mQyGQ4",0f));
+            // Match Keyflaw's renderer: evaluate animation tracks at the requested
+            // composition time instead of reading only the static base transform.
+            float x=readAnimatedTransform(id,"S0kCW1EOq",timeMs,baseX);
+            float y=readAnimatedTransform(id,"uRBL19FxQ",timeMs,baseY);
 
-            // Keyflaw transform-store scale values are percentages (100 = 1x).
-            // The layer model's transform snapshot stores the same values as fractions.
-            float sxPercent=readTransform(id,"SCALE_X",fieldFloat(transform,"cXGPd",1f)*100f);
-            float syPercent=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f)*100f);
+            // Keyflaw stores scale and anchor tracks as percentages (100 = 1x / 1.0).
+            float sxBase=readTransform(id,"SCALE_X",fieldFloat(transform,"cXGPd",1f)*100f);
+            float syBase=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f)*100f);
+            float sxPercent=readAnimatedTransform(id,"MT6KOG0",timeMs,sxBase);
+            float syPercent=readAnimatedTransform(id,"rdC00KvZj",timeMs,syBase);
             float sx=sxPercent/100f,sy=syPercent/100f;
-            float rotation=readTransform(id,"ROTATION",fieldFloat(transform,"l5z18uwsb",0f));
+            float rotationBase=readTransform(id,"ROTATION",fieldFloat(transform,"l5z18uwsb",0f));
+            float rotation=readAnimatedTransform(id,"SZCC6Zxc",timeMs,rotationBase);
             float fallbackAnchorX=fieldFloat(transform,"URJ8dKDdJ",.5f);
             float fallbackAnchorY=fieldFloat(transform,"CndAFIXdM",.5f);
             if(Math.abs(fallbackAnchorX)>1.5f)fallbackAnchorX/=100f;
             if(Math.abs(fallbackAnchorY)>1.5f)fallbackAnchorY/=100f;
-            float anchorX=readTransform(id,"ANCHOR_X",fallbackAnchorX*100f)/100f;
-            float anchorY=readTransform(id,"ANCHOR_Y",fallbackAnchorY*100f)/100f;
+            float anchorXBase=readTransform(id,"ANCHOR_X",fallbackAnchorX*100f);
+            float anchorYBase=readTransform(id,"ANCHOR_Y",fallbackAnchorY*100f);
+            float anchorX=readAnimatedTransform(id,"iGD7XdLA2",timeMs,anchorXBase)/100f;
+            float anchorY=readAnimatedTransform(id,"dZoFh",timeMs,anchorYBase)/100f;
 
             String path="",text="";
             float width=0f,height=0f;
@@ -444,6 +458,28 @@ public final class MatterMotionBridge {
             Object value=store.getClass().getMethod("fzZ6OQ2f",String.class,propertyClass).invoke(store,id,property);
             return value instanceof Number?((Number)value).floatValue():fallback;
         } catch(Throwable ignored) { return fallback; }
+    }
+
+    /**
+     * Sample a Keyflaw animation track with the same evaluator used by its
+     * composition renderer (GH54Yq.Gy1Mj).
+     */
+    private static float readAnimatedTransform(String id,String keyPropertyName,long timeMs,float fallback) {
+        try {
+            Object store=keyframeStore.get();
+            if(store==null)return fallback;
+            Class<?> propertyClass=Class.forName("rCEYVi");
+            Object property=propertyClass.getField(keyPropertyName).get(null);
+            Object track=store.getClass().getMethod("CndAFIXdM",String.class,propertyClass).invoke(store,id,property);
+            if(!(track instanceof List)||((List<?>)track).isEmpty())return fallback;
+            Class<?> evaluator=Class.forName("GH54Yq");
+            Object value=evaluator.getMethod("Gy1Mj",List.class,long.class,float.class)
+                    .invoke(null,(List<?>)track,timeMs,fallback);
+            return value instanceof Number?((Number)value).floatValue():fallback;
+        } catch(Throwable ignored) {
+            // A missing property/track must retain its static transform.
+            return fallback;
+        }
     }
 
 
