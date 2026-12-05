@@ -22,12 +22,17 @@ A compiled APK cannot be converted perfectly back into the original Kotlin/Java 
 
 - [MatterAE CEP compatibility map](recovery/MATTERAE-API-MAP.md)
 - [Project format and safe transfer](recovery/PROJECT-FORMAT-AND-TRANSFER.md)
+- [Plugin compatibility roadmap: KeyFlow and deferred Newton](recovery/PLUGIN-COMPATIBILITY-ROADMAP.md)
 
 ## Plugin support
 
 The recovery build includes a local Plugin Center and request form. Requests are saved locally and can be shared through Android's share sheet. MatterAE 2.1.2 is the first requested reference. We are taking the lower-risk route of building a native Keyflaw editor with similar useful motion-design workflows rather than trying to execute the Adobe CEP/ZXP or emulate After Effects. See [issue #8](https://github.com/xenkuofficial2-collab/Matter/issues/8) and [issue #10](https://github.com/xenkuofficial2-collab/Matter/issues/10).
 
 The latest successful decompilation/resource-decoding workflow is [run 47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). Its analysis artifact is retained for 30 days.
+
+
+
+KeyFlow-style native keyframe distribution is being developed on `feature/native-keyflow-support`. It uses the editor's own project model rather than executing an After Effects ScriptUI/JSX panel. Newton 4.0 is recorded as a deferred candidate in the plugin compatibility roadmap; its supplied Windows `.aex` is not an Android-loadable plug-in.
 
 ## Native editor progress
 
