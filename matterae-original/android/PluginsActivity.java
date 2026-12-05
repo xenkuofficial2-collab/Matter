@@ -364,8 +364,8 @@ public final class PluginsActivity extends Activity {
         Set<String> rootIds=new HashSet<>();
         for(MatterMotionBridge.ProjectLayer layer:projectLayers) rootIds.add(layer.id);
         for(String id: MatterMotionBridge.selectedLayerIds()) if(rootIds.contains(id)) activeLayerIds.add(id);
-        // Never turn an empty selection into an all-layer simulation. Enable only
-        // layers that were selected in Keyflaw or explicitly toggled in this panel.
+        // Selected layers are dynamic candidates. All other visible layers remain
+        // in the world as static blockers; only explicit Inactive mode removes them.
 
         page("Matter Motion","Physics viewport · select real composition layers to simulate.");
         LinearLayout stage=panel();
@@ -376,7 +376,7 @@ public final class PluginsActivity extends Activity {
         restoreWorldSettings();
         world.selectionChanged=()->{syncLayerSettings();refreshProjectLayerRows();};
         // This is a plugin-owned composition workspace. All source layers remain
-        // visible; layer toggles control only physics participation and native bake.
+        // visible and collide. Layer toggles choose which layers move and get baked.
         world.setProjectLayers(projectLayers);
         world.setActiveLayerIds(activeLayerIds);
         loadProjectArtwork(projectLayers);
@@ -768,7 +768,7 @@ public final class PluginsActivity extends Activity {
         for(MatterMotionBridge.ProjectLayer layer:projectLayers) {
             boolean active=activeLayerIds.contains(layer.id);
             Body layerBody=bodyForLayer(layer.id);
-            int mode=layerBody==null?4:layerBody.mode;
+            int mode=layerBody==null?4:MatterMotionEngine.effectiveLayerMode(active,layerBody.mode);
             int modeColor=layerModeColor(mode);
             LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
             row.setPadding(dp(8),dp(5),dp(7),dp(5));
@@ -789,7 +789,8 @@ public final class PluginsActivity extends Activity {
             String hitboxMeta=layerBody==null?"":(layerBody.alphaSilhouette
                     ?"Alpha "+layerBody.alphaPieceCount+" parts"
                     :new String[]{"Exact","Rectangle","Ellipse","Circle","Hull"}[Math.max(0,Math.min(4,layerBody.hitboxType))]);
-            String meta=layerModeName(mode)+"  ·  "+groupMeta+"  ·  "+kind+"  ·  "+bounds
+            String roleMeta=!active&&mode!=4?"Static blocker":layerModeName(mode);
+            String meta=roleMeta+"  ·  "+groupMeta+"  ·  "+kind+"  ·  "+bounds
                     +(hitboxMeta.isEmpty()?"":"  ·  "+hitboxMeta);
             TextView subtitle=label(meta,9,0xff9eacbd);
             textCol.addView(title);textCol.addView(subtitle);
@@ -841,8 +842,9 @@ public final class PluginsActivity extends Activity {
                     ?"Alpha silhouette · "+body.alphaPieceCount+" convex pieces"
                     :body.hitboxType==0&&body.shapePath!=null?"Native vector outline"
                     :"Hitbox: "+new String[]{"Exact/alpha","Rectangle","Ellipse","Circle","Convex hull"}[Math.max(0,Math.min(4,body.hitboxType))];
-            layerSettingsSummary.setText(body.targetLayerName+"  ·  "+layerModeName(body.mode)
-                    +"  ·  "+(body.physicsEnabled?"Active":"Reference only")+"  ·  "+colliderInfo);
+            int effectiveMode=MatterMotionEngine.effectiveLayerMode(body.simulationSelected,body.mode);
+            String roleLabel=body.mode==4?"Inactive":(body.simulationSelected?layerModeName(effectiveMode):"Static blocker");
+            layerSettingsSummary.setText(body.targetLayerName+"  ·  "+roleLabel+"  ·  "+colliderInfo);
             layerWeightControl.setEnabled(true);layerWeightControl.setProgress(Math.max(10,Math.min(400,Math.round(body.weight*100f))));
             layerBounceControl.setEnabled(true);layerBounceControl.setProgress(Math.max(0,Math.min(100,Math.round(body.bounciness*100f))));
             layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(250,Math.round(body.airResistance*1000f))));
@@ -995,7 +997,7 @@ public final class PluginsActivity extends Activity {
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
             if(estimate>available/3L)throw new IllegalStateException("Bake needs more memory than is safely available. Reduce the number of selected layers.");
             world.reset();world.running=false;
-            final List<Body> initial=world.copyActiveBodies();
+            final List<Body> initial=world.copyBodiesForBake();
             final float g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
             final List<MatterMotionEngine.Constraint> bakeConstraints=world.copyConstraints();
@@ -1088,7 +1090,8 @@ public final class PluginsActivity extends Activity {
         boolean kinematicReleased;
         float[] localPolygon;
         float[][] localConvexParts;
-        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true,sleeping;
+        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer;
+        boolean physicsEnabled=true,simulationSelected=true,sleeping;
         int mode=0,group=0,animatorMask,hitboxType,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
@@ -1106,7 +1109,8 @@ public final class PluginsActivity extends Activity {
             b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
             b.nativeScaleX=nativeScaleX;b.nativeScaleY=nativeScaleY;b.nativeAnchorX=nativeAnchorX;b.nativeAnchorY=nativeAnchorY;
             b.inPointMs=inPointMs;b.outPointMs=outPointMs;b.kinematicReleased=kinematicReleased;
-            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;b.physicsEnabled=physicsEnabled;
+            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;
+            b.physicsEnabled=physicsEnabled;b.simulationSelected=simulationSelected;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;b.hitboxType=hitboxType;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.animatorAmplitude=animatorAmplitude;b.animatorFrequency=animatorFrequency;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
@@ -1217,7 +1221,12 @@ public final class PluginsActivity extends Activity {
         }
 
         void setActiveLayerIds(Set<String> activeIds) {
-            for(Body body:bodies)body.physicsEnabled=activeIds!=null&&activeIds.contains(body.targetLayerId);
+            for(Body body:bodies) {
+                body.simulationSelected=activeIds!=null&&activeIds.contains(body.targetLayerId);
+                // Deselecting changes the body's role to Static, not collision enabled.
+                body.physicsEnabled=true;
+            }
+            liveSession=null;
             invalidate();
         }
 
@@ -1661,10 +1670,11 @@ public final class PluginsActivity extends Activity {
 
         List<String> targetLayerIds() {
             List<String> ids=new ArrayList<>();
-            for(Body b:bodies)if(b.physicsEnabled&&b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
+            for(Body b:bodies)if(b.simulationSelected&&b.physicsEnabled&&b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
             return ids;
         }
-        List<Body> copyActiveBodies() {
+        /** Snapshot all colliders; only targetLayerIds() are written to the project. */
+        List<Body> copyBodiesForBake() {
             List<Body> out=new ArrayList<>();
             for(Body b:bodies)if(b.physicsEnabled)out.add(b.copy());
             return out;
@@ -1913,8 +1923,9 @@ public final class PluginsActivity extends Activity {
             e.angle=(float)Math.toRadians(b.rotation);
             syncEngineGeometry(b,e);
             e.vx=b.vx;e.vy=b.vy;e.angularVelocity=b.angularVelocity;
-            e.mode=b.mode;e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
-            e.sleeping=b.sleeping;e.gravityScale=gravityScale;
+            e.mode=MatterMotionEngine.effectiveLayerMode(b.simulationSelected,b.mode);
+            e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
+            e.sleeping=b.simulationSelected&&b.sleeping;e.gravityScale=gravityScale;
             e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
             e.restitution=b.bounciness;e.friction=b.frictionFactor;e.staticFriction=b.frictionFactor;e.airFriction=b.airResistance;
             float shapeArea=collisionArea(b);
@@ -1967,6 +1978,7 @@ public final class PluginsActivity extends Activity {
                     MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
                     if(target==null)continue;
                     target.enabled=source.physicsEnabled&&layerActiveAt(source,atMs);
+                    target.mode=MatterMotionEngine.effectiveLayerMode(source.simulationSelected,source.mode);
                     target.sensor=source.sensor;target.group=source.group;
                     target.animatorMask=source.animatorMask;target.animatorAmplitude=source.animatorAmplitude;
                     target.animatorFrequency=source.animatorFrequency;target.animatorTime=source.animatorTime;
@@ -1976,7 +1988,7 @@ public final class PluginsActivity extends Activity {
                     float shapeArea=collisionArea(source);
                     target.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,source.weight));
 
-                    if(source.mode==3&&!source.kinematicReleased) {
+                    if(source.simulationSelected&&source.mode==3&&!source.kinematicReleased) {
                         // Kinematic layers follow their authored Keyflaw transform track
                         // exactly for one composition step. Their inverse mass is zero,
                         // so moving shapes push dynamic bodies without being displaced.
@@ -2014,10 +2026,13 @@ public final class PluginsActivity extends Activity {
                         // A Kinematic layer releases into Dynamic at its authored
                         // out-point. The body keeps the last track velocity and is
                         // then governed by gravity, contacts, friction and joints.
-                        target.mode=source.mode==3?0:source.mode;
-                        target.sleeping=source.kinematicReleased?false:source.sleeping;
-                        target.vx=source.vx;target.vy=source.vy;
-                        target.angularVelocity=source.angularVelocity;
+                        target.mode=MatterMotionEngine.effectiveLayerMode(source.simulationSelected,
+                                source.mode==3?0:source.mode);
+                        target.sleeping=source.simulationSelected
+                                ?(source.kinematicReleased?false:source.sleeping):false;
+                        target.vx=source.simulationSelected?source.vx:0f;
+                        target.vy=source.simulationSelected?source.vy:0f;
+                        target.angularVelocity=source.simulationSelected?source.angularVelocity:0f;
                         target.angle=(float)Math.toRadians(source.rotation);
                     }
                 }
