@@ -43,6 +43,8 @@ Notable model assets:
 
 It also includes MiDaS-related license/notice files, sample images, and baseline profile files. The two depth models and roto model are preserved in the analysis artifact and original extracted APK entries. See [NATIVE-AND-MODEL-ANALYSIS.md](NATIVE-AND-MODEL-ANALYSIS.md) for code paths, JNI exports, ELF metadata, model hashes, and remaining unknowns.
 
+See [JADX error triage](JADX-ERROR-TRIAGE.md) for the 181 affected Java files (174 obfuscated app classes, 7 third-party classes), the 233 inline error markers, category breakdown, and prioritized smali recovery list.
+
 ## Code recovery and architecture map
 
 The workflow reconstructed an analysis ZIP from the tracked APK entries and verified it with `unzip -t`. JADX 1.5.7 processed approximately 7,162 DEX classes and emitted a substantial partial Java project, but exited with code 3 after reporting **387 individual decompilation errors**. Its output includes 11,001 Java source files in total; 62 are in the app-owned `com.ryn.keyflaw` namespace. The rest are primarily Android/framework and third-party classes. A large `p000` namespace is obfuscated app code, so the 62 named classes are not the whole application.
