@@ -16,6 +16,7 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> transformStore = new WeakReference<>(null);
     private static volatile WeakReference<Object> keyframeStore = new WeakReference<>(null);
     private static volatile WeakReference<Object> selectedIdsState = new WeakReference<>(null);
+    private static volatile WeakReference<Object> composition = new WeakReference<>(null);
 
     private MatterMotionBridge() {}
 
@@ -24,6 +25,27 @@ public final class MatterMotionBridge {
         if (transforms != null) transformStore = new WeakReference<>(transforms);
         if (keyframes != null) keyframeStore = new WeakReference<>(keyframes);
         if (selectedIds != null) selectedIdsState = new WeakReference<>(selectedIds);
+    }
+
+    public static void bindComposition(Object value) {
+        if (value != null) composition = new WeakReference<>(value);
+    }
+
+    public static int compositionWidth() { return callInt(composition.get(), "JRlVn4f"); }
+    public static int compositionHeight() { return callInt(composition.get(), "cXGPd"); }
+    public static int compositionFps() { return callInt(composition.get(), "v1mQyGQ4"); }
+
+    public static String compositionSummary() {
+        int w = compositionWidth(), h = compositionHeight(), fps = compositionFps();
+        return w > 0 && h > 0 ? "Composition: " + w + " × " + h + " · " + fps + " fps" : "Composition details unavailable";
+    }
+
+    private static int callInt(Object target, String method) {
+        if (target == null) return 0;
+        try {
+            Object value = target.getClass().getMethod(method).invoke(target);
+            return value instanceof Number ? ((Number)value).intValue() : 0;
+        } catch (Throwable ignored) { return 0; }
     }
 
     public static List<String> selectedLayerLabels() {
