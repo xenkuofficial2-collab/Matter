@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -47,6 +49,24 @@ class EditorActivity : Activity() {
     private var selectedId: String? = null
     private var playhead = 0
     private var pendingTransform: Transform? = null
+    private var isPlaying = false
+    private lateinit var frameCounter: TextView
+    private lateinit var timelineSeekBar: SeekBar
+    private lateinit var playButton: Button
+    private val playbackHandler = Handler(Looper.getMainLooper())
+    private val playbackTick = object : Runnable {
+        override fun run() {
+            if (!isPlaying) return
+            val lastFrame = project.composition.durationFrames - 1
+            if (playhead >= lastFrame) { stopPlayback(); return }
+            playhead += 1
+            project = project.copy(playheadFrame = playhead)
+            if (::timelineSeekBar.isInitialized) timelineSeekBar.progress = playhead
+            if (::frameCounter.isInitialized) frameCounter.text = "Frame $playhead / $lastFrame"
+            refreshPreview()
+            playbackHandler.postDelayed(this, (1000L / project.composition.frameRate).coerceAtLeast(1L))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,25 +160,32 @@ class EditorActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
         setBackgroundColor(panel)
-        val frameLabel = label("Frame $playhead / ${project.composition.durationFrames - 1}", 12f, muted, true)
-        addView(frameLabel)
+        frameCounter = label("Frame $playhead / ${project.composition.durationFrames - 1}", 12f, muted, true)
+        addView(frameCounter)
         val scrubber = SeekBar(this@EditorActivity).apply {
             max = project.composition.durationFrames - 1
             progress = playhead
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
-                    if (fromUser) { playhead = value; frameLabel.text = "Frame $playhead / ${project.composition.durationFrames - 1}" }
+                    if (fromUser) {
+                        playhead = value
+                        frameCounter.text = "Frame $playhead / ${project.composition.durationFrames - 1}"
+                        refreshPreview()
+                    }
                 }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) { stopPlayback() }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     project = project.copy(playheadFrame = playhead)
                     refreshPreview()
                 }
             })
         }
+        timelineSeekBar = scrubber
         addView(scrubber)
         addView(LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
+            playButton = smallButton("Play") { togglePlayback() }
+            addView(playButton)
             addView(smallButton("＋ Keyframe") { addOpacityKeyframe() })
             addView(label("Opacity track · linear / hold / easing", 11f, muted, false).apply {
                 gravity = Gravity.CENTER_VERTICAL
@@ -289,6 +316,25 @@ class EditorActivity : Activity() {
         refreshPreview()
     }
 
+    private fun togglePlayback() {
+        if (isPlaying) stopPlayback() else {
+            if (playhead >= project.composition.durationFrames - 1) playhead = 0
+            isPlaying = true
+            if (::playButton.isInitialized) playButton.text = "Pause"
+            playbackHandler.post(playbackTick)
+        }
+    }
+
+    private fun stopPlayback() {
+        isPlaying = false
+        playbackHandler.removeCallbacks(playbackTick)
+        if (::playButton.isInitialized) playButton.text = "Play"
+    }
+
+    override fun onDestroy() {
+        stopPlayback()
+        super.onDestroy()
+    }
     private fun addOpacityKeyframe() {
         val layer = selectedLayer() ?: return
         val existing = layer.tracks.firstOrNull { it.property == "opacity" }
