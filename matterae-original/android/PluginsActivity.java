@@ -41,8 +41,10 @@ public final class PluginsActivity extends Activity {
     private Button undoNativeButton;
     private SeekBar gravityYControl,gravityXControl,bounceControl,frictionControl,airControl,timeScaleControl;
     private SeekBar gravityScaleControl,staticFrictionControl,windXControl,windYControl,sleepThresholdControl;
-    private LinearLayout layerRows;
+    private LinearLayout layerRows,layerSettingsPanel;
     private TextView layerCountLabel;
+    private Button layerCollapseButton;
+    private boolean layerRowsExpanded=true;
     private TextView layerSettingsSummary;
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
@@ -320,22 +322,39 @@ public final class PluginsActivity extends Activity {
         stage.addView(world,wp);
         root.addView(stage);
 
-        section("YOUR PROJECT LAYERS");
+        LinearLayout layerSectionHeader=new LinearLayout(this);layerSectionHeader.setOrientation(0);
+        layerSectionHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView layerSectionTitle=label("LAYERS",11,0xffc99f8e);layerSectionTitle.setTypeface(null,1);layerSectionTitle.setLetterSpacing(.11f);
+        layerSectionHeader.addView(layerSectionTitle,new LinearLayout.LayoutParams(0,-2,1));
+        layerCollapseButton=action("Hide  −",()->{
+            layerRowsExpanded=!layerRowsExpanded;
+            layersPanelVisibility(layerRowsExpanded);
+            layerCollapseButton.setText(layerRowsExpanded?"Hide  −":"Show  +");
+        });
+        layerSectionHeader.addView(layerCollapseButton,new LinearLayout.LayoutParams(-2,dp(30)));
+        LinearLayout.LayoutParams sectionHeaderP=new LinearLayout.LayoutParams(-1,-2);
+        sectionHeaderP.topMargin=dp(14);sectionHeaderP.bottomMargin=dp(6);root.addView(layerSectionHeader,sectionHeaderP);
         LinearLayout layersPanel=panel();
         LinearLayout layerHeader=new LinearLayout(this);layerHeader.setOrientation(0);
         layerHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        layerCountLabel=label("",12,0xffbec8d5);
+        layerCountLabel=label("",10,0xffaeb9c8);
         layerHeader.addView(layerCountLabel,new LinearLayout.LayoutParams(0,-2,1));
-        Button refreshLayers=action("Refresh",this::refreshFromEditor);
-        layerHeader.addView(refreshLayers,new LinearLayout.LayoutParams(-2,dp(34)));
         layersPanel.addView(layerHeader);
+        LinearLayout layerToolbar=new LinearLayout(this);layerToolbar.setOrientation(0);
+        layerToolbar.addView(action("Sel",this::useKeyflawSelection),new LinearLayout.LayoutParams(0,dp(32),1));
+        layerToolbar.addView(action("All",this::enableAllProjectLayers),new LinearLayout.LayoutParams(0,dp(32),1));
+        layerToolbar.addView(action("None",this::disableAllProjectLayers),new LinearLayout.LayoutParams(0,dp(32),1));
+        layerToolbar.addView(action("Refresh",this::refreshFromEditor),new LinearLayout.LayoutParams(0,dp(32),1));
+        spaceButtons(layerToolbar);
+        LinearLayout.LayoutParams toolbarP=new LinearLayout.LayoutParams(-1,-2);toolbarP.topMargin=dp(5);layersPanel.addView(layerToolbar,toolbarP);
         layerRows=new LinearLayout(this);layerRows.setOrientation(1);
-        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);layersPanel.addView(layerRows,rp);
+        LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(6);layersPanel.addView(layerRows,rp);
         if(projectLayers.isEmpty()) {
-            TextView empty=label("No project layers were found. Return to the Keyflaw editor, make sure a composition is open, then reopen Matter Motion.",13,0xffb6c2d0);
-            empty.setPadding(dp(10),dp(14),dp(10),dp(14));layerRows.addView(empty);
+            TextView empty=label("No project layers found. Open a composition in Keyflaw and refresh the layer list.",11,0xffb6c2d0);
+            empty.setPadding(dp(8),dp(10),dp(8),dp(10));layerRows.addView(empty);
         }
         refreshProjectLayerRows();
+        currentLayersPanel=layersPanel;
         root.addView(layersPanel);
 
         section("PLAYBACK");
@@ -361,7 +380,7 @@ public final class PluginsActivity extends Activity {
         root.addView(playback);
 
         section("LAYER SETTINGS");
-        LinearLayout inspector=panel();
+        LinearLayout inspector=panel();layerSettingsPanel=inspector;inspector.setVisibility(View.GONE);
         layerSettingsSummary=label("Select a layer row or a shape in the preview to edit its physics.",12,0xffb8c3d1);
         inspector.addView(layerSettingsSummary);
         LinearLayout layerPhysicalRow=new LinearLayout(this);layerPhysicalRow.setOrientation(0);
@@ -383,6 +402,7 @@ public final class PluginsActivity extends Activity {
         });
         inspector.addView(hitboxSpinner);
         root.addView(inspector);
+        syncLayerSettings();
 
         section("MOTION MODIFIERS");
         LinearLayout modifiers=panel();
@@ -407,8 +427,12 @@ public final class PluginsActivity extends Activity {
         spaceButtons(animatorTuning);modifiers.addView(animatorTuning);
         root.addView(modifiers);
 
-        section("JOINTS & HITBOXES");
-        LinearLayout tools=panel();
+        TextView constraintsHeader=label("CONSTRAINTS  +",11,0xffc99f8e);
+        constraintsHeader.setTypeface(null,1);constraintsHeader.setLetterSpacing(.11f);
+        LinearLayout.LayoutParams constraintsHeaderP=new LinearLayout.LayoutParams(-1,-2);
+        constraintsHeaderP.topMargin=dp(14);constraintsHeaderP.bottomMargin=dp(6);root.addView(constraintsHeader,constraintsHeaderP);
+        LinearLayout tools=panel();tools.setVisibility(View.GONE);
+        constraintsHeader.setOnClickListener(v->{boolean open=tools.getVisibility()!=View.VISIBLE;tools.setVisibility(open?View.VISIBLE:View.GONE);constraintsHeader.setText(open?"CONSTRAINTS  −":"CONSTRAINTS  +");});
         tools.addView(label("Choose a joint, then tap two objects in the viewport. These constraints are solved by Matter Motion, not by Keyflaw's native renderer.",12,0xffb8c3d1));
         LinearLayout jointRow1=new LinearLayout(this);jointRow1.setOrientation(0);
         jointRow1.addView(action("Distance",()->world.armConstraint(MatterMotionEngine.ConstraintType.DISTANCE)),new LinearLayout.LayoutParams(0,-2,1));
@@ -547,6 +571,51 @@ public final class PluginsActivity extends Activity {
         return chosen;
     }
 
+    private Body bodyForLayer(String id) {
+        if(world==null||id==null)return null;
+        for(Body body:world.bodies)if(id.equals(body.targetLayerId))return body;
+        return null;
+    }
+    private int layerModeColor(int mode) {
+        switch(mode) {
+            case 1:return 0xff7894ba; // Static
+            case 2:return 0xffa58ac5; // Sleeping
+            case 3:return 0xff61bba6; // Kinematic
+            case 4:return 0xff687487; // Inactive
+            default:return 0xffe2a36d; // Dynamic
+        }
+    }
+    private String layerModeName(int mode) {
+        String[] names={"Dynamic","Static","Sleeping","Kinematic","Inactive"};
+        return names[Math.max(0,Math.min(names.length-1,mode))];
+    }
+    private void useKeyflawSelection() {
+        Set<String> picked=new HashSet<>(MatterMotionBridge.selectedLayerIds());
+        if(picked.isEmpty()) {
+            if(status!=null)status.setText("Keyflaw has no selected layers. Select layers in the editor first.");
+            return;
+        }
+        activeLayerIds.clear();
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers)if(picked.contains(layer.id))activeLayerIds.add(layer.id);
+        refreshProjectLayerRows();
+        if(status!=null)status.setText(activeLayerIds.size()+" selected project layers enabled");
+    }
+    private void enableAllProjectLayers() {
+        activeLayerIds.clear();
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers)activeLayerIds.add(layer.id);
+        refreshProjectLayerRows();
+        if(status!=null)status.setText("All "+activeLayerIds.size()+" project layers enabled");
+    }
+    private void disableAllProjectLayers() {
+        activeLayerIds.clear();refreshProjectLayerRows();
+        if(status!=null)status.setText("All project-layer physics disabled");
+    }
+
+    private LinearLayout currentLayersPanel;
+    private void layersPanelVisibility(boolean visible) {
+        if(currentLayersPanel!=null)currentLayersPanel.setVisibility(visible?View.VISIBLE:View.GONE);
+    }
+
     private void refreshProjectLayerRows() {
         if(layerRows==null)return;
         layerRows.removeAllViews();
@@ -562,29 +631,34 @@ public final class PluginsActivity extends Activity {
         layerCountLabel.setText(activeLayerIds.size()+" of "+projectLayers.size()+" layers active");
         for(MatterMotionBridge.ProjectLayer layer:projectLayers) {
             boolean active=activeLayerIds.contains(layer.id);
+            Body layerBody=bodyForLayer(layer.id);
+            int mode=layerBody==null?4:layerBody.mode;
+            int modeColor=layerModeColor(mode);
             LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12),dp(9),dp(10),dp(9));
+            row.setPadding(dp(8),dp(5),dp(7),dp(5));
             boolean selectedRow=world!=null&&world.isSelectedLayer(layer.id);
-            row.setBackground(rounded(selectedRow?0xff36465f:(active?0xff283344:0xff111925),12,selectedRow?0xffd6a38d:(active?0xff806253:0xff263448)));
+            row.setBackground(rounded(selectedRow?0xff303b4d:(active?0xff171f2a:0xff101721),8,
+                    selectedRow?0xffd6a38d:(active?0xff35475c:0xff222d3b)));
+            View modeDot=new View(this);
+            GradientDrawable dotDrawable=new GradientDrawable();dotDrawable.setShape(GradientDrawable.OVAL);dotDrawable.setColor(modeColor);
+            modeDot.setBackground(dotDrawable);
+            LinearLayout.LayoutParams dotP=new LinearLayout.LayoutParams(dp(8),dp(8));dotP.rightMargin=dp(9);row.addView(modeDot,dotP);
             LinearLayout textCol=new LinearLayout(this);textCol.setOrientation(1);
-            TextView title=label(layer.name,14,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
+            TextView title=label(layer.name,12,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
             String kind=layer.layerType==null||layer.layerType.isEmpty()?"LAYER":layer.layerType;
-            String preview=layer.shapePath!=null?"NATIVE SHAPE PATH"
-                    :(!layer.sourcePath.isEmpty()?"MEDIA SOURCE"
-                    :(!layer.textContent.isEmpty()?"TEXT SOURCE"
-                    :(layer.previewSupported?"NATIVE SOURCE":"BOUNDS UNAVAILABLE")));
             String bounds=layer.width>0&&layer.height>0
                     ?String.format(java.util.Locale.US,"%.0f × %.0f px",layer.width,layer.height)
                     :"size unknown";
-            TextView id=label(kind+"  ·  "+preview+"  ·  "+bounds,9,layer.previewSupported?0xffb3c4d5:0xffd1a58f);
-            textCol.addView(title);textCol.addView(id);
+            String meta=layerModeName(mode)+"  ·  "+kind+"  ·  "+bounds;
+            TextView subtitle=label(meta,9,0xff9eacbd);
+            textCol.addView(title);textCol.addView(subtitle);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
-            TextView mark=label(active?"✓":"+",18,active?0xfff6d8c8:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
-            mark.setBackground(rounded(active?0xffa46f5d:0xff29384b,24,0xff6e7e91));
-            LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(dp(34),dp(34));row.addView(mark,markP);
+            TextView mark=label(active?"✓":"+",15,active?0xffffe7dc:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
+            mark.setBackground(rounded(active?0xff945f51:0xff263448,18,active?0xffbd8976:0xff43556c));
+            LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(dp(27),dp(27));row.addView(mark,markP);
             row.setOnClickListener(v->{world.selectBodyById(layer.id);syncLayerSettings();refreshProjectLayerRows();});
             mark.setOnClickListener(v->{if(activeLayerIds.contains(layer.id))activeLayerIds.remove(layer.id);else activeLayerIds.add(layer.id);refreshProjectLayerRows();});
-            LinearLayout.LayoutParams rowP=new LinearLayout.LayoutParams(-1,-2);rowP.bottomMargin=dp(7);layerRows.addView(row,rowP);
+            LinearLayout.LayoutParams rowP=new LinearLayout.LayoutParams(-1,-2);rowP.bottomMargin=dp(3);layerRows.addView(row,rowP);
         }
         world.setActiveLayerIds(activeLayerIds);
         syncLayerSettings();
@@ -602,6 +676,7 @@ public final class PluginsActivity extends Activity {
     private void syncLayerSettings() {
         if(world==null||layerSettingsSummary==null)return;
         boolean has=world.selected>=0&&world.selected<world.bodies.size();
+        if(layerSettingsPanel!=null)layerSettingsPanel.setVisibility(has?View.VISIBLE:View.GONE);
         syncingLayerControls=true;
         try {
             if(!has) {
