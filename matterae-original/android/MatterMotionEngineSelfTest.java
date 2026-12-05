@@ -70,6 +70,23 @@ public final class MatterMotionEngineSelfTest {
         check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
         check(!holeCovered,"transparent hole was incorrectly treated as solid");
         check(islandCovered,"disconnected opaque island was lost");
+        boolean[] onePixel=new boolean[25];onePixel[12]=true;
+        boolean[] expanded=MatterMotionEngine.padAlphaMask(onePixel,5,5,1,1);
+        check(expanded[12]&&expanded[11]&&expanded[13]&&expanded[7]&&expanded[17],
+                "positive collider padding did not expand opaque pixels");
+        check(!expanded[6],"round padding should not fill the diagonal outside its circular kernel");
+        boolean[] solidMask=new boolean[25];java.util.Arrays.fill(solidMask,true);
+        boolean[] contracted=MatterMotionEngine.padAlphaMask(solidMask,5,5,-1,-1);
+        check(contracted[12]&&!contracted[0]&&!contracted[2],
+                "negative collider padding did not erode the outside boundary");
+
+        float[] rounded=MatterMotionEngine.roundedRectangle(100f,60f,15f,4);
+        check(rounded.length==40,"rounded rectangle did not emit four sampled corners");
+        boolean hasSharpTopRight=false;
+        for(int i=0;i<rounded.length;i+=2)
+            if(Math.abs(rounded[i]-50f)<.001f&&Math.abs(rounded[i+1]+30f)<.001f)hasSharpTopRight=true;
+        check(!hasSharpTopRight,"corner rounding retained a sharp outer corner");
+
 
         // An asymmetric triangle's centre of mass is not its visual bounding-box centre.
         // Re-centering the collider makes an off-centre floor hit create angular motion.
