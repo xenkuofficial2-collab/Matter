@@ -18,6 +18,10 @@ android {
         jvmTarget = "1.8"
     }
 
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
+
     defaultConfig {
         applicationId = "com.ryn.keyflaw.matterae"
         minSdk = 26
