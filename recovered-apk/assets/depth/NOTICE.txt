@@ -1,0 +1,22 @@
+Depth Map "From Picture" models
+
+1. depth_fast.tflite (Quality: Realtime) is MiDaS v2.1 small, by Intel ISL (Intel Intelligent
+Systems Lab), converted to the LiteRT (.tflite) format with fp16 weights by the litert-community
+project:
+https://huggingface.co/litert-community/MiDaS-small
+(file midas_small_256_fp16.tflite, SHA-256
+bec9bce704789e504ec306196fcb0aabe90fd25c2b9d7db382339741950890ca), shipped unmodified.
+Original work: https://github.com/isl-org/MiDaS
+MiDaS weights: MIT License (see LICENSE-MIT-MiDaS.txt in this folder).
+EfficientNet-Lite3 backbone: Apache License, Version 2.0 (see LICENSE.txt in this folder).
+
+2. depth_model.tflite (Quality: Detailed) is Depth Anything V2 Small (ViT-S), by the Depth
+Anything authors, converted to the LiteRT (.tflite) format with int8 weights by the
+litert-community project:
+https://huggingface.co/litert-community/depth-anything-v2-small
+(file depth_anything_v2_small_wi8_afp32.tflite, SHA-256
+f74509422e4a9270a354b249a9193abdd4903354be63701262238a7f4b869611), shipped unmodified.
+Original work: https://github.com/DepthAnything/Depth-Anything-V2
+Licensed under the Apache License, Version 2.0 (see LICENSE.txt in this folder).
+
+Distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
