@@ -445,6 +445,8 @@ jobs:
           set -euo pipefail
           mkdir -p dist/claude-matter-motion
           cp matterae-original/android/MatterMotionBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/MatterMotionEngine.java dist/claude-matter-motion/
+          cp matterae-original/android/MatterMotionEngineSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
@@ -473,6 +475,46 @@ jobs:
         with:
           name: matter-motion-claude-source
           path: dist/MatterMotion-Claude-Source.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Package incremental Matter Motion patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH="dist/matter-motion-incremental-patch"
+          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows"
+          cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
+          cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
+          cat > "$PATCH/README.md" <<'EOF'
+# Matter Motion incremental patch
+
+This ZIP contains only files changed in the latest Matter Motion update:
+- matterae-original/android/MatterMotionEngine.java
+- matterae-original/android/MatterMotionEngineSelfTest.java
+- matterae-original/android/PluginsActivity.java
+- .github/workflows/original-apk-build.yml
+
+Included changes:
+- Per-layer collider padding, rectangle corner rounding and collider simplification
+- Fill-rule-aware vector path rasterisation and compound convex collider regions
+- Transparent-pixel alpha collider decomposition and compound-piece overlays
+- Animator strength/speed controls synced to the selected layer
+- Regression tests for positive/negative collider padding and rounded rectangles
+- CI queues new pushes instead of cancelling an in-progress APK build
+
+This is an incremental source patch, not a full application or APK.
+EOF
+          (cd dist && zip -q -9 -r MatterMotion-Incremental-Patch.zip matter-motion-incremental-patch)
+          sha256sum dist/MatterMotion-Incremental-Patch.zip
+
+      - name: Upload incremental Matter Motion patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: matter-motion-incremental-patch
+          path: dist/MatterMotion-Incremental-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
