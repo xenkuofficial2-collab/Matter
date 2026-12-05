@@ -107,6 +107,13 @@ public final class PluginsActivity extends Activity {
         row.addView(action("Distance link",()->{world.toggleLink();status.setText(world.linkEnabled?"Distance link enabled":"Distance link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Markers",()->{world.showMarkers=!world.showMarkers;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
         root.addView(action("Bind selected Keyflaw layers to bodies",()->{int count=world.bindSelectedLayers(MatterMotionBridge.selectedLayerIds());status.setText("Bound "+count+" selected Keyflaw layer(s) to physics bodies");}));
+        section("ANIMATOR STACK");
+        root.addView(label("Select a body, then stack procedural motion layers. These modifiers are deterministic and are included in preview and bake.",12,0xffaab6c5));
+        LinearLayout animatorRow=new LinearLayout(this);animatorRow.setOrientation(0);
+        animatorRow.addView(action("Float",()->{if(world.selected>=0){world.toggleAnimator(1);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));
+        animatorRow.addView(action("Wiggle",()->{if(world.selected>=0){world.toggleAnimator(2);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));
+        animatorRow.addView(action("Orbit",()->{if(world.selected>=0){world.toggleAnimator(4);status.setText(world.animatorSummary());}}),new LinearLayout.LayoutParams(0,-2,1));root.addView(animatorRow);
+        root.addView(label("Tap a body to select it. Animator buttons toggle layers on that body; multiple layers can be combined.",11,0xff8fa2b7));
         section("GRAVITY");SeekBar g=new SeekBar(this);g.setMax(200);g.setProgress(100);g.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.gravity=n*9.8f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(g);
         section("BOUNCE");SeekBar e=new SeekBar(this);e.setMax(100);e.setProgress(65);e.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.bounce=n/100f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(e);
         row=new LinearLayout(this);row.setOrientation(0);
@@ -225,9 +232,9 @@ public final class PluginsActivity extends Activity {
     @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
-        float x,y,vx,vy,r,sx,sy;boolean box,sensor,collided;int mode,group;String targetLayerId;
+        float x,y,vx,vy,r,sx,sy,animatorTime;boolean box,sensor,collided;int mode,group,animatorMask;String targetLayerId;
         Body(float x,float y,float r,boolean box,int mode,int group){this.x=x;this.y=y;this.r=r;this.box=box;this.mode=mode;this.group=group;sx=x;sy=y;}
-        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;b.targetLayerId=targetLayerId;return b;}
+        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;b.targetLayerId=targetLayerId;b.animatorMask=animatorMask;b.animatorTime=animatorTime;return b;}
     }
     private final class PhysicsView extends View {
         final Paint p=new Paint(3);final List<Body> bodies=new ArrayList<>();
@@ -247,6 +254,8 @@ public final class PluginsActivity extends Activity {
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=(b.x-a.x)*getWidth(),dy=(b.y-a.y)*getHeight();linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a body to select it":"Selected body "+(selected+1)+(bodies.get(selected).sensor?" · sensor":"");}
+        void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
+        String animatorSummary(){if(selected<0)return "Select a body first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
         void step(float dt,float w,float floor){simulateStep(bodies,dt,w,Math.max(1,getHeight()),floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
         void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,int compWidth,int compHeight,int compFps,Progress progress,CancelCheck cancel)throws Exception{
@@ -258,7 +267,7 @@ public final class PluginsActivity extends Activity {
                 out.write(",\"composition\":{\"width\":"+compWidth+",\"height\":"+compHeight+",\"fps\":"+compFps+"},\"coordinateSpace\":\"composition-pixels\",\"nativeProjectBake\":false,\"selectedKeyflawLayers\":[");
                 for(int i=0;i<targets.size();i++){if(i>0)out.write(",");out.write(JSONObject.quote(targets.get(i)));}
                 out.write("],\"bodies\":[");
-                for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"targetLayerId\":"+(b.targetLayerId==null?"null":JSONObject.quote(b.targetLayerId))+",\"shape\":\""+(b.box?"box":"circle")+"\",\"mode\":\""+new String[]{"dynamic","static","sleeping","kinematic","inactive"}[Math.max(0,Math.min(4,b.mode))]+"\",\"collisionGroup\":"+b.group+",\"sensor\":"+b.sensor+"}");}
+                for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"targetLayerId\":"+(b.targetLayerId==null?"null":JSONObject.quote(b.targetLayerId))+",\"shape\":\""+(b.box?"box":"circle")+"\",\"mode\":\""+new String[]{"dynamic","static","sleeping","kinematic","inactive"}[Math.max(0,Math.min(4,b.mode))]+"\",\"collisionGroup\":"+b.group+",\"sensor\":"+b.sensor+",\"animatorMask\":"+b.animatorMask+"}");}
                 out.write("],\"frames\":[");
                 for(int frame=0;frame<=frames;frame++){
                     if(cancel.cancelled())throw new Exception("Bake cancelled");
@@ -274,7 +283,7 @@ public final class PluginsActivity extends Activity {
         }
         boolean immovable(Body b){return b.mode==1||b.mode==2||b.mode==3||b.mode==4;}
         void simulateStep(List<Body> state,float dt,float w,float h,float floor,float gravity,float bounce,boolean linked,float linkDistance){
-            for(Body b:state){b.collided=false;if(b.mode==1||b.mode==2||b.mode==4)continue;if(b.mode==3){b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);continue;}b.vy+=gravity*dt;b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);float x=b.x*w,y=b.y*h;if(y+b.r>floor){y=floor-b.r;b.y=y/Math.max(1,h);b.vy=-Math.abs(b.vy)*bounce;b.vx*=.992f;}if(x<b.r){b.x=b.r/Math.max(1,w);b.vx=Math.abs(b.vx)*bounce;}if(x>w-b.r){b.x=(w-b.r)/Math.max(1,w);b.vx=-Math.abs(b.vx)*bounce;}}
+            for(Body b:state){b.collided=false;b.animatorTime+=dt;if(b.mode==1||b.mode==2||b.mode==4)continue;if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gravity*.20f*dt;if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*gravity*.08f*dt;if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*gravity*.12f*dt;b.vy+=(float)Math.sin(phase)*gravity*.12f*dt;}if(b.mode==3){b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);continue;}b.vy+=gravity*dt;b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);float x=b.x*w,y=b.y*h;if(y+b.r>floor){y=floor-b.r;b.y=y/Math.max(1,h);b.vy=-Math.abs(b.vy)*bounce;b.vx*=.992f;}if(x<b.r){b.x=b.r/Math.max(1,w);b.vx=Math.abs(b.vx)*bounce;}if(x>w-b.r){b.x=(w-b.r)/Math.max(1,w);b.vx=-Math.abs(b.vx)*bounce;}}
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++){Body a=state.get(i),b=state.get(j);if(a.group!=b.group||a.mode==4||b.mode==4)continue;float dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,ox,oy,nx,ny,penetration;
                 if(a.box&&b.box){ox=a.r+b.r-Math.abs(dx);oy=a.r+b.r-Math.abs(dy);if(ox<=0||oy<=0)continue;if(ox<oy){nx=dx>=0?1:-1;ny=0;penetration=ox;}else{nx=0;ny=dy>=0?1:-1;penetration=oy;}}
                 else{float d=(float)Math.sqrt(dx*dx+dy*dy),min=a.r+b.r;if(d<=0||d>=min)continue;nx=dx/d;ny=dy/d;penetration=min-d;}
