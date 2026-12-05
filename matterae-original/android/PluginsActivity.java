@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Bitmap;
@@ -39,6 +40,7 @@ public final class PluginsActivity extends Activity {
     private volatile Thread nativeBakeThread;
     private volatile boolean cancelExport;
     private Button undoNativeButton;
+    private SeekBar gravityYControl,gravityXControl,bounceControl,frictionControl,airControl,timeScaleControl;
     private LinearLayout layerRows;
     private TextView layerCountLabel;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
@@ -86,6 +88,15 @@ public final class PluginsActivity extends Activity {
             child.setLayoutParams(lp);
         }
     }
+    private void syncWorldSettings() {
+        if(world==null)return;
+        if(gravityYControl!=null)gravityYControl.setProgress(Math.max(0,Math.min(200,Math.round(world.gravity/9.8f))));
+        if(gravityXControl!=null)gravityXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.gravityX/9.8f))));
+        if(bounceControl!=null)bounceControl.setProgress(Math.max(0,Math.min(100,Math.round(world.bounce*100f))));
+        if(frictionControl!=null)frictionControl.setProgress(Math.max(0,Math.min(100,Math.round(world.friction*100f))));
+        if(airControl!=null)airControl.setProgress(Math.max(0,Math.min(100,Math.round(world.airFriction*1000f))));
+        if(timeScaleControl!=null)timeScaleControl.setProgress(Math.max(0,Math.min(200,Math.round(world.timeScale*100f))));
+    }
     private interface SettingValue { void changed(int value); }
     private LinearLayout settingSlider(String title,int max,int initial,SettingValue listener) {
         LinearLayout column=new LinearLayout(this);column.setOrientation(1);
@@ -99,6 +110,12 @@ public final class PluginsActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
         });
+        if("Gravity Y".equals(title))gravityYControl=seek;
+        else if("Gravity X".equals(title))gravityXControl=seek;
+        else if("Bounce".equals(title))bounceControl=seek;
+        else if("Friction".equals(title))frictionControl=seek;
+        else if("Air resistance".equals(title))airControl=seek;
+        else if("Time scale".equals(title))timeScaleControl=seek;
         column.addView(seek,new LinearLayout.LayoutParams(-1,dp(27)));
         return column;
     }
@@ -525,6 +542,7 @@ public final class PluginsActivity extends Activity {
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
+        float[] localPolygon;
         boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer;
         int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
@@ -541,6 +559,7 @@ public final class PluginsActivity extends Activity {
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
+            b.localPolygon=localPolygon==null?null:localPolygon.clone();
             return b;
         }
     }
@@ -590,10 +609,95 @@ public final class PluginsActivity extends Activity {
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
+                body.localPolygon=buildLocalCollisionPolygon(body.shapePath,width,height);
                 body.outlineOnly=!layer.previewSupported;
                 bodies.add(body);
             }
             running=true;invalidate();
+        }
+
+        private float[] buildLocalCollisionPolygon(Path path,float targetWidth,float targetHeight) {
+            if(path!=null) {
+                RectF bounds=new RectF();path.computeBounds(bounds,true);
+                if(bounds.width()>0.01f&&bounds.height()>0.01f) {
+                    PathMeasure measure=new PathMeasure(path,true);
+                    float length=measure.getLength();
+                    if(length>0.01f) {
+                        int samples=Math.max(16,Math.min(96,(int)Math.ceil(length/10f)));
+                        float[] point=new float[2],vertices=new float[samples*2];
+                        int used=0;
+                        for(int i=0;i<samples;i++) {
+                            if(!measure.getPosTan(length*i/samples,point,null))continue;
+                            float x=(point[0]-bounds.centerX())*(targetWidth/bounds.width());
+                            float y=(point[1]-bounds.centerY())*(targetHeight/bounds.height());
+                            if(used==0||Math.abs(vertices[(used-1)*2]-x)+Math.abs(vertices[(used-1)*2+1]-y)>.05f) {
+                                vertices[used*2]=x;vertices[used*2+1]=y;used++;
+                            }
+                        }
+                        if(used>=3) {
+                            float[] result=new float[used*2];
+                            System.arraycopy(vertices,0,result,0,result.length);
+                            return result;
+                        }
+                    }
+                }
+            }
+            float hw=targetWidth*.5f,hh=targetHeight*.5f;
+            return new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
+        }
+
+        private float[] worldPolygon(Body body) {
+            float[] local=body.localPolygon;
+            if(local==null||local.length<6) {
+                float hw=body.halfW,hh=body.halfH;
+                local=new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
+            }
+            float[] out=new float[local.length];
+            double rad=Math.toRadians(body.rotation);
+            float c=(float)Math.cos(rad),sn=(float)Math.sin(rad);
+            float flipX=body.flipX?-1f:1f,flipY=body.flipY?-1f:1f;
+            for(int i=0;i<local.length;i+=2) {
+                float x=local[i]*flipX,y=local[i+1]*flipY;
+                out[i]=body.x+x*c-y*sn;
+                out[i+1]=body.y+x*sn+y*c;
+            }
+            return out;
+        }
+
+        private boolean projectAxes(float[] axesSource,float[] a,float[] b,float[] best) {
+            for(int i=0;i<axesSource.length;i+=2) {
+                int next=(i+2)%axesSource.length;
+                float ex=axesSource[next]-axesSource[i],ey=axesSource[next+1]-axesSource[i+1];
+                float length=(float)Math.sqrt(ex*ex+ey*ey);
+                if(length<.0001f)continue;
+                float nx=-ey/length,ny=ex/length;
+                float minA=Float.POSITIVE_INFINITY,maxA=Float.NEGATIVE_INFINITY;
+                float minB=Float.POSITIVE_INFINITY,maxB=Float.NEGATIVE_INFINITY;
+                for(int k=0;k<a.length;k+=2){float v=a[k]*nx+a[k+1]*ny;minA=Math.min(minA,v);maxA=Math.max(maxA,v);}
+                for(int k=0;k<b.length;k+=2){float v=b[k]*nx+b[k+1]*ny;minB=Math.min(minB,v);maxB=Math.max(maxB,v);}
+                float overlap=Math.min(maxA,maxB)-Math.max(minA,minB);
+                if(overlap<=0f)return false;
+                if(overlap<best[2]){best[0]=nx;best[1]=ny;best[2]=overlap;}
+            }
+            return true;
+        }
+
+        private float[] satCollision(Body a,Body b) {
+            float[] pa=worldPolygon(a),pb=worldPolygon(b);
+            float[] best={0f,0f,Float.POSITIVE_INFINITY};
+            if(!projectAxes(pa,pa,pb,best)||!projectAxes(pb,pa,pb,best)||!Float.isFinite(best[2]))return null;
+            float dx=b.x-a.x,dy=b.y-a.y;
+            if(dx*best[0]+dy*best[1]<0f){best[0]=-best[0];best[1]=-best[1];}
+            return best;
+        }
+
+        private float rotatedExtentX(Body b) {
+            double r=Math.toRadians(b.rotation);
+            return Math.abs((float)Math.cos(r))*b.halfW+Math.abs((float)Math.sin(r))*b.halfH;
+        }
+        private float rotatedExtentY(Body b) {
+            double r=Math.toRadians(b.rotation);
+            return Math.abs((float)Math.sin(r))*b.halfW+Math.abs((float)Math.cos(r))*b.halfH;
         }
 
         void setLayerBitmap(String id,Bitmap bitmap) {
@@ -708,7 +812,7 @@ public final class PluginsActivity extends Activity {
             else if("ice".equals(name)){gravity=980f;gravityX=0f;bounce=.05f;friction=0f;airFriction=.002f;timeScale=1f;}
             else if("moon".equals(name)){gravity=156.8f;gravityX=0f;bounce=.40f;friction=.30f;airFriction=.005f;timeScale=1f;}
             else {gravity=980f;gravityX=0f;bounce=.65f;friction=.30f;airFriction=.01f;timeScale=1f;}
-            invalidate();status.setText("World preset: "+name);
+            invalidate();syncWorldSettings();status.setText("World preset: "+name);
         }
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
@@ -723,26 +827,52 @@ public final class PluginsActivity extends Activity {
             for(Body b:state) {
                 b.collided=false;b.animatorTime+=scaledDt;
                 if(b.mode==1||b.mode==2||b.mode==4)continue;
+                float animatorStrength=Math.max(Math.abs(gx),Math.abs(gy));
                 if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gy*.20f*scaledDt;
-                if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*Math.max(Math.abs(gx),Math.abs(gy))*.08f*scaledDt;
-                if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*Math.max(Math.abs(gx),Math.abs(gy))*.12f*scaledDt;b.vy+=(float)Math.sin(phase)*Math.max(Math.abs(gx),Math.abs(gy))*.12f*scaledDt;}
+                if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*animatorStrength*.08f*scaledDt;
+                if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*animatorStrength*.12f*scaledDt;b.vy+=(float)Math.sin(phase)*animatorStrength*.12f*scaledDt;}
                 if(b.mode==3){b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
                 else {b.vx+=gx*scaledDt;b.vy+=gy*scaledDt;b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
                 b.vx*=drag;b.vy*=drag;
-                if(b.y+b.halfH>floor){b.y=floor-b.halfH;b.vy=-Math.abs(b.vy)*bounce;b.vx*=Math.max(0f,1f-friction*scaledDt*6f);}
-                if(b.x-b.halfW<0){b.x=b.halfW;b.vx=Math.abs(b.vx)*bounce;}
-                if(b.x+b.halfW>width){b.x=width-b.halfW;b.vx=-Math.abs(b.vx)*bounce;}
+                float extentX=rotatedExtentX(b),extentY=rotatedExtentY(b);
+                if(b.y+extentY>floor){b.y=floor-extentY;b.vy=-Math.abs(b.vy)*bounce;b.vx*=Math.max(0f,1f-friction*scaledDt*6f);}
+                if(b.x-extentX<0){b.x=extentX;b.vx=Math.abs(b.vx)*bounce;}
+                if(b.x+extentX>width){b.x=width-extentX;b.vx=-Math.abs(b.vx)*bounce;}
             }
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++) {
-                Body a=state.get(i),b=state.get(j);if(a.group!=b.group||a.mode==4||b.mode==4)continue;
-                float dx=b.x-a.x,dy=b.y-a.y;
-                float overlapX=a.halfW+b.halfW-Math.abs(dx),overlapY=a.halfH+b.halfH-Math.abs(dy);
-                if(overlapX<=0||overlapY<=0)continue;
-                a.collided=true;b.collided=true;if(a.sensor||b.sensor)continue;
+                Body a=state.get(i),b=state.get(j);
+                if(a.group!=b.group||a.mode==4||b.mode==4)continue;
+                float[] manifold=satCollision(a,b);
+                if(manifold==null)continue;
+                a.collided=true;b.collided=true;
+                if(a.sensor||b.sensor)continue;
                 boolean moveA=!(a.mode==1||a.mode==2||a.mode==4),moveB=!(b.mode==1||b.mode==2||b.mode==4);
-                if(!moveA&&!moveB)continue;
-                if(overlapX<overlapY){float direction=dx>=0?1f:-1f,correction=overlapX/(moveA&&moveB?2f:1f);if(moveA){a.x-=direction*correction;a.vx-=direction*2f*(1f+bounce);}if(moveB){b.x+=direction*correction;b.vx+=direction*2f*(1f+bounce);}}
-                else {float direction=dy>=0?1f:-1f,correction=overlapY/(moveA&&moveB?2f:1f);if(moveA){a.y-=direction*correction;a.vy-=direction*2f*(1f+bounce);}if(moveB){b.y+=direction*correction;b.vy+=direction*2f*(1f+bounce);}}
+                float invA=moveA?1f:0f,invB=moveB?1f:0f,total=invA+invB;
+                if(total<=0f)continue;
+                float nx=manifold[0],ny=manifold[1],depth=manifold[2];
+                float correction=Math.max(0f,depth-.05f)/total;
+                if(moveA){a.x-=nx*correction;a.y-=ny*correction;}
+                if(moveB){b.x+=nx*correction;b.y+=ny*correction;}
+
+                float rvx=b.vx-a.vx,rvy=b.vy-a.vy;
+                float along=rvx*nx+rvy*ny;
+                if(along<0f) {
+                    float impulse=-(1f+bounce)*along/total;
+                    float ix=impulse*nx,iy=impulse*ny;
+                    if(moveA){a.vx-=ix;a.vy-=iy;}
+                    if(moveB){b.vx+=ix;b.vy+=iy;}
+                    float tx=rvx-along*nx,ty=rvy-along*ny;
+                    float tangentLength=(float)Math.sqrt(tx*tx+ty*ty);
+                    if(tangentLength>.0001f) {
+                        tx/=tangentLength;ty/=tangentLength;
+                        float jt=-(rvx*tx+rvy*ty)/total;
+                        float maxF=impulse*friction;
+                        jt=Math.max(-maxF,Math.min(maxF,jt));
+                        float fx=jt*tx,fy=jt*ty;
+                        if(moveA){a.vx-=fx;a.vy-=fy;}
+                        if(moveB){b.vx+=fx;b.vy+=fy;}
+                    }
+                }
             }
             if(linked&&state.size()>1){Body a=state.get(0),b=state.get(1);float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.sqrt(dx*dx+dy*dy);if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;if(!(a.mode==1||a.mode==2||a.mode==4)){a.x+=nx*correction;a.y+=ny*correction;}if(!(b.mode==1||b.mode==2||b.mode==4)){b.x-=nx*correction;b.y-=ny*correction;}}}
         }
