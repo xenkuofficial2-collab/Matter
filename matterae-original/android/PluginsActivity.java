@@ -116,7 +116,7 @@ public final class PluginsActivity extends Activity {
             status.setText("Baking "+Math.ceil(seconds*60)+" frames · streaming to disk");
             exportThread=new Thread(()->{
                 try {
-                    PhysicsView.writeBake(temp,seconds,snapshot,width,height,floor,g,e,linked,linkDistance,targets,
+                    world.writeBake(temp,seconds,snapshot,width,height,floor,g,e,linked,linkDistance,targets,
                         (frame,total)->runOnUiThread(()->{if(!cancelExport)status.setText("Baking frame "+frame+" / "+total);}),
                         ()->cancelExport);
                     if(cancelExport){temp.delete();runOnUiThread(()->status.setText("Bake cancelled"));return;}
@@ -157,13 +157,12 @@ public final class PluginsActivity extends Activity {
             if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);p.setColor(0xff7ce0b2);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);c.drawLine(a.x*w,a.y*h,b.x*w,b.y*h,p);p.setStyle(Paint.Style.FILL);}
             p.setColor(0xffb9c6d5);p.setTextSize(dp(10));c.drawText(String.format(java.util.Locale.US,"%.2f s · %d bodies",time,bodies.size()),dp(10),dp(18),p);
         }
-        boolean immovable(Body b){return b.mode==1||b.mode==2||b.mode==3||b.mode==4;}
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=(b.x-a.x)*getWidth(),dy=(b.y-a.y)*getHeight();linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a body to select it":"Selected body "+(selected+1)+(bodies.get(selected).sensor?" · sensor":"");}
         void step(float dt,float w,float floor){simulateStep(bodies,dt,w,Math.max(1,getHeight()),floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
-        static void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,Progress progress,CancelCheck cancel)throws Exception{
+        void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,Progress progress,CancelCheck cancel)throws Exception{
             int frames=(int)Math.ceil(seconds*60.0);
             long estimated=(long)frames*Math.max(1,state.size())*150L+8192L;
             if(estimated>file.getParentFile().getUsableSpace())throw new Exception("Not enough free storage for this bake");
@@ -186,8 +185,8 @@ public final class PluginsActivity extends Activity {
                 out.write("]}");out.flush();
             }
         }
-        static boolean immovable(Body b){return b.mode==1||b.mode==2||b.mode==3||b.mode==4;}
-        static void simulateStep(List<Body> state,float dt,float w,float h,float floor,float gravity,float bounce,boolean linked,float linkDistance){
+        boolean immovable(Body b){return b.mode==1||b.mode==2||b.mode==3||b.mode==4;}
+        void simulateStep(List<Body> state,float dt,float w,float h,float floor,float gravity,float bounce,boolean linked,float linkDistance){
             for(Body b:state){b.collided=false;if(b.mode==1||b.mode==2||b.mode==4)continue;if(b.mode==3){b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);continue;}b.vy+=gravity*dt;b.x+=b.vx*dt/Math.max(1,w);b.y+=b.vy*dt/Math.max(1,h);float x=b.x*w,y=b.y*h;if(y+b.r>floor){y=floor-b.r;b.y=y/Math.max(1,h);b.vy=-Math.abs(b.vy)*bounce;b.vx*=.992f;}if(x<b.r){b.x=b.r/Math.max(1,w);b.vx=Math.abs(b.vx)*bounce;}if(x>w-b.r){b.x=(w-b.r)/Math.max(1,w);b.vx=-Math.abs(b.vx)*bounce;}}
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++){Body a=state.get(i),b=state.get(j);if(a.group!=b.group||a.mode==4||b.mode==4)continue;float dx=(b.x-a.x)*w,dy=(b.y-a.y)*h,ox,oy,nx,ny,penetration;
                 if(a.box&&b.box){ox=a.r+b.r-Math.abs(dx);oy=a.r+b.r-Math.abs(dy);if(ox<=0||oy<=0)continue;if(ox<oy){nx=dx>=0?1:-1;ny=0;penetration=ox;}else{nx=0;ny=dy>=0?1:-1;penetration=oy;}}
