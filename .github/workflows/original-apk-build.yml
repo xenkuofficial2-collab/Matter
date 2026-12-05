@@ -299,6 +299,7 @@ jobs:
             --v3-signing-enabled false --v4-signing-enabled false \
             --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
           "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
+          "$BT/zipalign" -c -v 4 dist/Keyflaw-Parallel.apk
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
           grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
@@ -306,6 +307,20 @@ jobs:
           "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
           test -s dist/Keyflaw-Parallel.apk
           sha256sum dist/Keyflaw-Parallel.apk
+
+      - name: Install-test APK on Android 12 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euxo pipefail
+            adb devices
+            adb install -r dist/Keyflaw-Parallel.apk
+            adb shell pm path com.ryn.keyflaw.matterae
 
       - name: Upload parallel-install APK
         uses: actions/upload-artifact@v4
