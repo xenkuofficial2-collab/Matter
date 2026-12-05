@@ -173,6 +173,7 @@ public final class PluginsActivity extends Activity {
 
     private void syncWorldSettings() {
         if(world==null)return;
+        syncingWorldControls=true;
         if(gravityYControl!=null)gravityYControl.setProgress(Math.max(0,Math.min(200,Math.round(world.gravity/9.8f))));
         if(gravityXControl!=null)gravityXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.gravityX/9.8f))));
         if(bounceControl!=null)bounceControl.setProgress(Math.max(0,Math.min(100,Math.round(world.bounce*100f))));
@@ -188,7 +189,6 @@ public final class PluginsActivity extends Activity {
         if(windStrengthControl!=null)windStrengthControl.setProgress(Math.max(0,Math.min(500,Math.round(windStrength))));
         if(sleepThresholdControl!=null)sleepThresholdControl.setProgress(Math.max(0,Math.min(50,Math.round(world.sleepThreshold*10f))));
         if(solverQualityControl!=null)solverQualityControl.setSelection(world.solverIterations<=4?0:(world.solverIterations<=8?1:2));
-        syncingWorldControls=true;
         if(wallLeftControl!=null)wallLeftControl.setChecked(world.wallLeft);
         if(wallTopControl!=null)wallTopControl.setChecked(world.wallTop);
         if(wallRightControl!=null)wallRightControl.setChecked(world.wallRight);
@@ -228,7 +228,7 @@ public final class PluginsActivity extends Activity {
         seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
         seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff0d1c2));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onProgressChanged(SeekBar b,int n,boolean user){listener.changed(n);}
+            public void onProgressChanged(SeekBar b,int n,boolean user){if(user)listener.changed(n);}
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
         });
