@@ -77,6 +77,8 @@ The decoded APK contains the original `META-INF/KEYFLAW.RSA` certificate contain
 
 See [DEPENDENCY-INVENTORY.md](DEPENDENCY-INVENTORY.md) and [SUITE-PACKAGE-FORMAT.md](SUITE-PACKAGE-FORMAT.md) for dependency version evidence and the effect-suite archive schema/import lifecycle for 20 exact version strings recovered from packaged metadata and the candidate-only JADX Gradle configuration.
 
+See [CACHE-AND-EXPORT-ARCHITECTURE.md](CACHE-AND-EXPORT-ARCHITECTURE.md) for export/prerender cache limits, codec paths, and a bytecode-confirmed startup cache-purge no-op that needs a policy decision.
+
 ## Next recovery work
 
 1. Triage the 387 JADX failures against Apktool smali and prioritize app-owned classes and classes referenced by `MainActivity`.
