@@ -19,6 +19,18 @@ public final class MatterMotionEngine {
 
     private MatterMotionEngine() {}
 
+    /**
+     * Keyflaw stores layer POSITION_X/POSITION_Y around the composition origin
+     * (0,0 is the composition centre). The Matter Motion viewport uses top-left
+     * pixel coordinates, so convert the host value before creating physics bodies.
+     */
+    public static float centeredPositionToCompositionPixel(float centeredPosition, float compositionExtent) {
+        if (!Float.isFinite(compositionExtent) || compositionExtent <= 0f)
+            throw new IllegalArgumentException("Composition extent must be positive and finite");
+        if (!Float.isFinite(centeredPosition)) centeredPosition = 0f;
+        return compositionExtent * 0.5f + centeredPosition;
+    }
+
     public static final class Body {
         public final String id;
         public float x, y, vx, vy, angle, angularVelocity;
