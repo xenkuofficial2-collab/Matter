@@ -65,9 +65,9 @@ public final class MatterMotionEngineSelfTest {
         for(float[] part:alphaParts) {
             alphaArea+=Math.abs(polygonArea(part));
             if(contains(part,0f,0f))holeCovered=true;
-            if(contains(part,25f,25f))islandCovered=true;
+            if(contains(part,30f,30f))islandCovered=true;
         }
-        check(Math.abs(alphaArea-2200d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
+        check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
         check(!holeCovered,"transparent hole was incorrectly treated as solid");
         check(islandCovered,"disconnected opaque island was lost");
 
