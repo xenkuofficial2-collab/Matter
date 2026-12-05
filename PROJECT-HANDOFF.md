@@ -136,3 +136,9 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - DEX strings confirm Float, Wiggle, Orbit, Animator stack and animatorMask are compiled into classes5.dex.
 - This is static artifact verification. No Android 12 device install or plugin runtime test has been performed by CI.
 - Downloadable local artifact produced at `/mnt/data/keyflaw-build61/Keyflaw-Parallel.apk` in the assistant runtime; only use this path when linking the current session artifact.
+
+## Android 12 install-parse validation (Build #62)
+- Added a post-sign `zipalign -c -v 4` check and an Android 12 / API 31 x86_64 emulator install test using `adb install -r`.
+- Purpose: obtain the actual PackageManager install result instead of treating successful APK assembly, aapt manifest inspection, or apksigner verification as proof that Android accepts the package.
+- The emulator test is install-only; the APK contains ARM native libraries, so this does not validate app runtime on x86_64.
+- Build #61 passed ZIP integrity, aapt package/SDK checks, and apksigner verification, but no device installation was performed. Its parsing failure is therefore still unresolved pending the API 31 emulator result.
