@@ -40,7 +40,9 @@ public final class PluginsActivity extends Activity {
     private volatile boolean cancelExport;
     private Button undoNativeButton;
     private SeekBar gravityYControl,gravityXControl,bounceControl,frictionControl,airControl,timeScaleControl;
-    private SeekBar gravityScaleControl,staticFrictionControl,windXControl,windYControl,sleepThresholdControl;
+    private SeekBar gravityScaleControl,staticFrictionControl,windStrengthControl,sleepThresholdControl;
+    private WindDialView windDialControl;
+    private Spinner solverQualityControl;
     private LinearLayout layerRows,layerSettingsPanel;
     private TextView layerCountLabel;
     private Button layerCollapseButton;
@@ -108,6 +110,7 @@ public final class PluginsActivity extends Activity {
         world.airFriction=p.getFloat("airFriction",world.airFriction);
         world.timeScale=p.getFloat("timeScale",world.timeScale);
         world.sleepThreshold=p.getFloat("sleepThreshold",world.sleepThreshold);
+        world.solverIterations=p.getInt("solverIterations",world.solverIterations);
         world.wallLeft=p.getBoolean("wallLeft",world.wallLeft);
         world.wallTop=p.getBoolean("wallTop",world.wallTop);
         world.wallRight=p.getBoolean("wallRight",world.wallRight);
@@ -122,13 +125,14 @@ public final class PluginsActivity extends Activity {
                 .putFloat("bounce",world.bounce).putFloat("friction",world.friction)
                 .putFloat("staticFriction",world.staticFriction).putFloat("airFriction",world.airFriction)
                 .putFloat("timeScale",world.timeScale).putFloat("sleepThreshold",world.sleepThreshold)
+                .putInt("solverIterations",world.solverIterations)
                 .putBoolean("wallLeft",world.wallLeft).putBoolean("wallTop",world.wallTop)
                 .putBoolean("wallRight",world.wallRight).putBoolean("wallBottom",world.wallBottom)
                 .putBoolean("showOutsideComp",world.showOutsideComp).apply();
     }
     private void resetWorldSettings() {
         if(world==null)return;
-        world.applyPreset("default");
+        world.applyPreset("default");world.solverIterations=6;
         world.wallLeft=true;world.wallTop=true;world.wallRight=true;world.wallBottom=true;
         world.showOutsideComp=false;world.liveSession=null;
         persistWorldSettings();syncWorldSettings();world.invalidate();
@@ -177,9 +181,13 @@ public final class PluginsActivity extends Activity {
         if(timeScaleControl!=null)timeScaleControl.setProgress(Math.max(0,Math.min(200,Math.round(world.timeScale*100f))));
         if(gravityScaleControl!=null)gravityScaleControl.setProgress(Math.max(0,Math.min(200,Math.round(world.gravityScale*100f))));
         if(staticFrictionControl!=null)staticFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(world.staticFriction*100f))));
-        if(windXControl!=null)windXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windX/5f))));
-        if(windYControl!=null)windYControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windY/5f))));
+        float windStrength=(float)Math.sqrt(world.windX*world.windX+world.windY*world.windY);
+        float windAngle=(float)Math.toDegrees(Math.atan2(world.windY,world.windX));
+        if(windAngle<0f)windAngle+=360f;
+        if(windDialControl!=null)windDialControl.setDirection(windAngle);
+        if(windStrengthControl!=null)windStrengthControl.setProgress(Math.max(0,Math.min(500,Math.round(windStrength))));
         if(sleepThresholdControl!=null)sleepThresholdControl.setProgress(Math.max(0,Math.min(50,Math.round(world.sleepThreshold*10f))));
+        if(solverQualityControl!=null)solverQualityControl.setSelection(world.solverIterations<=4?0:(world.solverIterations<=8?1:2));
         syncingWorldControls=true;
         if(wallLeftControl!=null)wallLeftControl.setChecked(world.wallLeft);
         if(wallTopControl!=null)wallTopControl.setChecked(world.wallTop);
@@ -232,12 +240,60 @@ public final class PluginsActivity extends Activity {
         else if("Time scale".equals(title))timeScaleControl=seek;
         else if("Gravity scale".equals(title))gravityScaleControl=seek;
         else if("Static friction".equals(title))staticFrictionControl=seek;
-        else if("Wind X".equals(title))windXControl=seek;
-        else if("Wind Y".equals(title))windYControl=seek;
+        else if("Wind strength".equals(title))windStrengthControl=seek;
         else if("Sleep threshold".equals(title))sleepThresholdControl=seek;
         column.addView(seek,new LinearLayout.LayoutParams(-1,dp(27)));
         return column;
     }
+    private interface WindDirectionChanged { void changed(float degrees); }
+    private final class WindDialView extends View {
+        private final Paint dialPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float directionDegrees;
+        private WindDirectionChanged listener;
+        WindDialView(Context context){super(context);setMinimumWidth(dp(88));setMinimumHeight(dp(88));}
+        void setDirection(float degrees){directionDegrees=(degrees%360f+360f)%360f;invalidate();}
+        void setOnDirectionChanged(WindDirectionChanged callback){listener=callback;}
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float cx=getWidth()*.5f,cy=getHeight()*.5f,r=Math.max(dp(25),Math.min(getWidth(),getHeight())*.38f);
+            dialPaint.setStyle(Paint.Style.FILL);dialPaint.setColor(0xff111a26);canvas.drawCircle(cx,cy,r+dp(5),dialPaint);
+            dialPaint.setStyle(Paint.Style.STROKE);dialPaint.setStrokeWidth(dp(1.5f));dialPaint.setColor(0xff65768e);canvas.drawCircle(cx,cy,r,dialPaint);
+            dialPaint.setStrokeWidth(dp(1));dialPaint.setColor(0xff35445a);
+            canvas.drawLine(cx-r,cy,cx+r,cy,dialPaint);canvas.drawLine(cx,cy-r,cx,cy+r,dialPaint);
+            float rad=(float)Math.toRadians(directionDegrees);
+            float ex=cx+(float)Math.cos(rad)*r*.82f,ey=cy+(float)Math.sin(rad)*r*.82f;
+            dialPaint.setStrokeWidth(dp(3));dialPaint.setStrokeCap(Paint.Cap.ROUND);dialPaint.setColor(0xffd6a38d);canvas.drawLine(cx,cy,ex,ey,dialPaint);
+            dialPaint.setStyle(Paint.Style.FILL);canvas.drawCircle(ex,ey,dp(4),dialPaint);canvas.drawCircle(cx,cy,dp(4),dialPaint);
+            dialPaint.setTextSize(dp(8));dialPaint.setTextAlign(Paint.Align.CENTER);dialPaint.setColor(0xff9baabd);
+            canvas.drawText("N",cx,cy-r-dp(5),dialPaint);canvas.drawText("E",cx+r+dp(6),cy+dp(3),dialPaint);
+            canvas.drawText("S",cx,cy+r+dp(12),dialPaint);canvas.drawText("W",cx-r-dp(6),cy+dp(3),dialPaint);
+            dialPaint.setTextSize(dp(8));dialPaint.setColor(0xffe4c5b6);
+            canvas.drawText(Math.round(directionDegrees)+"°",cx,cy+r+dp(22),dialPaint);
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent event){
+            if(event.getAction()!=android.view.MotionEvent.ACTION_DOWN&&event.getAction()!=android.view.MotionEvent.ACTION_MOVE)return true;
+            float dx=event.getX()-getWidth()*.5f,dy=event.getY()-getHeight()*.5f;
+            if(dx*dx+dy*dy<dp(8)*dp(8))return true;
+            float degrees=(float)Math.toDegrees(Math.atan2(dy,dx));
+            if(degrees<0f)degrees+=360f;
+            setDirection(degrees);if(listener!=null)listener.changed(directionDegrees);
+            return true;
+        }
+    }
+    private void setWindDirection(float degrees){
+        if(world==null)return;
+        float strength=(float)Math.sqrt(world.windX*world.windX+world.windY*world.windY);
+        float rad=(float)Math.toRadians(degrees);
+        world.windX=(float)Math.cos(rad)*strength;world.windY=(float)Math.sin(rad)*strength;
+        world.invalidate();persistWorldSettings();
+    }
+    private void setWindStrength(float strength){
+        if(world==null)return;
+        float angle=(float)Math.atan2(world.windY,world.windX);
+        world.windX=(float)Math.cos(angle)*strength;world.windY=(float)Math.sin(angle)*strength;
+        world.invalidate();persistWorldSettings();
+    }
+
     private void page(String title, String subtitle) {
         root = new LinearLayout(this); root.setOrientation(1);
         root.setPadding(dp(18),dp(18),dp(18),dp(24)); root.setBackgroundColor(0xff0b0f16);
@@ -477,12 +533,28 @@ public final class PluginsActivity extends Activity {
         extraRow1.addView(settingSlider("Static friction",100,50,n->{world.staticFriction=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow1);advanced.addView(extraRow1);
         LinearLayout extraRow2=new LinearLayout(this);extraRow2.setOrientation(0);
-        extraRow2.addView(settingSlider("Wind X",200,100,n->{world.windX=(n-100)*5f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
-        extraRow2.addView(settingSlider("Wind Y",200,100,n->{world.windY=(n-100)*5f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout windDialColumn=new LinearLayout(this);windDialColumn.setOrientation(1);
+        windDialColumn.addView(label("Wind direction",11,0xffdce4ed));
+        windDialControl=new WindDialView(this);
+        windDialControl.setOnDirectionChanged(this::setWindDirection);
+        windDialColumn.addView(windDialControl,new LinearLayout.LayoutParams(dp(94),dp(108)));
+        extraRow2.addView(windDialColumn,new LinearLayout.LayoutParams(dp(104),-2));
+        extraRow2.addView(settingSlider("Wind strength",500,0,n->setWindStrength(n)),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow2);advanced.addView(extraRow2);
         LinearLayout extraRow3=new LinearLayout(this);extraRow3.setOrientation(0);
         extraRow3.addView(settingSlider("Sleep threshold",50,8,n->{world.sleepThreshold=n/10f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
-        extraRow3.addView(label("0 disables automatic sleep; larger values require longer rest before a body sleeps.",10,0xffaeb9c8),new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout solverColumn=new LinearLayout(this);solverColumn.setOrientation(1);
+        solverColumn.addView(label("Solver quality",11,0xffdce4ed));
+        solverQualityControl=new Spinner(this);
+        solverQualityControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Fast","Optimal","Quality"}));
+        solverQualityControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingWorldControls){world.solverIterations=p==0?3:(p==1?6:12);world.liveSession=null;persistWorldSettings();}
+            }
+        });
+        solverColumn.addView(solverQualityControl,new LinearLayout.LayoutParams(-1,dp(38)));
+        extraRow3.addView(solverColumn,new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow3);advanced.addView(extraRow3);
         advanced.setVisibility(View.GONE);
         advancedToggle.setOnClickListener(v->{boolean open=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?"ADVANCED PHYSICS  −":"ADVANCED PHYSICS  +");});
@@ -969,6 +1041,7 @@ public final class PluginsActivity extends Activity {
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
         float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;
+        int solverIterations=6;
         boolean showMarkers=true,showHitboxes=false;
         boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true,showOutsideComp=false;
         int mode=0,group=0,selected=-1;
@@ -1610,6 +1683,7 @@ public final class PluginsActivity extends Activity {
                 engine=new MatterMotionEngine.World(width,height).settings(
                         gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold)
+                        .solverIterations(solverIterations)
                         .bounds(wallLeft,wallTop,wallRight,wallBottom);
                 for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
@@ -1629,6 +1703,7 @@ public final class PluginsActivity extends Activity {
             void step(float dt,long atMs){
                 engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold)
+                        .solverIterations(solverIterations)
                         .bounds(wallLeft,wallTop,wallRight,wallBottom);
                 Set<Body> releaseAfterStep=Collections.newSetFromMap(new IdentityHashMap<Body,Boolean>());
                 float integrationSeconds=Math.max(.0001f,dt*timeScale);
