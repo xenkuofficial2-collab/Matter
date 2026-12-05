@@ -166,3 +166,11 @@ Build trigger note: after the documentation commit for the animator batch, run a
 
 
 - Build #67 confirmed the four bridge-argument moves assembled, but one remaining second move into `v280` was still encoded as `move-object/from16`. That instruction's destination is limited to v255. Changed that last instruction to `move-object/16`; the next build must confirm full Smali assembly and APK signing before device verification.
+
+
+## Build #68: editor bridge crash patch assembled (2026-12-05)
+
+- Build #68 succeeded: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47519918250 (commit `8e891c71a37d08b4637567c790ff1fa5710a2773`).
+- The generated workbench confirms the final hook now uses `move-object/16` plus `invoke-static/range` for temporary registers v280-v283; the missing second `move-object/16` was corrected after Build #67's assembler diagnostic.
+- APK artifact ID: `15932179113`, artifact name `keyflaw-parallel-install-apk`. Local inspection: ZIP integrity passes; package `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42, minSdk 26, targetSdk 31; all five DEX files present; seven arm64-v8a native libraries present; `resources.arsc` is uncompressed and 4-byte aligned at offset 109773904; workflow apksigner v2 verification and zipalign checks passed.
+- Build validation is not ART runtime validation. User must test project open/create on Android 12. The workflow currently generates an ephemeral signing key each run; a prior parallel package signed by a different run cannot be updated in place. Back up project data before uninstalling an older parallel build. Stable cross-build signing requires a persistent keystore secret.
