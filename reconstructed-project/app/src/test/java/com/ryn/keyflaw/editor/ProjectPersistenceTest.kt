@@ -34,7 +34,7 @@ class ProjectPersistenceTest {
     }
 
     @Test fun codecRejectsProjectsFromAnUnknownFutureSchema() {
-        val future = ProjectCodec.encode(fixture()).replace("\\\"schemaVersion\\\":1", "\\\"schemaVersion\\\":999")
+        val future = ProjectCodec.encode(fixture()).replace("\"schemaVersion\":1", "\"schemaVersion\":999")
         try {
             ProjectCodec.decode(future)
             throw AssertionError("Future schema should not be accepted")
