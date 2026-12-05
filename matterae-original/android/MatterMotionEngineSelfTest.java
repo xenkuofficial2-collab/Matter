@@ -64,8 +64,12 @@ public final class MatterMotionEngineSelfTest {
         MatterMotionEngine.Body selectedBall=body("selected-ball",100f,110f,12f,12f,0);
         selectedBall.vx=520f;
         blockers.addBody(selectedBall).addBody(unselectedWall);
-        for(int i=0;i<36;i++)blockers.stepFrame(1f/60f);
-        check(selectedBall.collided,"selected body did not register contact with the unselected static blocker");
+        boolean observedBlockerContact=false;
+        for(int i=0;i<36;i++){
+            blockers.stepFrame(1f/60f);
+            observedBlockerContact|=selectedBall.collided;
+        }
+        check(observedBlockerContact,"selected body did not register contact with the unselected static blocker");
         check(selectedBall.x < unselectedWall.x-unselectedWall.halfWidth+selectedBall.halfWidth+2f,
                 "selected body passed through an unselected static blocker");
 
