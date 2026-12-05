@@ -32,18 +32,8 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> selectedIdsState = new WeakReference<>(null);
     private static volatile WeakReference<Object> composition = new WeakReference<>(null);
     private static volatile WeakReference<Object> rootLayers = new WeakReference<>(null);
-    private static volatile GroupUndo lastGroupUndo = null;
     private static volatile WeakReference<View> editorMoreEntry = new WeakReference<>(null);
     private static volatile List<UndoLayer> lastUndo = null;
-
-    private static final class GroupUndo {
-        final Object list, group;
-        final List<Object> children;
-        final List<Integer> indexes;
-        GroupUndo(Object list,Object group,List<Object> children,List<Integer> indexes){
-            this.list=list;this.group=group;this.children=children;this.indexes=indexes;
-        }
-    }
 
     private static final class LayerLocation {
         final List<Object> container;
@@ -383,27 +373,6 @@ public final class MatterMotionBridge {
         return null;
     }
 
-    private static Object renameNativeGroup(Object group,String name) throws Exception {
-        if(group==null)throw new IllegalArgumentException("Missing native group model");
-        for(Method method:group.getClass().getDeclaredMethods()) {
-            if(!"v1mQyGQ4".equals(method.getName())
-                    ||!java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                    ||method.getParameterTypes().length!=19
-                    ||method.getReturnType()!=group.getClass())continue;
-            method.setAccessible(true);
-            Object renamed=method.invoke(null,group,null,name,null,null,null,null,0L,0L,null,null,
-                    false,false,false,null,null,false,null,-3);
-            if(renamed!=null&&name.equals(fieldString(renamed,"v1mQyGQ4")))return renamed;
-        }
-        // Fallback for a Keyflaw build where the obfuscated copy helper changed.
-        Field nameField=group.getClass().getDeclaredField("v1mQyGQ4");
-        nameField.setAccessible(true);
-        nameField.set(group,name);
-        if(!name.equals(fieldString(group,"v1mQyGQ4")))
-            throw new IllegalStateException("Could not rename the native group to "+name);
-        return group;
-    }
-
     private static Path buildNativeShapePath(Object source,String sourceClass,float width,float height) {
         if(source==null)return null;
         try {
@@ -451,14 +420,18 @@ public final class MatterMotionBridge {
     }
 
     /**
-     * Keyflaw's editor hook exposes composition size/FPS but not its project-duration
-     * field. Layer out-points are the reliable live bound; round up to the next second
-     * so a last visible frame at 4.667s is shown/baked through the editor's 5.00s mark.
+     * The host exposes composition FPS but not a verified project-duration field.
+     * Estimate the range from native layer out-points and align it to a composition frame.
      */
     public static double compositionDurationSeconds() {
-        long maxEnd=0L;
-        for(ProjectLayer layer:projectLayers()) if(layer!=null && layer.outPointMs>maxEnd) maxEnd=layer.outPointMs;
-        return maxEnd>0L?Math.ceil(maxEnd/1000.0):5.0;
+        long maxEndMs=0L;
+        for(ProjectLayer layer:projectLayers()) {
+            if(layer!=null && layer.outPointMs>maxEndMs) maxEndMs=layer.outPointMs;
+        }
+        if(maxEndMs<=0L) return 5.0;
+        int fps=Math.max(1,compositionFps());
+        long frames=(long)Math.ceil(maxEndMs*fps/1000.0);
+        return Math.max(1L,frames)/(double)fps;
     }
 
     private static float readTransform(String id,String propertyName,float fallback) {
@@ -470,179 +443,6 @@ public final class MatterMotionBridge {
             Object value=store.getClass().getMethod("fzZ6OQ2f",String.class,propertyClass).invoke(store,id,property);
             return value instanceof Number?((Number)value).floatValue():fallback;
         } catch(Throwable ignored) { return fallback; }
-    }
-
-    /**
-     * Re-parent the original native layer models under Keyflaw's own GROUP model.
-     * Child IDs and global keyframe tracks remain unchanged, while the main timeline
-     * displays a single collapsed group until the user opens it.
-     */
-    @SuppressWarnings("unchecked")
-    private static synchronized void groupBakedLayers(String[] ids) throws Exception {
-        Object rootObject=rootLayers.get();
-        if(!(rootObject instanceof List))throw new IllegalStateException("Keyflaw's live timeline list is not connected");
-        if(ids==null||ids.length==0)throw new IllegalArgumentException("Select at least one layer to pre-compose");
-
-        List<Object> parent=null;
-        List<Object> originals=new ArrayList<>();
-        List<Integer> originalIndexes=new ArrayList<>();
-        List<String> childIds=new ArrayList<>();
-        String parentGroupId=null;
-        long start=Long.MAX_VALUE,end=0L;
-        boolean hasOpenEndedLayer=false;
-
-        // Resolve every ID against the actual native timeline and keep its original
-        // model and exact index so Undo can restore the project without reconstructing it.
-        for(String id:ids) {
-            LayerLocation location=findLayerInTree((List<Object>)rootObject,id,0);
-            if(location==null)throw new IllegalStateException("Layer is no longer in the timeline: "+id);
-            if(parent==null)parent=location.container;
-            else if(parent!=location.container)throw new IllegalStateException("Select layers from the same timeline group for one pre-compose");
-
-            Object model=location.model;
-            String modelParent=fieldString(model,"VcEHm");
-            if(originals.isEmpty())parentGroupId=modelParent;
-            else if(!java.util.Objects.equals(parentGroupId,modelParent)) {
-                throw new IllegalStateException("All selected layers must belong to the same parent group");
-            }
-
-            originals.add(model);
-            originalIndexes.add(location.index);
-            childIds.add(fieldString(model,"fzZ6OQ2f"));
-            start=Math.min(start,fieldLong(model,"CndAFIXdM",0L));
-            long out=fieldLong(model,"KUafst",0L);
-            if(out==0L)hasOpenEndedLayer=true;
-            else end=Math.max(end,out);
-        }
-        if(parent==null||originals.isEmpty())throw new IllegalStateException("No native layers were selected");
-        if(!Class.forName("v61bO").isInstance(parent)) {
-            throw new IllegalStateException("This Keyflaw timeline collection cannot be pre-composed");
-        }
-        if(hasOpenEndedLayer)end=0L;
-
-        // Match Keyflaw's own groupIntoScene() implementation exactly. It generates
-        // a scene_ ID, clones each child with VcEHm set to that ID, and stores child IDs
-        // in the native CWUidU source. The visible Scene label is renamed afterward.
-        String groupId="scene_"+System.currentTimeMillis();
-        List<Object> groupedChildren=new ArrayList<>();
-        Method copyLayer=null;
-        for(Method method:Class.forName("KR2XxHdAY").getDeclaredMethods()) {
-            if("v1mQyGQ4".equals(method.getName())
-                    && java.lang.reflect.Modifier.isStatic(method.getModifiers())
-                    && method.getParameterTypes().length==19
-                    && method.getReturnType()==Class.forName("KR2XxHdAY")) {
-                method.setAccessible(true);copyLayer=method;break;
-            }
-        }
-        if(copyLayer==null)throw new IllegalStateException("Keyflaw's native layer-copy operation is unavailable");
-
-        // Preserve timeline order even if the plugin layer list was selected in another order.
-        List<Integer> order=new ArrayList<>();
-        for(int i=0;i<originals.size();i++)order.add(i);
-        Collections.sort(order,(a,b)->Integer.compare(originalIndexes.get(a),originalIndexes.get(b)));
-        List<Object> orderedOriginals=new ArrayList<>();
-        List<Integer> orderedIndexes=new ArrayList<>();
-        List<String> orderedIds=new ArrayList<>();
-        for(Integer i:order) {
-            orderedOriginals.add(originals.get(i));
-            orderedIndexes.add(originalIndexes.get(i));
-            orderedIds.add(childIds.get(i));
-        }
-        originals.clear();originals.addAll(orderedOriginals);
-        originalIndexes.clear();originalIndexes.addAll(orderedIndexes);
-        childIds.clear();childIds.addAll(orderedIds);
-
-        for(Object model:originals) {
-            Object clone=copyLayer.invoke(null,model,null,null,null,null,null,null,0L,0L,
-                    groupId,null,false,false,false,null,null,false,null,0x3fdff);
-            if(clone==null)throw new IllegalStateException("Keyflaw could not tag a child layer for the new group");
-            if(!groupId.equals(fieldString(clone,"VcEHm"))) {
-                throw new IllegalStateException("Keyflaw rejected the group link for "+fieldString(model,"v1mQyGQ4"));
-            }
-            groupedChildren.add(clone);
-        }
-
-        int insertAt=Collections.min(originalIndexes);
-        String factoryName="WHNQv";
-        Method factory=Class.forName(factoryName).getMethod("yrDXxc",
-                Class.forName("v61bO"),String.class,String.class,List.class,long.class,long.class);
-        Object group=factory.invoke(null,parent,groupId,parentGroupId,new ArrayList<String>(childIds),
-                start==Long.MAX_VALUE?0L:start,end);
-        if(group==null)throw new IllegalStateException("Keyflaw's native pre-compose operation returned no group");
-
-        boolean mutated=false;
-        try {
-            // Remove the selected originals only after every child copy and the group
-            // model have been successfully constructed.
-            List<Integer> descending=new ArrayList<>(originalIndexes);
-            Collections.sort(descending,Collections.reverseOrder());
-            for(Integer index:descending)parent.remove(index.intValue());
-            parent.add(Math.min(insertAt,parent.size()),group);
-            parent.addAll(Math.min(insertAt+1,parent.size()),groupedChildren);
-            mutated=true;
-
-            // This native Keyflaw helper resolves VcEHm links and writes the actual
-            // child ID list into CWUidU. Without this call a group row is empty and
-            // its original shapes vanish from the composition.
-            Class.forName("WHNQv").getMethod("UcgVtsq",Class.forName("v61bO"),String.class)
-                    .invoke(null,parent,groupId);
-
-            int groupIndex=-1;
-            for(int i=0;i<parent.size();i++) {
-                if(groupId.equals(fieldString(parent.get(i),"fzZ6OQ2f"))) {groupIndex=i;group=parent.get(i);break;}
-            }
-            if(groupIndex<0)throw new IllegalStateException("Keyflaw did not retain the new pre-compose group");
-            Object renamed=renameNativeGroup(group,"Matter Motion");
-            if(!"Matter Motion".equals(fieldString(renamed,"v1mQyGQ4"))) {
-                throw new IllegalStateException("Keyflaw created the group but refused its display name");
-            }
-            parent.set(groupIndex,renamed);
-            group=renamed;
-
-            lastGroupUndo=new GroupUndo(parent,group,new ArrayList<>(originals),new ArrayList<>(originalIndexes));
-        } catch(Throwable failure) {
-            // Roll back partial tree mutations if the native helper rejects this group.
-            if(mutated) {
-                for(int i=parent.size()-1;i>=0;i--) {
-                    Object value=parent.get(i);
-                    String id=fieldString(value,"fzZ6OQ2f");
-                    String parentId=fieldString(value,"VcEHm");
-                    if(groupId.equals(id)||groupId.equals(parentId))parent.remove(i);
-                }
-                for(int i=0;i<originals.size();i++) {
-                    int at=Math.max(0,Math.min(originalIndexes.get(i),parent.size()));
-                    parent.add(at,originals.get(i));
-                }
-            }
-            if(failure instanceof java.lang.reflect.InvocationTargetException
-                    &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
-                failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
-            if(failure instanceof Exception)throw (Exception)failure;
-            throw new Exception("Native pre-compose failed",failure);
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static synchronized void ungroupLastBake() {
-        GroupUndo undo=lastGroupUndo;
-        if(undo==null||!(undo.list instanceof List))return;
-        List<Object> parent=(List<Object>)undo.list;
-        String groupId=fieldString(undo.group,"fzZ6OQ2f");
-        // Remove the group and all copies tagged as its children.
-        for(int i=parent.size()-1;i>=0;i--) {
-            Object item=parent.get(i);
-            if(groupId.equals(fieldString(item,"fzZ6OQ2f"))
-                    ||groupId.equals(fieldString(item,"VcEHm")))parent.remove(i);
-        }
-        // Restore the exact original models and their prior timeline order.
-        List<Integer> order=new ArrayList<>();
-        for(int i=0;i<undo.children.size();i++)order.add(i);
-        Collections.sort(order,(a,b)->Integer.compare(undo.indexes.get(a),undo.indexes.get(b)));
-        for(Integer i:order) {
-            int at=Math.max(0,Math.min(undo.indexes.get(i),parent.size()));
-            parent.add(at,undo.children.get(i));
-        }
-        lastGroupUndo=null;
     }
 
     private static int callInt(Object target, String method) {
@@ -690,82 +490,151 @@ public final class MatterMotionBridge {
 
     public static boolean hasNativeUndo() { return lastUndo != null && !lastUndo.isEmpty(); }
 
-    public static synchronized int bakeNative(String[] layerIds, long[] times, float[][] xPixels, float[][] yPixels) throws Exception {
+    /**
+     * Bake translation onto the selected original layers only. No Scene/GROUP is
+     * manufactured. Existing X/Y keys outside each layer's in/out span are retained.
+     */
+    public static synchronized int bakeNative(String[] layerIds, long[] times,
+            float[][] xPixels, float[][] yPixels, long[] inPoints, long[] outPoints) throws Exception {
         Object keys=keyframeStore.get(), transforms=transformStore.get();
-        if(keys==null||transforms==null)throw new IllegalStateException("The Keyflaw editor is no longer connected");
-        if(layerIds==null||times==null||xPixels==null||yPixels==null)throw new IllegalArgumentException("Missing bake tracks");
-        if(xPixels.length<layerIds.length||yPixels.length<layerIds.length)throw new IllegalArgumentException("Not enough body tracks");
+        if(keys==null||transforms==null) throw new IllegalStateException("The Keyflaw editor is no longer connected");
+        if(layerIds==null||times==null||xPixels==null||yPixels==null||inPoints==null||outPoints==null||times.length==0)
+            throw new IllegalArgumentException("Missing bake tracks or layer timing");
+        if(xPixels.length<layerIds.length||yPixels.length<layerIds.length
+                ||inPoints.length<layerIds.length||outPoints.length<layerIds.length)
+            throw new IllegalArgumentException("Not enough per-layer bake data");
+        for(int f=1;f<times.length;f++) if(times[f]<=times[f-1])
+            throw new IllegalArgumentException("Bake sample times must be strictly increasing");
+
         Class<?> keyClass=keys.getClass(), transformClass=transforms.getClass();
         Class<?> keyPropClass=Class.forName("rCEYVi"), transformPropClass=Class.forName("oFFN83ek");
-        Class<?> frameClass=Class.forName("fzZL6");
-        java.lang.reflect.Constructor<?> frameCtor=frameClass.getConstructor(long.class,float.class,float.class,float.class,float.class,float.class,float.class);
+        Class<?> keyframeClass=Class.forName("LC9ptsmgBM");
+        Class<?> timeCurveClass=Class.forName("vTq2mn");
+        Class<?> controlClass=Class.forName("gvH0zs4");
+        Class<?> interpolationClass=Class.forName("EOvXX");
+        java.lang.reflect.Constructor<?> keyframeCtor=keyframeClass.getConstructor(
+                String.class,long.class,float.class,timeCurveClass,controlClass,controlClass,
+                int.class,interpolationClass,List.class,Float.class,Float.class,int.class);
+        java.lang.reflect.Field keyTimeField=keyframeClass.getField("VcEHm");
         java.lang.reflect.Method getTrack=keyClass.getMethod("CndAFIXdM",String.class,keyPropClass);
         java.lang.reflect.Method setTrack=keyClass.getMethod("l5z18uwsb",String.class,keyPropClass,List.class);
         java.lang.reflect.Method getTransform=transformClass.getMethod("fzZ6OQ2f",String.class,transformPropClass);
         java.lang.reflect.Method setTransform=transformClass.getMethod("URJ8dKDdJ",String.class,transformPropClass,float.class);
-        java.lang.reflect.Method importTracks=Class.forName("WHNQv").getMethod("c03f0n",keyClass,transformClass,String.class,List.class);
-
-        String[] keyNames={"S0kCW1EOq","uRBL19FxQ","HIaYuaO","K1GLKUE","KY6znr","SZCC6Zxc"};
-        String[] transformNames={"POSITION_X","POSITION_Y","POSITION_Z","ROTATION_X","ROTATION_Y","ROTATION"};
-        Object[] keyProps=new Object[keyNames.length], transformProps=new Object[transformNames.length];
-        for(int i=0;i<keyNames.length;i++)keyProps[i]=keyPropClass.getField(keyNames[i]).get(null);
-        for(int i=0;i<transformNames.length;i++)transformProps[i]=transformPropClass.getField(transformNames[i]).get(null);
+        Object keyX=keyPropClass.getField("S0kCW1EOq").get(null);
+        Object keyY=keyPropClass.getField("uRBL19FxQ").get(null);
+        Object propX=transformPropClass.getField("POSITION_X").get(null);
+        Object propY=transformPropClass.getField("POSITION_Y").get(null);
+        Object[] keyProps={keyX,keyY}, transformProps={propX,propY};
 
         List<UndoLayer> backup=new ArrayList<>();
-        for(int i=0;i<layerIds.length;i++){
-            if(layerIds[i]==null||layerIds[i].length()==0||xPixels[i].length!=times.length||yPixels[i].length!=times.length)throw new IllegalArgumentException("Invalid target layer or frame count");
-            List<?>[] tracks=new List<?>[keyProps.length];
-            for(int p=0;p<keyProps.length;p++){
+        for(int i=0;i<layerIds.length;i++) {
+            if(layerIds[i]==null||layerIds[i].length()==0||xPixels[i]==null||yPixels[i]==null
+                    ||xPixels[i].length!=times.length||yPixels[i].length!=times.length)
+                throw new IllegalArgumentException("Invalid target layer or frame count");
+            long start=Math.max(0L,inPoints[i]);
+            long end=outPoints[i]>0L?outPoints[i]:times[times.length-1];
+            boolean hasSample=false;
+            for(long t:times) if(t>=start&&t<=end){hasSample=true;break;}
+            if(!hasSample) throw new IllegalArgumentException("No samples fall inside layer timing for "+layerIds[i]);
+            List<?>[] tracks=new List<?>[2];
+            for(int p=0;p<2;p++) {
                 Object value=getTrack.invoke(keys,layerIds[i],keyProps[p]);
                 tracks[p]=value instanceof List?new ArrayList<>((List<?>)value):new ArrayList<>();
             }
-            float[] values=new float[transformProps.length];
-            for(int p=0;p<transformProps.length;p++)values[p]=((Number)getTransform.invoke(transforms,layerIds[i],transformProps[p])).floatValue();
+            float[] values=new float[2];
+            for(int p=0;p<2;p++) {
+                Object value=getTransform.invoke(transforms,layerIds[i],transformProps[p]);
+                if(!(value instanceof Number)) throw new IllegalStateException("Native position unavailable for "+layerIds[i]);
+                values[p]=((Number)value).floatValue();
+            }
             backup.add(new UndoLayer(layerIds[i],keyProps,tracks,transformProps,values));
         }
 
         try {
-            for(int i=0;i<layerIds.length;i++){
-                float z=((Number)getTransform.invoke(transforms,layerIds[i],transformProps[2])).floatValue();
-                float rx=((Number)getTransform.invoke(transforms,layerIds[i],transformProps[3])).floatValue();
-                float ry=((Number)getTransform.invoke(transforms,layerIds[i],transformProps[4])).floatValue();
-                float rot=((Number)getTransform.invoke(transforms,layerIds[i],transformProps[5])).floatValue();
-                List<Object> frames=new ArrayList<>(times.length);
-                for(int f=0;f<times.length;f++)frames.add(frameCtor.newInstance(times[f],xPixels[i][f],yPixels[i][f],z,rx,ry,rot));
-                importTracks.invoke(null,keys,transforms,layerIds[i],frames);
+            for(int i=0;i<layerIds.length;i++) {
+                long start=Math.max(0L,inPoints[i]);
+                long end=outPoints[i]>0L?outPoints[i]:times[times.length-1];
+                List<Object> newX=new ArrayList<>(),newY=new ArrayList<>();
+                float lastX=0f,lastY=0f;
+                long firstBaked=Long.MAX_VALUE,lastBaked=Long.MIN_VALUE;
+                for(int f=0;f<times.length;f++) {
+                    if(times[f]<start||times[f]>end) continue;
+                    newX.add(keyframeCtor.newInstance(null,times[f],xPixels[i][f],null,null,null,0,null,null,null,null,0x7f9));
+                    newY.add(keyframeCtor.newInstance(null,times[f],yPixels[i][f],null,null,null,0,null,null,null,null,0x7f9));
+                    lastX=xPixels[i][f];lastY=yPixels[i][f];
+                    firstBaked=Math.min(firstBaked,times[f]);lastBaked=Math.max(lastBaked,times[f]);
+                }
+                List<Object> xTrack=mergeOutsideBakedRange(backup.get(i).tracks[0],newX,keyTimeField,firstBaked,lastBaked);
+                List<Object> yTrack=mergeOutsideBakedRange(backup.get(i).tracks[1],newY,keyTimeField,firstBaked,lastBaked);
+                setTrack.invoke(keys,layerIds[i],keyX,xTrack);
+                setTrack.invoke(keys,layerIds[i],keyY,yTrack);
+                setTransform.invoke(transforms,layerIds[i],propX,lastX);
+                setTransform.invoke(transforms,layerIds[i],propY,lastY);
             }
+            notifyHostProjectEdited();
             lastUndo=backup;
-            try { groupBakedLayers(layerIds); }
-            catch(Throwable groupFailure) {
-                restoreNative(backup,keys,transforms,setTrack,setTransform);
-                lastUndo=null;
-                throw new IllegalStateException("Group creation failed; native keyframe changes were rolled back: "+groupFailure.getMessage(),groupFailure);
-            }
             return layerIds.length;
         } catch(Throwable failure) {
-            restoreNative(backup,keys,transforms,setTrack,setTransform);
-            if(failure instanceof java.lang.reflect.InvocationTargetException && ((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
-            if(failure instanceof Exception)throw (Exception)failure;
-            throw new Exception("Native Keyflaw bake failed",failure);
+            try {
+                restoreNative(backup,keys,transforms,setTrack,setTransform);
+                notifyHostProjectEdited();
+            } catch(Throwable rollbackFailure) { failure.addSuppressed(rollbackFailure); }
+            lastUndo=null;
+            if(failure instanceof java.lang.reflect.InvocationTargetException
+                    &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
+                failure=((java.lang.reflect.InvocationTargetException)failure).getCause();
+            if(failure instanceof Exception) throw (Exception)failure;
+            throw new Exception("Native Keyflaw translation bake failed",failure);
         }
+    }
+
+    private static List<Object> mergeOutsideBakedRange(List<?> original,List<?> baked,
+            Field keyTimeField,long firstBaked,long lastBaked) throws Exception {
+        if(baked==null||baked.isEmpty()||firstBaked==Long.MAX_VALUE||lastBaked==Long.MIN_VALUE)
+            throw new IllegalArgumentException("The layer produced no motion keys");
+        List<Object> merged=new ArrayList<>((original==null?0:original.size())+baked.size());
+        if(original!=null) for(Object key:original) {
+            if(key==null) continue;
+            long keyTime=keyTimeField.getLong(key);
+            if(keyTime<firstBaked||keyTime>lastBaked) merged.add(key);
+        }
+        merged.addAll(baked);
+        Collections.sort(merged,(a,b)->{
+            try { return Long.compare(keyTimeField.getLong(a),keyTimeField.getLong(b)); }
+            catch(IllegalAccessException e) { throw new IllegalStateException("Cannot order native Keyflaw keyframes",e); }
+        });
+        return merged;
     }
 
     public static synchronized int undoLastNativeBake() throws Exception {
         List<UndoLayer> backup=lastUndo;
-        if(backup==null||backup.isEmpty())return 0;
-        Object keys=keyframeStore.get(),transforms=transformStore.get();
-        if(keys==null||transforms==null)throw new IllegalStateException("The Keyflaw editor is no longer connected");
-        Class<?> keyClass=keys.getClass(),transformClass=transforms.getClass();
-        restoreNative(backup,keys,transforms,keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("oFFN83ek"),float.class));
-        ungroupLastBake();
+        if(backup==null||backup.isEmpty()) return 0;
+        Object keys=keyframeStore.get(), transforms=transformStore.get();
+        if(keys==null||transforms==null) throw new IllegalStateException("The Keyflaw editor is no longer connected");
+        Class<?> keyClass=keys.getClass(), transformClass=transforms.getClass();
+        restoreNative(backup,keys,transforms,
+                keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),
+                transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("oFFN83ek"),float.class));
+        notifyHostProjectEdited();
         lastUndo=null;
         return backup.size();
     }
 
-    private static void restoreNative(List<UndoLayer> backup,Object keys,Object transforms,java.lang.reflect.Method setTrack,java.lang.reflect.Method setTransform)throws Exception{
-        for(UndoLayer item:backup){
-            for(int p=0;p<item.properties.length;p++)setTrack.invoke(keys,item.id,item.properties[p],item.tracks[p]);
-            for(int p=0;p<item.transformProperties.length;p++)setTransform.invoke(transforms,item.id,item.transformProperties[p],item.transformValues[p]);
+    private static void notifyHostProjectEdited() {
+        try {
+            Class<?> cache=Class.forName("com.ryn.keyflaw.playback.PreRenderCacheManager");
+            cache.getMethod("onLiveProjectEdited").invoke(null);
+        } catch(Throwable ignored) {
+            // This hook only refreshes the host renderer; the keyframe write remains valid
+            // when a different Keyflaw version does not expose it.
+        }
+    }
+
+    private static void restoreNative(List<UndoLayer> backup,Object keys,Object transforms,
+            java.lang.reflect.Method setTrack,java.lang.reflect.Method setTransform) throws Exception {
+        for(UndoLayer item:backup) {
+            for(int p=0;p<item.properties.length;p++) setTrack.invoke(keys,item.id,item.properties[p],item.tracks[p]);
+            for(int p=0;p<item.transformProperties.length;p++) setTransform.invoke(transforms,item.id,item.transformProperties[p],item.transformValues[p]);
         }
     }
 
