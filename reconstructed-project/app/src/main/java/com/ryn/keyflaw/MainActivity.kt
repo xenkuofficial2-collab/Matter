@@ -2,6 +2,7 @@ package com.ryn.keyflaw
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
@@ -126,6 +127,19 @@ class MainActivity : Activity() {
         content.addView(sectionTitle("Your saved requests"), spacedParams(0, 28))
         content.addView(requestList, spacedParams(0, 8))
         renderRequests(requestList)
+        content.addView(actionButton("Share saved requests") {
+            val requests = PluginRequestStore.getAll(this)
+            if (requests.isEmpty()) {
+                Toast.makeText(this, "There are no saved requests to share", Toast.LENGTH_SHORT).show()
+            } else {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Keyflaw plugin support requests")
+                    putExtra(Intent.EXTRA_TEXT, PluginRequestStore.exportText(this@MainActivity))
+                }
+                startActivity(Intent.createChooser(shareIntent, "Share plugin requests"))
+            }
+        }, spacedParams(0, 12))
 
         content.addView(label(
             "Requests are stored locally on this installation only. Nothing is uploaded or sent automatically.",
@@ -264,5 +278,15 @@ private object PluginRequestStore {
             .putString(KEY_REQUESTS, array.toString())
             .apply()
         return AddRequestResult.ADDED
+    }
+
+    fun exportText(context: Context): String {
+        return getAll(context).joinToString(separator = "\n\n") { request ->
+            buildString {
+                append("Plugin: ").append(request.name).append('\n')
+                append("Format: ").append(request.format).append('\n')
+                append("Requested features: ").append(request.details.ifBlank { "Not specified" })
+            }
+        }
     }
 }

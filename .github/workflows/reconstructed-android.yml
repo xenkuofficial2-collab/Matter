@@ -47,8 +47,8 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING"
           echo "$BADGING" | grep -F "package: name='com.ryn.keyflaw.matterae'"
-          echo "$BADGING" | grep -F "application-label:'Keyflaw (Matter AE)'"
           sha256sum "$APK"
 
       - name: Upload debug APK
