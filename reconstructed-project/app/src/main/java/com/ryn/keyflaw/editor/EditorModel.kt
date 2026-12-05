@@ -139,7 +139,23 @@ data class EditorLayer(
                 }
             }
         }
-        return copy(transform = next, tracks = updatedTracks)
+        // Keep pre-animation base values intact for properties that already have tracks.
+        // Unanimated properties continue to use the edited transform as their base value.
+        fun hasTrack(property: String): Boolean = tracks.any { it.property == property }
+        val updatedBase = transform.copy(
+            position = Vec2(
+                if (hasTrack("positionX")) transform.position.x else next.position.x,
+                if (hasTrack("positionY")) transform.position.y else next.position.y
+            ),
+            scale = Vec2(
+                if (hasTrack("scaleX")) transform.scale.x else next.scale.x,
+                if (hasTrack("scaleY")) transform.scale.y else next.scale.y
+            ),
+            rotation = if (hasTrack("rotation")) transform.rotation else next.rotation,
+            opacity = if (hasTrack("opacity")) transform.opacity else next.opacity,
+            anchor = next.anchor
+        )
+        return copy(transform = updatedBase, tracks = updatedTracks)
     }
 }
 

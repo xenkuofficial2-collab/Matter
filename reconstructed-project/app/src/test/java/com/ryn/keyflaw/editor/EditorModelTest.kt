@@ -105,7 +105,8 @@ class EditorModelTest {
         assertEquals(Interpolation.EASE_IN, xTrack.keyframes.first().interpolation)
         assertEquals(Interpolation.EASE_IN_OUT, xTrack.keyframes[1].interpolation)
         assertEquals(Interpolation.EASE_OUT, xTrack.keyframes.last().interpolation)
-        assertEquals(9f, edited.transform.position.y, 0.001f)
+        assertEquals(2f, edited.transform.position.x, 0.001f) // animated property's base value is preserved
+        assertEquals(9f, edited.transform.position.y, 0.001f) // unanimated property updates its base value
         assertEquals(0.3f, edited.transform.opacity, 0.001f)
         assertEquals(14f, edited.transformAt(10f).position.x, 0.001f)
         assertEquals(9f, edited.transformAt(10f).position.y, 0.001f)
