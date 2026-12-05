@@ -99,14 +99,14 @@ public final class PluginsActivity extends Activity {
         toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
         root.addView(card);
 
-        section("APP-WIDE EXPORT");
+        section("VIDEO EXPORT");
         LinearLayout exportCard=panel();
         TextView exportTitle=label("High-quality video export",16,0xfff4f0eb);exportTitle.setTypeface(null,1);exportCard.addView(exportTitle);
         Switch qualitySwitch=new Switch(this);qualitySwitch.setText("Use higher H.264 bitrate");qualitySwitch.setTextColor(0xffe6edf5);
         qualitySwitch.setChecked(getSharedPreferences("plugin-registry",MODE_PRIVATE).getBoolean("export.high_quality",false));
         qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());
         exportCard.addView(qualitySwitch);
-        exportCard.addView(label("This currently raises bitrate in the hooked H.264 export path. It does not upscale footage or restore detail already lost before encoding.",12,0xffaeb9c8));
+        exportCard.addView(label("Raises bitrate in the current H.264 export path. It does not upscale footage or restore detail already lost before encoding.",12,0xffaeb9c8));
         root.addView(exportCard);
 
         section("CONNECTED PROJECT");
@@ -206,8 +206,9 @@ public final class PluginsActivity extends Activity {
         duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds");duration.setInputType(8194);
         duration.setBackground(rounded(0xff101722,18,0xff38475d));duration.setPadding(dp(14),dp(10),dp(14),dp(10));
         LinearLayout.LayoutParams dpParams=new LinearLayout.LayoutParams(-1,dp(48));dpParams.topMargin=dp(10);bake.addView(duration,dpParams);
-        Switch smart=new Switch(this);smart.setText("Smart keyframe reduction");smart.setTextColor(0xfff0e9e4);smart.setChecked(true);smart.setEnabled(false);
-        bake.addView(smart);
+        TextView smart=label("SMART REDUCTION  ·  ON",10,0xffffd9c8);smart.setTypeface(null,1);
+        smart.setPadding(dp(12),dp(8),dp(12),dp(8));smart.setBackground(rounded(0xff3d2d31,20,0xff805a51));
+        LinearLayout.LayoutParams smartP=new LinearLayout.LayoutParams(-2,-2);smartP.topMargin=dp(9);bake.addView(smart,smartP);
         undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
         LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
         bakeRow.addView(action("Bake to selected layers",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
