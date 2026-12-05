@@ -653,6 +653,109 @@ public final class MatterMotionEngine {
         return (float)Math.max(.001d,totalMoment/totalArea);
     }
 
+    /**
+     * Area-weighted centroid of a single polygon or a set of disjoint convex
+     * pieces. Coordinates are in the caller's local (bounding-box-centred) space.
+     */
+    public static float[] compoundCentroid(float[] fallbackPolygon,float[][] pieces) {
+        double areaSum=0d,cxSum=0d,cySum=0d;
+        if(pieces!=null&&pieces.length>0) {
+            for(float[] polygon:pieces) {
+                if(polygon==null||polygon.length<6)continue;
+                double twiceArea=0d,cxNumerator=0d,cyNumerator=0d;
+                int count=polygon.length/2;
+                for(int i=0;i<count;i++) {
+                    int j=(i+1)%count;
+                    double x0=polygon[i*2],y0=polygon[i*2+1];
+                    double x1=polygon[j*2],y1=polygon[j*2+1];
+                    double cross=x0*y1-x1*y0;
+                    twiceArea+=cross;
+                    cxNumerator+=(x0+x1)*cross;
+                    cyNumerator+=(y0+y1)*cross;
+                }
+                if(Math.abs(twiceArea)<1e-7d)continue;
+                double area=Math.abs(twiceArea)*.5d;
+                double cx=cxNumerator/(3d*twiceArea);
+                double cy=cyNumerator/(3d*twiceArea);
+                areaSum+=area;cxSum+=cx*area;cySum+=cy*area;
+            }
+        }
+        if(areaSum<1e-7d&&fallbackPolygon!=null&&fallbackPolygon.length>=6) {
+            return compoundCentroid(fallbackPolygon,null);
+        }
+        if(areaSum<1e-7d)return new float[]{0f,0f};
+        return new float[]{(float)(cxSum/areaSum),(float)(cySum/areaSum)};
+    }
+
+    private static final class MaskRect {
+        final int x0,y0,x1;
+        int y1;
+        MaskRect(int x0,int y0,int x1,int y1){this.x0=x0;this.y0=y0;this.x1=x1;this.y1=y1;}
+    }
+
+    private static List<MaskRect> greedyMaskRectangles(boolean[] mask,int width,int height) {
+        List<MaskRect> result=new ArrayList<>();
+        Map<Long,MaskRect> active=new HashMap<>();
+        for(int y=0;y<height;y++) {
+            Map<Long,MaskRect> next=new HashMap<>();
+            int x=0;
+            while(x<width) {
+                while(x<width&&!mask[y*width+x])x++;
+                if(x>=width)break;
+                int start=x;
+                while(x<width&&mask[y*width+x])x++;
+                int end=x;
+                long key=(((long)start)<<32)|(end&0xffffffffL);
+                MaskRect rect=active.remove(key);
+                if(rect==null)rect=new MaskRect(start,y,end,y+1);
+                else rect.y1=y+1;
+                next.put(key,rect);
+            }
+            result.addAll(active.values());
+            active=next;
+        }
+        result.addAll(active.values());
+        return result;
+    }
+
+    /**
+     * Convert a downsampled alpha mask to a bounded set of non-overlapping
+     * convex rectangles. Transparent holes and disconnected islands stay empty;
+     * reducing the grid only happens when the part budget would be exceeded.
+     */
+    public static float[][] decomposeAlphaMask(boolean[] mask,int columns,int rows,
+                                               float targetWidth,float targetHeight,int maxParts) {
+        if(mask==null||columns<1||rows<1||mask.length<columns*rows
+                ||!(targetWidth>0f)||!(targetHeight>0f))return new float[0][];
+        boolean any=false,all=true;
+        for(int i=0;i<columns*rows;i++){if(mask[i])any=true;else all=false;}
+        if(!any)return new float[0][];
+        boolean[] work=new boolean[columns*rows];
+        System.arraycopy(mask,0,work,0,work.length);
+        int width=columns,height=rows,budget=Math.max(16,maxParts);
+        List<MaskRect> rectangles;
+        while(true) {
+            rectangles=greedyMaskRectangles(work,width,height);
+            if(rectangles.size()<=budget||(width<=8&&height<=8))break;
+            int nextWidth=Math.max(1,(width+1)/2),nextHeight=Math.max(1,(height+1)/2);
+            boolean[] reduced=new boolean[nextWidth*nextHeight];
+            for(int y=0;y<height;y++)for(int x=0;x<width;x++)if(work[y*width+x])
+                reduced[(y/2)*nextWidth+(x/2)]=true;
+            work=reduced;width=nextWidth;height=nextHeight;
+        }
+        float sx=targetWidth/width,sy=targetHeight/height;
+        float[][] parts=new float[rectangles.size()][];
+        for(int i=0;i<rectangles.size();i++) {
+            MaskRect r=rectangles.get(i);
+            float left=r.x0*sx-targetWidth*.5f;
+            float right=r.x1*sx-targetWidth*.5f;
+            float top=r.y0*sy-targetHeight*.5f;
+            float bottom=r.y1*sy-targetHeight*.5f;
+            parts[i]=new float[]{left,top,right,top,right,bottom,left,bottom};
+        }
+        return parts;
+    }
+
     private static float polygonUnitInertia(float[] vertices) {
         if (vertices == null || vertices.length < 6) return .001f;
         double twiceArea = 0d, inertiaNumerator = 0d;
