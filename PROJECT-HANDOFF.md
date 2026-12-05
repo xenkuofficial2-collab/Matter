@@ -222,3 +222,13 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - Removed the temporary 120-second validation cap from native baking. The user-entered duration is now constrained only by valid numeric/frame representation and the existing runtime-memory safety check, not an arbitrary fixed duration. Default UI duration remains 3 seconds as an editable starting value, not a cap.
 - APK artifact ID `15933314857`, file `/mnt/data/Keyflaw-Parallel-build81.apk`. SHA-256: `a44671b12c9770bbbe1721a9630f0e74f43d2170d39039ee3aee9fcebc220214`.
 - ZIP integrity, v2 signature verification, zipalign, and stored/aligned Android 12 resource-table checks passed. No emulator/device test was performed. Live layer discovery, visual quality, keyframe reduction smoothness, and icon appearance remain to be confirmed on the user's Android 12 phone.
+
+
+## Matter Motion native-layer / composition-space bake update (Build 84 and follow-up)
+
+- Replaced the prior incorrect reflective method calls for native layer IDs/names with field reads from Keyflaw's `KR2XxHdAY` models. The bridge now returns actual IDs, display names, transform values, composition bounds, source types, source paths, text content and layer in/out points.
+- Bound the actual mutable root `Lv61bO` collection into the plugin bridge. Image/video artwork is loaded from the media source path; video layers use a first-frame poster. Thumbnail decoding is now asynchronous and cached. Text content is carried into the preview. Other native source types still need dedicated rendering.
+- Physics state is in composition pixels and the preview draws an aspect-fitted comp frame. The ground is at the exact comp bottom, and native bake uses the same composition-space dimensions rather than plugin-view dimensions.
+- Removed keyframe reduction. Bake writes frame 0 and every subsequent composition frame at the composition FPS. After tracks are written, selected original model objects are nested under one Keyflaw GROUP via the original host factory, leaving one collapsed group in the root timeline. Plugin undo restores prior tracks and unwraps that group.
+- Build #84 passed Java/D8 compilation, ZIP integrity, APK v2 signature, zipalign, and Android 12 resource-table checks. Build #85 contains the asynchronous thumbnail/text-preview refinements. Runtime behavior still requires a device test.
+- Not full MatterAE v2.1.2 parity yet: exact compositor rendering for all source types, Matter.js-level collision fidelity, silhouette/polygon hitboxes, complete joints/constraints, kinematic release, full animator catalogue/timelines and sensor events remain to be implemented and verified.

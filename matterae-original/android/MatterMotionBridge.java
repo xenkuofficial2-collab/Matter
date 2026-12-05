@@ -162,14 +162,14 @@ public final class MatterMotionBridge {
 
     /** Snapshot of a native Keyflaw layer, retaining its model for native group nesting. */
     public static final class ProjectLayer {
-        public final String id,name,sourcePath,sourceType;
+        public final String id,name,sourcePath,sourceType,textContent;
         public final float x,y,rotation,scaleX,scaleY,width,height;
         public final long inPointMs,outPointMs;
         public final Object model;
-        ProjectLayer(Object model,String id,String name,String sourcePath,String sourceType,
+        ProjectLayer(Object model,String id,String name,String sourcePath,String sourceType,String textContent,
                      float x,float y,float rotation,float scaleX,float scaleY,float width,float height,
                      long inPointMs,long outPointMs) {
-            this.model=model;this.id=id;this.name=name;this.sourcePath=sourcePath;this.sourceType=sourceType;
+            this.model=model;this.id=id;this.name=name;this.sourcePath=sourcePath;this.sourceType=sourceType;this.textContent=textContent;
             this.x=x;this.y=y;this.rotation=rotation;this.scaleX=scaleX;this.scaleY=scaleY;
             this.width=width;this.height=height;this.inPointMs=inPointMs;this.outPointMs=outPointMs;
         }
@@ -223,12 +223,17 @@ public final class MatterMotionBridge {
 
                 Object source=field(model,"JRlVn4f");
                 String sourceType=source==null?"unknown":source.getClass().getSimpleName();
-                String path="";
+                String path="",text="";
                 float width=0f,height=0f;
                 if(source!=null&&("lnLSu".equals(sourceType)||"icoUM".equals(sourceType))) {
                     path=fieldString(source,"v1mQyGQ4");
                     width=fieldFloat(source,"cXGPd",0f);
                     height=fieldFloat(source,"JRlVn4f",0f);
+                } else if(source!=null&&"GSwVX".equals(sourceType)) {
+                    text=fieldString(source,"v1mQyGQ4");
+                    float size=fieldFloat(source,"fzZ6OQ2f",28f);
+                    width=Math.max(40f,text.length()*size*.55f);
+                    height=Math.max(32f,size*1.35f);
                 }
                 try {
                     Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
@@ -237,7 +242,7 @@ public final class MatterMotionBridge {
                 } catch(Throwable ignored) {}
                 long in=fieldLong(model,"CndAFIXdM",0L);
                 long outTime=fieldLong(model,"KUafst",0L);
-                out.add(new ProjectLayer(model,id,name,path,sourceType,x,y,rotation,sx,sy,width,height,in,outTime));
+                out.add(new ProjectLayer(model,id,name,path,sourceType,text,x,y,rotation,sx,sy,width,height,in,outTime));
             }
             return out;
         } catch(Throwable ignored) { return Collections.emptyList(); }

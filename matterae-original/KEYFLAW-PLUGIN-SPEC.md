@@ -108,3 +108,11 @@ This is an evolving implementation, not yet feature-complete. The following are 
 - Streamed JSON interchange export retained as an advanced/legacy path.
 
 Still not complete: actual visual rendering of layer assets in the plugin viewport, polygon/silhouette hitboxes, robust collisions/constraints, kinematic release from authored motion, full animator catalogue and parameters, editable physics-parameter timelines, Shape Studio, event sensors, zoom/fit, project-persistent undo, and full save/reopen/device validation. Do not describe the plugin as complete until those items are implemented and tested.
+
+
+## Build 84/85 integration status
+
+- Correct native Keyflaw layer model field access and root timeline binding; image/video source path thumbnails and text source are connected to the live preview.
+- Preview and simulation use composition pixel coordinates with an aspect-fit composition frame and a ground plane at the real composition bottom.
+- Baking preserves every frame at the composition FPS. Selected original models are moved under a single Keyflaw GROUP parent after native transform tracks are written; plugin undo restores tracks and ungroups the children.
+- This remains an incremental native implementation, not complete MatterAE 2.1.2 equivalence. Full layer compositor rendering, alpha/polygon hitboxes, Matter.js collision behavior, richer joints, animator/keyframe parameter tracks, kinematic release and event systems remain unfinished.

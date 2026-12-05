@@ -102,3 +102,10 @@ The plugin now reads selectable project layers through `KeyflawPresetEffectsHelp
 Native bake still simulates at 60 Hz, then applies a composition-pixel interpolation-error simplifier across all selected tracks before inserting keys. This avoids writing an identical key every frame on linear/smooth segments while retaining frames where trajectory error exceeds the tolerance. User device testing is required to confirm motion fidelity and keyframe count.
 
 The active editor More popup opens Plugins. The plugin UI is now rounded/pill-based with warm sand and rose accents. The parallel-install launcher uses a custom adaptive icon with the same palette.
+
+
+## Native project layer rendering and pre-compose-style bake
+
+The native bridge reads model fields from Keyflaw's `KR2XxHdAY` layer objects (ID, name, source, transforms, in/out points and render bounds). It also binds the same mutable root `Lv61bO` collection used by the editor. The preview obtains image/video asset paths; image thumbnails are decoded asynchronously and video layers use a poster frame. Text-layer content is passed to the preview renderer. Unsupported layer source types still need dedicated renderers.
+
+Physics and baking use composition pixels and the composition's FPS. The preview fits the composition frame and anchors the ground to its bottom edge. Every composition frame is baked; there is no keyframe thinning. On success, the selected original layer models are moved under a native GROUP parent using Keyflaw's original group-model factory, so the root timeline displays one collapsed group. Child IDs/tracks are retained; plugin undo restores the old tracks and unwraps the group.

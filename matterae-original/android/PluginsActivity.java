@@ -41,6 +41,8 @@ public final class PluginsActivity extends Activity {
     private TextView layerCountLabel;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
     private final Set<String> activeLayerIds = new LinkedHashSet<>();
+    private final Map<String,Bitmap> artworkCache = new HashMap<>();
+    private volatile Thread artworkThread;
 
     public static void launch(Context c) {
         if (c == null) return;
@@ -135,7 +137,7 @@ public final class PluginsActivity extends Activity {
         TextView stageTitle=label("LIVE MOTION PREVIEW",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
         world=new PhysicsView(this);
         world.setProjectLayers(activeProjectLayers());
-        loadProjectArtwork(activeProjectLayers());
+        loadProjectArtwork(projectLayers);
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,dp(250));wp.topMargin=dp(10);
         stage.addView(world,wp);
         root.addView(stage);
@@ -259,12 +261,25 @@ public final class PluginsActivity extends Activity {
     }
 
     private void loadProjectArtwork(List<MatterMotionBridge.ProjectLayer> layers) {
-        if(world==null)return;
+        final PhysicsView target=world;
+        if(target==null)return;
         for(MatterMotionBridge.ProjectLayer layer:layers) {
-            Bitmap bitmap=decodeLayerArtwork(layer);
-            if(bitmap!=null)world.setLayerBitmap(layer.id,bitmap);
+            Bitmap cached=artworkCache.get(layer.id);
+            if(cached!=null)target.setLayerBitmap(layer.id,cached);
         }
-        world.invalidate();
+        if(artworkThread!=null&&artworkThread.isAlive())return;
+        artworkThread=new Thread(()->{
+            for(MatterMotionBridge.ProjectLayer layer:layers) {
+                if(isFinishing()||isDestroyed())return;
+                if(layer.sourcePath==null||layer.sourcePath.isEmpty()||artworkCache.containsKey(layer.id))continue;
+                Bitmap bitmap=decodeLayerArtwork(layer);
+                if(bitmap!=null) {
+                    artworkCache.put(layer.id,bitmap);
+                    runOnUiThread(()->{if(!isFinishing()&&world==target){target.setLayerBitmap(layer.id,bitmap);target.invalidate();}});
+                }
+            }
+        },"MatterMotionArtwork");
+        artworkThread.start();
     }
 
     private Bitmap decodeLayerArtwork(MatterMotionBridge.ProjectLayer layer) {
@@ -426,7 +441,7 @@ public final class PluginsActivity extends Activity {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,animatorTime;
         boolean box=true,sensor,collided;
         int mode=0,group=1,animatorMask;
-        String targetLayerId,targetLayerName;
+        String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
         Body(float x,float y,float halfW,float halfH,int group) {
             this.x=x;this.y=y;this.halfW=halfW;this.halfH=halfH;this.r=Math.max(halfW,halfH);this.group=group;sx=x;sy=y;
@@ -435,7 +450,7 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
             b.box=box;b.sensor=sensor;b.collided=collided;b.targetLayerId=targetLayerId;
-            b.targetLayerName=targetLayerName;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.bitmap=bitmap;
+            b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.bitmap=bitmap;
             return b;
         }
     }
@@ -467,7 +482,7 @@ public final class PluginsActivity extends Activity {
                 if(height<=0)height=compH*.08f;
                 width=Math.min(compW,Math.max(8f,width));height=Math.min(compH,Math.max(8f,height));
                 Body body=new Body(x,y,width*.5f,height*.5f,1);
-                body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.rotation=layer.rotation;
+                body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
                 bodies.add(body);
             }
             running=true;invalidate();
@@ -529,7 +544,7 @@ public final class PluginsActivity extends Activity {
                     p.setStyle(Paint.Style.FILL);p.setColor(b.sensor?0xffa980c8:0xff71869f);
                     canvas.drawRoundRect(rect,dp(4),dp(4),p);
                     p.setColor(0xfff4f0eb);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.CENTER);
-                    String title=b.targetLayerName==null?"Layer":b.targetLayerName;
+                    String title=b.displayText!=null&&!b.displayText.isEmpty()?b.displayText:(b.targetLayerName==null?"Layer":b.targetLayerName);
                     if(title.length()>20)title=title.substring(0,19)+"…";
                     canvas.drawText(title,cx,cy+dp(4),p);
                 }
