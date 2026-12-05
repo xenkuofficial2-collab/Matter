@@ -93,3 +93,12 @@ The plugin body model now supports a deterministic animator bitmask and phase ac
 ## Editor More menu
 
 The active editor exposes an extensible **More** menu in the unused strip below the project toolbar. `MatterMotionBridge.installEditorMoreEntry(Context)` adds the entry once per editor Activity and presents a popup menu. The initial **Plugins** item opens `PluginsActivity` (Matter Motion). Keep future in-editor utility entry points in this menu rather than adding unrelated rows to Settings. The Settings page's previous Plugins shortcut is removed by the APK build patch.
+
+
+## Matter Motion: real project-layer bridge and adaptive bake
+
+The plugin now reads selectable project layers through `KeyflawPresetEffectsHelper.getSelectableProjectLayers()`, using the live editor references bound at the main composition hook. It reads per-layer IDs, names and transform positions through the native transform store. The UI shows a layer picker and generates preview bodies only for checked project layers; it no longer seeds the view with three prepared demo bodies. Preview graphics are labelled physics handles, not an actual compositor render of layer assets.
+
+Native bake still simulates at 60 Hz, then applies a composition-pixel interpolation-error simplifier across all selected tracks before inserting keys. This avoids writing an identical key every frame on linear/smooth segments while retaining frames where trajectory error exceeds the tolerance. User device testing is required to confirm motion fidelity and keyframe count.
+
+The active editor More popup opens Plugins. The plugin UI is now rounded/pill-based with warm sand and rose accents. The parallel-install launcher uses a custom adaptive icon with the same palette.
