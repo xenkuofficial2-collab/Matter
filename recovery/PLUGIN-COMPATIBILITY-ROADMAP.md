@@ -15,7 +15,19 @@ Keyflaw is not an After Effects scripting host. It does not execute JSX, CEP pan
 - Integer-frame collisions are resolved monotonically so tracks keep unique, ordered keyframes.
 - X/Y position, X/Y scale, rotation, and opacity can be captured as transform tracks in the reconstructed editor.
 
-This is a native feature inspired by KeyFlow's documented workflow, not execution or a binary-compatible port of the After Effects panel. Timeline markers can be tapped to select key times; when no explicit selection is active, all keys on the selected unlocked layer are targeted. Unselected keys remain fixed anchors during distribution. Selection is currently time-based across the selected layer's supported scalar property tracks, not individual property-specific key handles.
+This is a native reimplementation of the useful KeyFlow workflow, not execution or a binary-compatible port of the After Effects panel. The default UI follows the original layout: centered KeyFlow title, L/R slider, and status text. Timeline rows are split by property, and markers address an individual property/frame pair. A null selection means all keys; explicit selections operate only on the chosen property keys. A drag previews from a frozen immutable snapshot, the slider is retained after release, and each completed gesture is a single undo entry.
+
+Implemented native controls:
+- Original power-curve mapping, plus Cubic, Sine, Smoothstep and Linear curve modes
+- Range-edge, center and playhead anchors
+- Standard anchored distribution, Ripple window redistribution and Cascade offsets
+- Live normalized curve preview
+- Reverse selected keyframe values with temporal Ease In/Out mirroring
+- Built-in and custom presets with JSON settings persistence
+- Transform-key capture/edit at the playhead, retaining existing key interpolation when updating an existing key
+- Ordered frame quantization, locked-layer checks, finite key values, unique track names and composition frame-range validation
+
+The original KeyFlow README labels multiple curves, anchors, curve preview, presets, reverse, ripple and cascade as future enhancements; those are native additions here rather than claims about the original MVP. The native editor currently exposes X/Y, Scale X/Y, Rotation and Opacity transform tracks. It is not yet equivalent to After Effects' recursive arbitrary-property keyframe access or AE's native keyframe-easing/graph editor.
 
 ## Deferred candidate: Newton 4.0 for Windows
 
@@ -39,3 +51,12 @@ Possible future approach:
 ## Native transform-key editing
 
 The editor evaluates X/Y position, X/Y scale, rotation and opacity tracks at the current playhead. Transform-panel edits insert or update a key at that frame when the property already has an animation track; properties without a track continue to update their base transform. Adding transform keys captures the evaluated pose at the playhead. The transform controls refresh after timeline scrubbing so the displayed values match the current frame.
+
+
+## Deep audit corrections
+
+- Native KeyFlow selection is property-addressed (`property + frame`), preventing a selected Position key from inadvertently selecting Opacity at the same time
+- The original slider's applied amount stays visible after release; a drag continues to calculate against the same source snapshot until an unrelated edit or selection change closes that session
+- Existing interpolation is retained when editing a key at the current playhead
+- Keyframe values must be finite, layer property-track names unique, and project keys constrained to the active composition frame range
+- Android CI now queues updates on the same branch rather than cancelling the previous active run

@@ -6,136 +6,154 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyFlowDistributionTest {
-    private fun makeLayer(vararg tracks: PropertyTrack): EditorLayer =
+    private fun layer(vararg tracks: PropertyTrack): EditorLayer =
         EditorLayer(id = "layer-1", name = "Test", kind = LayerKind.SHAPE, tracks = tracks.toList())
 
-    @Test
-    fun zeroRestoresTheOriginalSnapshot() {
-        val original = makeLayer(
-            PropertyTrack("opacity", listOf(Keyframe(0, 0.2f), Keyframe(10, 0.8f)))
-        )
-        assertEquals(original, KeyFlowDistribution.apply(original, 0, 60))
-    }
+    private fun addresses(property: String, vararg frames: Int): Set<KeyframeAddress> =
+        frames.map { KeyframeAddress(property, it) }.toSet()
 
     @Test
-    fun positiveAmountUsesTheRightLabelledPowerCurve() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(0, 10, 20, 30, 40).mapIndexed { i, f ->
-                Keyframe(f, i.toFloat())
-            })
-        )
+    fun powerCurveMatchesOriginalKeyFlowMapping() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 1f), Keyframe(20, 2f), Keyframe(30, 3f), Keyframe(40, 4f)
+        )))
         val result = KeyFlowDistribution.apply(original, 50, 60)
         assertEquals(listOf(0, 1, 7, 19, 40), result.tracks.single().keyframes.map { it.frame })
     }
 
     @Test
-    fun negativeAmountUsesTheMirroredPowerCurve() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(0, 10, 20, 30, 40).mapIndexed { i, f ->
-                Keyframe(f, i.toFloat())
-            })
-        )
+    fun negativePowerCurveMirrorsTheOriginalMapping() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 1f), Keyframe(20, 2f), Keyframe(30, 3f), Keyframe(40, 4f)
+        )))
         val result = KeyFlowDistribution.apply(original, -50, 60)
         assertEquals(listOf(0, 21, 33, 39, 40), result.tracks.single().keyframes.map { it.frame })
     }
 
     @Test
-    fun allPropertiesShareOneTimeMappingAndKeepTheirPayload() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(
-                Keyframe(0, 12f, Interpolation.EASE_IN),
-                Keyframe(20, 42f, Interpolation.HOLD),
-                Keyframe(40, 72f, Interpolation.EASE_OUT)
-            )),
-            PropertyTrack("opacity", listOf(
-                Keyframe(0, 0.1f), Keyframe(20, 0.5f), Keyframe(40, 1f)
-            ))
+    fun onlyExplicitlySelectedPropertyKeysMove() {
+        val original = layer(
+            PropertyTrack("positionX", listOf(Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f))),
+            PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(10, 0.5f), Keyframe(20, 1f)))
         )
-        val result = KeyFlowDistribution.apply(original, 50, 60)
-        val position = result.tracks.first { it.property == "positionX" }.keyframes
-        val opacity = result.tracks.first { it.property == "opacity" }.keyframes
-        assertEquals(position.map { it.frame }, opacity.map { it.frame })
-        assertEquals(listOf(Interpolation.EASE_IN, Interpolation.HOLD, Interpolation.EASE_OUT),
-            position.map { it.interpolation })
-        assertEquals(listOf(12f, 42f, 72f), position.map { it.value })
-        assertEquals(listOf(0, 7, 40), position.map { it.frame })
+        val result = KeyFlowDistribution.apply(original, 50, 60, addresses("positionX", 0, 10, 20))
+        assertEquals(listOf(0, 4, 20), result.tracks.first { it.property == "positionX" }.keyframes.map { it.frame })
+        assertEquals(listOf(0, 10, 20), result.tracks.first { it.property == "opacity" }.keyframes.map { it.frame })
     }
 
     @Test
-    fun selectedKeysMoveButUnselectedKeysRemainFixedAnchors() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(
-                Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
-                Keyframe(30, 30f), Keyframe(40, 40f)
-            ))
-        )
-        val result = KeyFlowDistribution.apply(original, 50, 60, setOf(0, 10, 30, 40))
-        val keys = result.tracks.single().keyframes
-        assertEquals(listOf(0, 1, 20, 21, 40), keys.map { it.frame })
-        assertEquals(20, keys[2].frame)
-        assertEquals(listOf(0f, 10f, 20f, 30f, 40f), keys.map { it.value })
+    fun unselectedKeysRemainFixedAnchorsInStandardMode() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f),
+            Keyframe(30, 30f), Keyframe(40, 40f)
+        )))
+        val result = KeyFlowDistribution.apply(original, 50, 60, addresses("x", 0, 10, 30, 40))
+        assertEquals(listOf(0, 1, 20, 21, 40), result.tracks.single().keyframes.map { it.frame })
     }
 
     @Test
-    fun explicitEmptySelectionDoesNothing() {
-        val original = makeLayer(
-            PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(10, 0.5f), Keyframe(30, 1f)))
-        )
-        assertEquals(original, KeyFlowDistribution.apply(original, 100, 60, emptySet()))
+    fun rippleMovesUnselectedKeysInsideSelectedTimeWindow() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(15, 15f),
+            Keyframe(20, 20f), Keyframe(25, 25f), Keyframe(30, 30f), Keyframe(40, 40f)
+        )))
+        val options = KeyFlowOptions(effect = KeyFlowEffect.RIPPLE)
+        val result = KeyFlowDistribution.apply(original, 50, 60, addresses("x", 10, 20, 30), options)
+        assertEquals(listOf(0, 10, 11, 14, 20, 30, 40), result.tracks.single().keyframes.map { it.frame })
+        assertEquals(listOf(0f, 10f, 15f, 20f, 25f, 30f, 40f), result.tracks.single().keyframes.map { it.value })
     }
 
     @Test
-    fun quantizationNeverCreatesDuplicateOrReorderedKeys() {
-        val original = makeLayer(
-            PropertyTrack("rotation", listOf(
-                Keyframe(0, 0f), Keyframe(1, 90f), Keyframe(2, 180f),
-                Keyframe(3, 270f), Keyframe(20, 360f)
-            ))
-        )
-        val result = KeyFlowDistribution.apply(original, 100, 30)
+    fun cascadeStaggersInteriorSelectedKeysWithoutBreakingOrder() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f), Keyframe(30, 30f), Keyframe(40, 40f)
+        )))
+        val options = KeyFlowOptions(effect = KeyFlowEffect.CASCADE, cascadeFrames = 4)
+        val result = KeyFlowDistribution.apply(original, 50, 60, options = options)
         val frames = result.tracks.single().keyframes.map { it.frame }
-        assertEquals(frames.size, frames.distinct().size)
+        assertEquals(listOf(0, 4, 11, 22, 40), frames)
         assertTrue(frames.zipWithNext().all { (a, b) -> a < b })
     }
 
     @Test
-    fun singleSelectedTimeAndLockedLayerAreLeftUntouched() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(Keyframe(5, 10f), Keyframe(10, 20f)))
+    fun centerAnchorCompressesBothSidesTowardTheCenter() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f), Keyframe(30, 30f), Keyframe(40, 40f)
+        )))
+        val result = KeyFlowDistribution.apply(
+            original, 50, 60, options = KeyFlowOptions(anchor = KeyFlowAnchor.CENTER)
         )
-        assertEquals(original, KeyFlowDistribution.apply(original, 100, 60, setOf(5)))
+        assertEquals(listOf(0, 16, 20, 24, 40), result.tracks.single().keyframes.map { it.frame })
+    }
 
-        val locked = makeLayer(
-            PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(20, 1f)))
-        ).copy(locked = true)
-        assertEquals(locked, KeyFlowDistribution.apply(locked, -100, 60))
+    @Test
+    fun playheadAnchorKeepsThePlayheadTimeFixed() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f), Keyframe(30, 30f), Keyframe(40, 40f)
+        )))
+        val result = KeyFlowDistribution.apply(
+            original, 50, 60, options = KeyFlowOptions(anchor = KeyFlowAnchor.PLAYHEAD), playheadFrame = 10
+        )
+        assertEquals(listOf(0, 10, 12, 21, 40), result.tracks.single().keyframes.map { it.frame })
+    }
+
+    @Test
+    fun reverseOperationReversesValuesAndMirrorsTemporalEasing() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 1f, Interpolation.EASE_IN),
+            Keyframe(10, 2f, Interpolation.LINEAR),
+            Keyframe(20, 3f, Interpolation.EASE_OUT)
+        )))
+        val result = KeyFlowDistribution.reverseValues(original)
+        val keys = result.tracks.single().keyframes
+        assertEquals(listOf(3f, 2f, 1f), keys.map { it.value })
+        assertEquals(listOf(Interpolation.EASE_IN, Interpolation.LINEAR, Interpolation.EASE_OUT), keys.map { it.interpolation })
+        assertEquals(listOf(0, 10, 20), keys.map { it.frame })
+    }
+
+    @Test
+    fun allCurvesAreMonotonicAndStayInsideTheNormalizedRange() {
+        KeyFlowCurve.values().forEach { curve ->
+            val samples = (0..100).map { KeyFlowDistribution.mapNormalized(it / 100.0, 65, curve) }
+            assertTrue(samples.all { it in 0.0..1.0 })
+            assertTrue(samples.zipWithNext().all { (a, b) -> a <= b + 1e-10 })
+            assertEquals(0.0, samples.first(), 1e-8)
+            assertEquals(1.0, samples.last(), 1e-8)
+        }
+    }
+
+    @Test
+    fun emptySelectionAndTwoSelectedTimesAreNoOps() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f)
+        )))
+        assertEquals(original, KeyFlowDistribution.apply(original, 80, 60, emptySet()))
+        assertEquals(original, KeyFlowDistribution.apply(original, 80, 60, addresses("x", 0, 20)))
+    }
+
+    @Test
+    fun lockedLayersAndZeroAmountAreNoOps() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f)
+        )))
+        val locked = original.copy(locked = true)
+        assertEquals(locked, KeyFlowDistribution.apply(locked, 50, 60))
+        assertEquals(original, KeyFlowDistribution.apply(original, 0, 60))
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun rejectsKeyframesOutsideTheComposition() {
-        val original = makeLayer(
-            PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(60, 1f)))
-        )
-        KeyFlowDistribution.apply(original, 80, 60)
+    fun invalidFrameRangeIsRejected() {
+        val original = layer(PropertyTrack("x", listOf(Keyframe(0, 0f), Keyframe(60, 60f))))
+        KeyFlowDistribution.apply(original, 50, 60)
     }
 
     @Test
-    fun resultIsAnImmutableNewLayerWhenTimingChanges() {
-        val original = makeLayer(
-            PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(10, 0.5f), Keyframe(30, 1f)))
-        )
+    fun redistributionReturnsAnImmutableUpdatedLayer() {
+        val original = layer(PropertyTrack("x", listOf(
+            Keyframe(0, 0f), Keyframe(10, 10f), Keyframe(20, 20f), Keyframe(30, 30f)
+        )))
         val result = KeyFlowDistribution.apply(original, -60, 60)
         assertNotSame(original, result)
-        assertEquals(listOf(0, 20, 30), result.tracks.single().keyframes.map { it.frame })
+        assertEquals(listOf(0, 20, 29, 30), result.tracks.single().keyframes.map { it.frame })
     }
-
-    @Test
-    fun twoSelectedEndpointsHaveNoInteriorSpacingToRedistribute() {
-        val original = makeLayer(
-            PropertyTrack("positionX", listOf(Keyframe(0, 0f), Keyframe(40, 40f)))
-        )
-        assertEquals(original, KeyFlowDistribution.apply(original, 100, 60))
-        assertEquals(original, KeyFlowDistribution.apply(original, -100, 60, setOf(0, 40)))
-    }
-
 }

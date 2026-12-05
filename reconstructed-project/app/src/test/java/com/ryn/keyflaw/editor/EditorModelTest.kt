@@ -118,4 +118,42 @@ class EditorModelTest {
         assertEquals(locked, locked.updateTransformAt(10, Transform(position = Vec2(20f, 30f))))
     }
 
+
+    @Test fun editingAnExistingKeyframePreservesItsOriginalInterpolation() {
+        val layer = EditorLayer(
+            name = "Ease",
+            kind = LayerKind.SHAPE,
+            tracks = listOf(PropertyTrack("positionX", listOf(
+                Keyframe(0, 0f, Interpolation.EASE_IN),
+                Keyframe(10, 10f, Interpolation.HOLD),
+                Keyframe(20, 20f, Interpolation.EASE_OUT)
+            )))
+        )
+        val edited = layer.updateTransformAt(10, layer.transformAt(10f).copy(position = Vec2(75f, 0f)))
+        val frames = edited.tracks.single().keyframes
+        assertEquals(75f, frames[1].value, 0.001f)
+        assertEquals(Interpolation.HOLD, frames[1].interpolation)
+        assertEquals(Interpolation.EASE_IN, frames[0].interpolation)
+        assertEquals(Interpolation.EASE_OUT, frames[2].interpolation)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun editorProjectRejectsKeyframesOutsideCompositionDuration() {
+        val layer = EditorLayer(
+            name = "Out of range",
+            kind = LayerKind.SHAPE,
+            tracks = listOf(PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(300, 1f))))
+        )
+        EditorProject(composition = Composition(durationFrames = 300), layers = listOf(layer))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun editorLayerRejectsDuplicatePropertyTracks() {
+        EditorLayer(
+            name = "Duplicate",
+            kind = LayerKind.SHAPE,
+            tracks = listOf(PropertyTrack("opacity", emptyList()), PropertyTrack("opacity", emptyList()))
+        )
+    }
+
 }

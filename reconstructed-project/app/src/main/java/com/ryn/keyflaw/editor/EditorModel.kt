@@ -43,7 +43,10 @@ data class Keyframe(
     val value: Float,
     val interpolation: Interpolation = Interpolation.LINEAR
 ) {
-    init { require(frame >= 0) { "Keyframe frame cannot be negative" } }
+    init {
+        require(frame >= 0) { "Keyframe frame cannot be negative" }
+        require(value.isFinite()) { "Keyframe value must be finite." }
+    }
 }
 
 enum class Interpolation { HOLD, LINEAR, EASE_IN, EASE_OUT, EASE_IN_OUT }
@@ -92,7 +95,12 @@ data class EditorLayer(
     val text: String = "",
     val fillArgb: Long = 0xFF6688FF
 ) {
-    init { require(name.isNotBlank()) { "Layer name is required" } }
+    init {
+        require(name.isNotBlank()) { "Layer name is required" }
+        require(tracks.map { it.property }.distinct().size == tracks.size) {
+            "A layer cannot contain duplicate property tracks."
+        }
+    }
 
     /** Evaluate transform values at a timeline frame using base values as fallbacks. */
     fun transformAt(frame: Float): Transform {
@@ -133,9 +141,10 @@ data class EditorLayer(
             if (oldValue != newValue) {
                 val index = updatedTracks.indexOfFirst { it.property == property }
                 if (index >= 0) {
-                    updatedTracks[index] = updatedTracks[index].upsert(
-                        Keyframe(frame, newValue, Interpolation.EASE_IN_OUT)
-                    )
+                    val existingTrack = updatedTracks[index]
+                    val originalEase = existingTrack.keyframes.firstOrNull { it.frame == frame }?.interpolation
+                        ?: Interpolation.EASE_IN_OUT
+                    updatedTracks[index] = existingTrack.upsert(Keyframe(frame, newValue, originalEase))
                 }
             }
         }
@@ -186,6 +195,9 @@ data class EditorProject(
         require(name.isNotBlank())
         require(layers.map { it.id }.distinct().size == layers.size) { "Layer IDs must be unique" }
         require(playheadFrame in 0 until composition.durationFrames)
+        require(layers.all { layer ->
+            layer.tracks.all { track -> track.keyframes.all { it.frame in 0 until composition.durationFrames } }
+        }) { "A keyframe lies outside the composition duration." }
         require(schemaVersion in 1..CURRENT_SCHEMA)
     }
 
