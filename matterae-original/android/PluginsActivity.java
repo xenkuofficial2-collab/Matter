@@ -47,7 +47,7 @@ public final class PluginsActivity extends Activity {
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
     private boolean syncingLayerControls;
-    private final List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
+    private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
     private final Set<String> activeLayerIds = new LinkedHashSet<>();
     private final Map<String,Bitmap> artworkCache = new HashMap<>();
     private volatile Thread artworkThread;
