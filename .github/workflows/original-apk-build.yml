@@ -1,4 +1,4 @@
-name: Build original Keyflaw APK from recovered APK contents
+name: Build parallel-install Keyflaw APK from recovered original
 
 on:
   workflow_dispatch:
@@ -11,15 +11,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: original-apk-build-${{ github.ref }}
+  group: keyflaw-parallel-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   rebuild-original:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
-      - name: Check out recovered APK contents
+      - name: Check out recovered original APK contents
         uses: actions/checkout@v4
 
       - name: Set up Java
@@ -28,14 +28,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android build tools
+      - name: Install Android build tools and Apktool
+        shell: bash
         run: |
+          set -euo pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "build-tools;36.0.0"
+          sudo apt-get update
+          sudo apt-get install -y apktool
 
-      - name: Reassemble original APK payload
+      - name: Reassemble recovered APK entries for decoding
         shell: bash
         run: |
           set -euo pipefail
@@ -47,45 +51,58 @@ jobs:
           test -d recovered-apk/lib/arm64-v8a
           test -d recovered-apk/assets
           mkdir -p dist
-          # Reuse the original compiled manifest, resources, DEX, native libraries,
-          # and assets. Only discard the old APK signing block/files before re-signing.
           (
             cd recovered-apk
-            zip -q -r -9 ../dist/keyflaw-unsigned.apk . -x 'META-INF/*'
-            # Native libraries remain uncompressed so Android can load them directly
-            # when the original manifest has extractNativeLibs=false.
-            zip -q -r -0 ../dist/keyflaw-unsigned.apk lib/
+            zip -q -r -9 ../dist/recovered-input.apk . -x 'META-INF/*'
+            zip -q -r -0 ../dist/recovered-input.apk lib/
           )
-          unzip -tq dist/keyflaw-unsigned.apk
-          test "$(stat -c%s dist/keyflaw-unsigned.apk)" -gt 100000000
-          unzip -l dist/keyflaw-unsigned.apk | grep -E 'classes(2|3|4)?\.dex|resources\.arsc|lib/arm64-v8a' | head -30
-          sha256sum dist/keyflaw-unsigned.apk
+          unzip -tq dist/recovered-input.apk
+          echo "Recovered input size: $(stat -c%s dist/recovered-input.apk) bytes"
+          sha256sum dist/recovered-input.apk
 
-      - name: Align and sign rebuilt original APK
+      - name: Decode, change application ID, and rebuild the original app
+        shell: bash
+        run: |
+          set -euo pipefail
+          apktool d -f --rename-manifest-package com.ryn.keyflaw.matterae \
+            -o work/keyflaw-decoded dist/recovered-input.apk
+          apktool b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          unzip -tq dist/Keyflaw-parallel-unsigned.apk
+          test -s dist/Keyflaw-parallel-unsigned.apk
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
+            unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
+          done
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
+          echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
+          sha256sum dist/Keyflaw-parallel-unsigned.apk
+
+      - name: Align, sign, and verify parallel-install APK
         shell: bash
         run: |
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          "$BT/zipalign" -f -p 4 dist/keyflaw-unsigned.apk dist/keyflaw-aligned.apk
-          keytool -genkeypair -v -keystore dist/keyflaw-rebuild.jks \
-            -storepass android -keypass android -alias keyflaw-rebuild \
-            -dname "CN=Keyflaw Rebuild, OU=Recovery, O=Keyflaw, L=Unknown, S=Unknown, C=IN" \
+          "$BT/zipalign" -f -p 4 dist/Keyflaw-parallel-unsigned.apk dist/Keyflaw-parallel-aligned.apk
+          keytool -genkeypair -v -keystore dist/keyflaw-parallel.jks \
+            -storepass android -keypass android -alias keyflaw-parallel \
+            -dname "CN=Keyflaw Parallel, OU=Recovery, O=Keyflaw, L=Unknown, S=Unknown, C=IN" \
             -keyalg RSA -keysize 2048 -validity 10000
-          "$BT/apksigner" sign --ks dist/keyflaw-rebuild.jks \
+          "$BT/apksigner" sign --ks dist/keyflaw-parallel.jks \
             --ks-pass pass:android --key-pass pass:android \
-            --out dist/Keyflaw-1.6.0-Recovered.apk dist/keyflaw-aligned.apk
-          "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-1.6.0-Recovered.apk
-          "$BT/aapt" dump badging dist/Keyflaw-1.6.0-Recovered.apk | tee dist/package-info.txt
-          grep -F "package: name='com.ryn.keyflaw'" dist/package-info.txt
-          test "$(stat -c%s dist/Keyflaw-1.6.0-Recovered.apk)" -gt 100000000
-          sha256sum dist/Keyflaw-1.6.0-Recovered.apk
+            --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
+          "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
+          grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
+          test -s dist/Keyflaw-Parallel.apk
+          sha256sum dist/Keyflaw-Parallel.apk
 
-      - name: Upload rebuilt original APK
+      - name: Upload parallel-install APK
         uses: actions/upload-artifact@v4
         with:
-          name: keyflaw-1.6.0-recovered-original-apk
+          name: keyflaw-parallel-install-apk
           path: |
-            dist/Keyflaw-1.6.0-Recovered.apk
+            dist/Keyflaw-Parallel.apk
             dist/package-info.txt
           if-no-files-found: error
           compression-level: 0
