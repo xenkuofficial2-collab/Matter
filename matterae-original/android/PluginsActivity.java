@@ -1235,6 +1235,73 @@ public final class PluginsActivity extends Activity {
             return allParts.toArray(new float[0][]);
         }
 
+        /**
+         * Trace a transparent bitmap into a compact set of convex alpha regions.
+         * A 64×64 sampling grid bounds CPU/memory cost on mobile. Identical opaque
+         * runs are merged vertically, preserving transparent gaps and disconnected
+         * artwork instead of using the entire image rectangle as a collider.
+         */
+        private float[][] buildAlphaCollisionParts(Bitmap bitmap,float targetWidth,float targetHeight) {
+            if(bitmap==null||bitmap.isRecycled()||bitmap.getWidth()<1||bitmap.getHeight()<1)
+                return new float[][]{new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
+                        targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f}};
+            int gridW=Math.max(1,Math.min(64,bitmap.getWidth()));
+            int gridH=Math.max(1,Math.min(64,bitmap.getHeight()));
+            Map<Long,int[]> active=new HashMap<>();
+            List<int[]> completed=new ArrayList<>();
+            for(int gy=0;gy<gridH;gy++){
+                Set<Long> present=new HashSet<>();
+                int runStart=-1;
+                for(int gx=0;gx<=gridW;gx++){
+                    boolean opaque=false;
+                    if(gx<gridW){
+                        int px=Math.min(bitmap.getWidth()-1,(int)((gx+.5f)*bitmap.getWidth()/gridW));
+                        int py=Math.min(bitmap.getHeight()-1,(int)((gy+.5f)*bitmap.getHeight()/gridH));
+                        opaque=((bitmap.getPixel(px,py)>>>24)&0xff)>=32;
+                    }
+                    if(opaque&&runStart<0)runStart=gx;
+                    if((!opaque||gx==gridW)&&runStart>=0){
+                        int runEnd=gx-1;
+                        long key=(((long)runStart)<<32)|(runEnd&0xffffffffL);
+                        present.add(key);
+                        int[] rect=active.get(key);
+                        if(rect==null)active.put(key,new int[]{runStart,runEnd,gy,gy});
+                        else rect[3]=gy;
+                        runStart=-1;
+                    }
+                }
+                java.util.Iterator<Map.Entry<Long,int[]>> it=active.entrySet().iterator();
+                while(it.hasNext()){
+                    Map.Entry<Long,int[]> entry=it.next();
+                    if(!present.contains(entry.getKey())){completed.add(entry.getValue());it.remove();}
+                }
+            }
+            completed.addAll(active.values());
+            if(completed.isEmpty())
+                return new float[][]{new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
+                        targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f}};
+            List<float[]> parts=new ArrayList<>();
+            List<Float> hullPoints=new ArrayList<>();
+            for(int[] rect:completed){
+                float left=(rect[0]/(float)gridW-.5f)*targetWidth;
+                float right=((rect[1]+1)/(float)gridW-.5f)*targetWidth;
+                float top=(rect[2]/(float)gridH-.5f)*targetHeight;
+                float bottom=((rect[3]+1)/(float)gridH-.5f)*targetHeight;
+                float[] polygon={left,top,right,top,right,bottom,left,bottom};
+                parts.add(polygon);
+                for(float value:polygon)hullPoints.add(value);
+            }
+            float[] points=new float[hullPoints.size()];
+            for(int i=0;i<points.length;i++)points[i]=hullPoints.get(i);
+            float[] outline=convexHull(points);
+            if(outline==null||outline.length<6)outline=parts.get(0);
+            // Keep each alpha run as an independent convex piece. The broad outline
+            // is only the Body's fallback polygon; contacts use the pieces array.
+            bAlphaLastPieceCount=parts.size();
+            return parts.toArray(new float[0][]);
+        }
+        private int bAlphaLastPieceCount;
+
         private float[] transformPolygon(Body body,float[] local) {
             float[] out=new float[local.length];
             double rad=Math.toRadians(body.rotation);
@@ -1444,7 +1511,16 @@ public final class PluginsActivity extends Activity {
 
         void setLayerBitmap(String id,Bitmap bitmap) {
             if(bitmap==null)return;
-            for(Body b:bodies)if(id.equals(b.targetLayerId)){b.bitmap=bitmap;break;}
+            for(Body b:bodies)if(id.equals(b.targetLayerId)){
+                b.bitmap=bitmap;
+                if(b.hitboxType==0&&b.shapePath==null){
+                    applyHitboxGeometry(b);
+                    liveSession=null;
+                    if(selected>=0&&selected<bodies.size()&&bodies.get(selected)==b&&status!=null)
+                        status.setText("Alpha-silhouette collider · "+b.targetLayerName);
+                }
+                break;
+            }
         }
 
         List<String> targetLayerIds() {
@@ -1833,8 +1909,20 @@ public final class PluginsActivity extends Activity {
             if(b==null)return;
             float width=b.halfW*2f,height=b.halfH*2f;
             if(b.hitboxType==0){
-                b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
-                b.localConvexParts=buildLocalCollisionParts(b.shapePath,width,height);
+                if(b.shapePath!=null){
+                    b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
+                    b.localConvexParts=buildLocalCollisionParts(b.shapePath,width,height);
+                } else if(b.bitmap!=null) {
+                    b.localConvexParts=buildAlphaCollisionParts(b.bitmap,width,height);
+                    List<Float> points=new ArrayList<>();
+                    for(float[] part:b.localConvexParts)for(float value:part)points.add(value);
+                    float[] all=new float[points.size()];
+                    for(int i=0;i<all.length;i++)all[i]=points.get(i);
+                    b.localPolygon=convexHull(all);
+                } else {
+                    b.localPolygon=buildLocalCollisionPolygon(null,width,height);
+                    b.localConvexParts=buildLocalCollisionParts(null,width,height);
+                }
             } else if(b.hitboxType==1){
                 b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,b.halfW,b.halfH,-b.halfW,b.halfH};
                 b.localConvexParts=new float[][]{b.localPolygon};
