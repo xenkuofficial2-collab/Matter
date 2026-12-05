@@ -74,6 +74,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import xml.etree.ElementTree as ET
           p = Path("work/keyflaw-decoded/AndroidManifest.xml")
           s = p.read_text(encoding="utf-8")
           for attr in ("name", "targetActivity", "parentActivityName"):
@@ -159,6 +160,7 @@ jobs:
           old_provider = 'const-string v0, "com.ryn.keyflaw"'
           if old_provider not in gs:
               raise SystemExit("Original FileProvider authority string not found")
+          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.matterae/", 1)
           gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.matterae"', 1), encoding="utf-8")
           suite_files = list(Path("work/keyflaw-decoded").glob("smali*/**/SuiteManager.smali"))
           if len(suite_files) != 1:
