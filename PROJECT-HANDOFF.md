@@ -156,3 +156,10 @@ Build trigger note: after the documentation commit for the animator batch, run a
 
 - Current "High-quality video export" preference is stored in plugin-registry SharedPreferences and is read by one hooked H.264 MediaFormat factory. It raises the requested bitrate floor; it is not yet a global app-wide export policy and cannot restore detail lost before encoding or guarantee preview/export parity.
 - Keep this scoped as a follow-up after the project-open/create crash is verified. A true app-wide setting must be applied consistently to every video export path, with the same preference and clear resolution/FPS/bitrate behavior.
+
+
+## Follow-up correction: wide Smali register encoding (2026-12-05)
+
+- Build #66 failed during Smali assembly, before APK creation. The failure was not a new app/runtime crash: `move-object/from16` only permits an 8-bit destination register and ordinary `invoke-static` only permits 4-bit argument registers. The allocated temporary locals `v280-v283` exceeded those instruction encodings.
+- Corrected the injected bridge to use `move-object/16` for destinations `v280-v283`, and `invoke-static/range {v280 .. v280}` for the composition bind call. The four-register range invocation remains valid.
+- Next validation gate is a successful DEX assemble/build, followed by device testing of opening and creating a project. The original VerifyError is not yet confirmed fixed on-device.
