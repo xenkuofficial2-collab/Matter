@@ -378,9 +378,9 @@ public final class MatterMotionEngineSelfTest {
                 .settings(0f,500f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
         MatterMotionEngine.Body dormant=new MatterMotionEngine.Body("dormant",100f,60f,10f,10f);
         dormant.newtonType=MatterMotionEngine.NEWTON_DORMANT;
-        MatterMotionEngine.Body pusher=new MatterMotionEngine.Body("dormant-pusher",75f,60f,10f,10f);
-        pusher.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;pusher.vx=400f;
-        dormantWorld.addBody(dormant).addBody(pusher);
+        MatterMotionEngine.Body dormantPusher=new MatterMotionEngine.Body("dormant-pusher",75f,60f,10f,10f);
+        dormantPusher.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;dormantPusher.vx=400f;
+        dormantWorld.addBody(dormant).addBody(dormantPusher);
         for(int i=0;i<5;i++)dormantWorld.stepFrame(1f/60f);
         check(dormant.dormantAwake,"dormant body did not activate on physical collision");
         check(dormant.y>60f,"activated dormant body did not begin responding to gravity");
@@ -409,13 +409,13 @@ public final class MatterMotionEngineSelfTest {
 
         MatterMotionEngine.World triggerWorld=new MatterMotionEngine.World(300f,200f)
                 .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
-        MatterMotionEngine.Body sensor=new MatterMotionEngine.Body("tripwire",100f,100f,30f,30f);
-        sensor.sensor=true;
+        MatterMotionEngine.Body tripwireBody=new MatterMotionEngine.Body("tripwire",100f,100f,30f,30f);
+        tripwireBody.sensor=true;
         MatterMotionEngine.Body triggered=new MatterMotionEngine.Body("triggered",100f,100f,8f,8f);
         triggered.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
         triggered.triggerSensorId="tripwire";
         triggered.vx=20f;
-        triggerWorld.addBody(sensor).addBody(triggered);
+        triggerWorld.addBody(tripwireBody).addBody(triggered);
         triggerWorld.stepFrame(1f/60f);
         check(triggered.triggerActive,"triggermatic body did not activate from its designated sensor");
 
