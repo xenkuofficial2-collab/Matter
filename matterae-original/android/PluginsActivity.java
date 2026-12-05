@@ -1018,6 +1018,16 @@ public final class PluginsActivity extends Activity {
                 if(layerHitboxControl!=null)layerHitboxControl.setEnabled(false);
                 if(layerModeControl!=null)layerModeControl.setEnabled(false);
                 if(layerGroupControl!=null)layerGroupControl.setEnabled(false);
+                if(layerNewtonTypeControl!=null)layerNewtonTypeControl.setEnabled(false);
+                if(layerNewtonGravityControl!=null)layerNewtonGravityControl.setEnabled(false);
+                if(layerAngularDampingControl!=null)layerAngularDampingControl.setEnabled(false);
+                if(layerAematicTensionControl!=null)layerAematicTensionControl.setEnabled(false);
+                if(layerAematicDampingControl!=null)layerAematicDampingControl.setEnabled(false);
+                if(layerFixedRotationControl!=null)layerFixedRotationControl.setEnabled(false);
+                if(layerExportContactsControl!=null)layerExportContactsControl.setEnabled(false);
+                if(layerTeleportableControl!=null)layerTeleportableControl.setEnabled(false);
+                if(layerTriggerSensorControl!=null)layerTriggerSensorControl.setEnabled(false);
+                if(layerTriggerLoopControl!=null)layerTriggerLoopControl.setEnabled(false);
                 return;
             }
             Body body=world.bodies.get(world.selected);
@@ -1040,6 +1050,27 @@ public final class PluginsActivity extends Activity {
             layerHitboxControl.setEnabled(true);layerHitboxControl.setSelection(Math.max(0,Math.min(4,body.hitboxType)));
             layerModeControl.setEnabled(true);layerModeControl.setSelection(Math.max(0,Math.min(4,body.mode)));
             layerGroupControl.setEnabled(true);layerGroupControl.setSelection(Math.max(0,Math.min(8,body.group)));
+            int[] newtonUiTypes={-1,MatterMotionEngine.NEWTON_DYNAMIC,MatterMotionEngine.NEWTON_STATIC,
+                MatterMotionEngine.NEWTON_KINEMATIC,MatterMotionEngine.NEWTON_DORMANT,
+                MatterMotionEngine.NEWTON_AEMATIC,MatterMotionEngine.NEWTON_DEAD,MatterMotionEngine.NEWTON_TRIGGERMATIC};
+            if(layerNewtonTypeControl!=null){
+                layerNewtonTypeControl.setEnabled(true);
+                int newtonUiIndex=0;for(int i=0;i<newtonUiTypes.length;i++)if(newtonUiTypes[i]==body.newtonType){newtonUiIndex=i;break;}
+                layerNewtonTypeControl.setSelection(newtonUiIndex);
+            }
+            if(layerNewtonGravityControl!=null){layerNewtonGravityControl.setEnabled(true);layerNewtonGravityControl.setProgress(Math.max(0,Math.min(400,Math.round(200+body.gravityScale*100f))));}
+            if(layerAngularDampingControl!=null){layerAngularDampingControl.setEnabled(true);layerAngularDampingControl.setProgress(Math.max(0,Math.min(100,Math.round(body.angularDamping*100f))));}
+            if(layerAematicTensionControl!=null){layerAematicTensionControl.setEnabled(true);layerAematicTensionControl.setProgress(Math.max(0,Math.min(200,Math.round(body.aematicTension*100f))));}
+            if(layerAematicDampingControl!=null){layerAematicDampingControl.setEnabled(true);layerAematicDampingControl.setProgress(Math.max(0,Math.min(200,Math.round(body.aematicDamping*100f))));}
+            if(layerFixedRotationControl!=null){layerFixedRotationControl.setEnabled(true);layerFixedRotationControl.setChecked(body.fixedRotation);}
+            if(layerExportContactsControl!=null){layerExportContactsControl.setEnabled(true);layerExportContactsControl.setChecked(body.exportContacts);}
+            if(layerTeleportableControl!=null){layerTeleportableControl.setEnabled(true);layerTeleportableControl.setChecked(body.teleportable);}
+            if(layerTriggerSensorControl!=null){
+                layerTriggerSensorControl.setEnabled(true);int triggerIndex=0;
+                if(body.triggerSensorId!=null)for(int i=0;i<projectLayers.size();i++)if(body.triggerSensorId.equals(projectLayers.get(i).id)){triggerIndex=i+1;break;}
+                layerTriggerSensorControl.setSelection(triggerIndex);
+            }
+            if(layerTriggerLoopControl!=null){layerTriggerLoopControl.setEnabled(true);layerTriggerLoopControl.setSelection(Math.max(0,Math.min(3,body.triggerLoopType)));}
         } finally { syncingLayerControls=false; }
     }
 
