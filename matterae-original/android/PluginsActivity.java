@@ -60,7 +60,7 @@ public final class PluginsActivity extends Activity {
         section("INSTALLED");
         LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(14),dp(12),dp(14),dp(12));card.setBackgroundColor(0xff1b2532);
         TextView name=label("Matter Motion",19,0xffffffff);name.setTypeface(null,1);card.addView(name);
-        card.addView(label("Physics-based motion editor · live preview · collision controls · keyframe export",13,0xffbac6d4));
+        card.addView(label("Physics editor · live preview · collision controls · native timeline bake + undo · streamed export",13,0xffbac6d4));
         TextView meta=label("BUILT-IN  ·  v0.1.0  ·  ENABLED",11,0xff77d6ad);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(8);card.addView(meta,mp);
         android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
         boolean enabled=prefs.getBoolean("matter-motion.enabled",true);
@@ -73,7 +73,7 @@ public final class PluginsActivity extends Activity {
         section("LIVE KEYFLAW PROJECT");
         root.addView(label(MatterMotionBridge.compositionSummary(),13,0xffaab6c5));
         root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
-        section("PLUGIN HOST");root.addView(label("Built-in plugins use a versioned host bridge. External code packages are not executed automatically. Project selection is detected; native timeline writing is still being completed.",13,0xffaab6c5));
+        section("PLUGIN HOST");root.addView(label("Built-in plugins use a versioned host bridge. External code packages are not executed automatically. Uses Keyflaw's existing keyframe importer; a plugin-level rollback is available for the latest bake.",13,0xffaab6c5));
         root.addView(action("Back to Keyflaw",this::finish));
     }
     private void physics() {
@@ -86,7 +86,7 @@ public final class PluginsActivity extends Activity {
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){if(u){world.previewAtFrame(n);timelineLabel.setText("Frame "+n+" · "+String.format(java.util.Locale.US,"%.2f s",n/60.0));}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
         root.addView(timeline);
         root.addView(action("Bake into Keyflaw native timeline",this::bakeNative));
-        undoNativeButton=action("Undo last native bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());root.addView(undoNativeButton);
+        undoNativeButton=action("Undo last plugin bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());root.addView(undoNativeButton);
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         row.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Simulating":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Reset",()->{world.reset();status.setText("Reset");}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
@@ -110,6 +110,7 @@ public final class PluginsActivity extends Activity {
         root.addView(action("Back to plugins",this::home));
     }
     private void export() {
+        if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
         if(exportThread!=null&&exportThread.isAlive()){status.setText("A bake is already running");return;}
         try {
             final double seconds=Double.parseDouble(duration.getText().toString().trim());
@@ -148,6 +149,7 @@ public final class PluginsActivity extends Activity {
         } catch(Exception ex) { status.setText("Export failed: "+ex.getMessage()); }
     }
     private void bakeNative() {
+        if(exportThread!=null&&exportThread.isAlive()){status.setText("Wait for the interchange export to finish");return;}
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
         if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous native bake before creating another");return;}
         try {
@@ -159,7 +161,7 @@ public final class PluginsActivity extends Activity {
             final double seconds=Double.parseDouble(duration.getText().toString().trim());
             if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
             final int frames=(int)Math.ceil(seconds*60.0),samples=frames+1;
-            long estimate=(long)samples*count*128L;
+            long estimate=(long)samples*count*512L;
             Runtime runtime=Runtime.getRuntime();
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
             if(estimate>available/2L)throw new IllegalStateException("This native bake needs more memory than is safely available. Use the streaming JSON export for this duration.");
@@ -183,6 +185,7 @@ public final class PluginsActivity extends Activity {
                     }
                     if(cancelExport)throw new Exception("Bake cancelled");
                     runOnUiThread(()->{
+                        if(cancelExport){status.setText("Native bake cancelled");return;}
                         try {
                             int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys);
                             status.setText("Baked native position/rotation tracks to "+baked+" Keyflaw layer(s)");
