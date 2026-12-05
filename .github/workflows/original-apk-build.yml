@@ -215,7 +215,7 @@ jobs:
               "    move-object/16 v282, v8",
               "    move-object/16 v283, v28",
               "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
-              "    move-object/from16 v280, v19",
+              "    move-object/16 v280, v19",
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
           ])
           if bind_call not in hs:
