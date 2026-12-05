@@ -51,7 +51,10 @@ jobs:
           # and assets. Only discard the old APK signing block/files before re-signing.
           (
             cd recovered-apk
-            zip -q -r ../dist/keyflaw-unsigned.apk . -x 'META-INF/*'
+            zip -q -r -9 ../dist/keyflaw-unsigned.apk . -x 'META-INF/*'
+            # Native libraries remain uncompressed so Android can load them directly
+            # when the original manifest has extractNativeLibs=false.
+            zip -q -r -0 ../dist/keyflaw-unsigned.apk lib/
           )
           unzip -tq dist/keyflaw-unsigned.apk
           test "$(stat -c%s dist/keyflaw-unsigned.apk)" -gt 100000000
