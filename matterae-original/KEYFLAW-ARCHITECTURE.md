@@ -119,3 +119,14 @@ Physics and baking use composition pixels and the composition's FPS. The preview
 - Preserve full frame sampling at composition FPS and group baked native models under one root Matter Motion group. Do not thin/reduce keys.
 - Current duration inference is max visible root layer out-point because the bound composition value here exposes only width/height/FPS. It is not guaranteed to equal the original composition duration; future bridge work should bind the real composition duration.
 - Remaining parity gap: collision is still simplified axis-aligned bounds, not MatterAE's exact polygon/concave Matter.js geometry. Kinematic source animation, animated alpha/deform colliders, constraint types, full animator catalogue, Shape Studio and persistence need further implementation and device tests.
+
+
+## Build #95 implementation snapshot
+
+The Matter Motion bridge now consumes Keyflaw's actual root timeline list and recursively descends into native GROUP/CWUidU child lists. It maps Keyflaw source classes including `U1bO46f` parametric shapes, `sqNQyj4` vector paths, `iiIXfGJZC` solids, image/video and text; scale-store percentage values are normalized before preview sizing. A black comp canvas and anchor-aware composition-pixel coordinate conversion are in place.
+
+Pre-compose uses Keyflaw's Compose-aware `v61bO` mutable lists for parent and child collections, calls Keyflaw's native group factory, then uses the data-class copy method to rename the default `Scene N` to `Matter Motion`. It preserves child layer models and their native keyframe tracks under one group row. Plugin Undo restores original tracks and re-inserts children at their original indices.
+
+Physics currently uses sampled Path contours and a SAT manifold for convex bodies, simple impulse/friction response, axis-aligned composition walls with rotated bounds, gravity X/Y and scale, bounce, dynamic/static friction, air drag, time scale, wind X/Y, a few world presets and collision markers. It is not yet the full Matter.js/poly-decomp engine: concave contours, holes, compound bodies and complex contact manifolds need decomposition/solver work. Kinematic release, complete animator controls, collision filters, constraints, sensor triggers, animated alpha colliders and Shape Studio remain parity gaps.
+
+The active composition's exact duration is not available from the hooked editor object; current UI rounds the largest visible layer out-point up to seconds. Build #95 passed compile, APK signing and resource alignment. Physical Android 12 runtime verification remains pending.
