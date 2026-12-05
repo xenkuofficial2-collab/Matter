@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Path;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Bitmap;
@@ -130,7 +132,9 @@ public final class PluginsActivity extends Activity {
         projectLayers=MatterMotionBridge.projectLayers();
         activeLayerIds.clear();
         for(String id: MatterMotionBridge.selectedLayerIds()) activeLayerIds.add(id);
-        if(activeLayerIds.isEmpty() && projectLayers.size()==1) activeLayerIds.add(projectLayers.get(0).id);
+        // Keyflaw's separate effect-sheet selection can be empty while the editor has
+        // an open composition. Start with every real root timeline layer instead.
+        if(activeLayerIds.isEmpty()) for(MatterMotionBridge.ProjectLayer layer:projectLayers) activeLayerIds.add(layer.id);
 
         page("Matter Motion","Select real project layers. The preview starts empty when no project layers are connected.");
         LinearLayout stage=panel();
@@ -248,7 +252,10 @@ public final class PluginsActivity extends Activity {
             row.setPadding(dp(12),dp(9),dp(10),dp(9));row.setBackground(rounded(active?0xff283344:0xff111925,18,active?0xff806253:0xff263448));
             LinearLayout textCol=new LinearLayout(this);textCol.setOrientation(1);
             TextView title=label(layer.name,14,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
-            TextView id=label(layer.id,9,0xff8292a6);textCol.addView(title);textCol.addView(id);
+            String kind=layer.layerType==null||layer.layerType.isEmpty()?"LAYER":layer.layerType;
+            String preview=layer.previewSupported?"LIVE SOURCE":"COLLIDER / UNSUPPORTED SOURCE";
+            TextView id=label(kind+"  ·  "+preview,9,layer.previewSupported?0xffb3c4d5:0xffd1a58f);
+            textCol.addView(title);textCol.addView(id);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
             TextView mark=label(active?"✓":"+",18,active?0xfff6d8c8:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
             mark.setBackground(rounded(active?0xffa46f5d:0xff29384b,24,0xff6e7e91));
@@ -399,8 +406,11 @@ public final class PluginsActivity extends Activity {
                         times[frame]=Math.round(frame*1000.0/fps);
                         for(int body=0;body<count;body++) {
                             // Motion is simulated and stored in composition pixel space.
-                            xs[body][frame]=state.get(body).x;
-                            ys[body][frame]=state.get(body).y;
+                            Body sample=state.get(body);
+                            // Keyflaw stores layer position at the native top-left/anchor
+                            // origin. Convert the physics visual centre back to that origin.
+                            xs[body][frame]=sample.x-sample.nativeOffsetX;
+                            ys[body][frame]=sample.y-sample.nativeOffsetY;
                         }
                         if(frame<frames)world.simulateStep(state,1f/fps,compWidth,compHeight,compHeight,g,e,linked,linkDistance);
                         if(frame%Math.max(1,fps*2)==0){final int current=frame;runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+current+" / "+frames);});}
@@ -439,18 +449,25 @@ public final class PluginsActivity extends Activity {
 
     private static final class Body {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,animatorTime;
-        boolean box=true,sensor,collided;
-        int mode=0,group=1,animatorMask;
+        // Offset between Keyflaw's native top-left/anchor translation and the
+        // visual centre used by the physics solver.
+        float nativeOffsetX,nativeOffsetY;
+        boolean box=true,sensor,collided,outlineOnly,flipX,flipY;
+        int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
+        Path shapePath;
         Body(float x,float y,float halfW,float halfH,int group) {
             this.x=x;this.y=y;this.halfW=halfW;this.halfH=halfH;this.r=Math.max(halfW,halfH);this.group=group;sx=x;sy=y;
         }
         Body copy() {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
-            b.box=box;b.sensor=sensor;b.collided=collided;b.targetLayerId=targetLayerId;
-            b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;b.bitmap=bitmap;
+            b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
+            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;
+            b.fillColor=fillColor;b.targetLayerId=targetLayerId;
+            b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
+            b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
             return b;
         }
     }
@@ -474,15 +491,32 @@ public final class PluginsActivity extends Activity {
             bodies.clear();selected=-1;time=0;acc=0;last=0;
             for(MatterMotionBridge.ProjectLayer layer:layers) {
                 if(layer==null||layer.id==null)continue;
-                float x=Float.isNaN(layer.x)?compW*.5f:layer.x;
-                float y=Float.isNaN(layer.y)?compH*.5f:layer.y;
-                float width=layer.width*Math.max(.01f,Math.abs(layer.scaleX));
-                float height=layer.height*Math.max(.01f,Math.abs(layer.scaleY));
-                if(width<=0)width=compW*.08f;
-                if(height<=0)height=compH*.08f;
-                width=Math.min(compW,Math.max(8f,width));height=Math.min(compH,Math.max(8f,height));
-                Body body=new Body(x,y,width*.5f,height*.5f,1);
+                float sourceW=Math.max(0f,layer.width),sourceH=Math.max(0f,layer.height);
+                float sx=layer.scaleX,sy=layer.scaleY;
+                float width=sourceW*Math.abs(sx),height=sourceH*Math.abs(sy);
+                if(width<2f||height<2f) {
+                    // No fake 8%-of-comp bodies: layers without known visual bounds stay
+                    // in the layer list but aren't sent into the physics solver.
+                    continue;
+                }
+                width=Math.max(2f,width);height=Math.max(2f,height);
+                float anchorX=layer.anchorX,anchorY=layer.anchorY;
+                if(Float.isNaN(anchorX)||Float.isInfinite(anchorX))anchorX=.5f;
+                if(Float.isNaN(anchorY)||Float.isInfinite(anchorY))anchorY=.5f;
+                float dx=(.5f-anchorX)*sourceW,dy=(.5f-anchorY)*sourceH;
+                double rad=Math.toRadians(layer.rotation);
+                float cos=(float)Math.cos(rad),sin=(float)Math.sin(rad);
+                float offsetX=anchorX*sourceW+cos*sx*dx-sin*sy*dy;
+                float offsetY=anchorY*sourceH+sin*sx*dx+cos*sy*dy;
+                float originX=Float.isNaN(layer.x)?compW*.5f:layer.x;
+                float originY=Float.isNaN(layer.y)?compH*.5f:layer.y;
+                float centerX=originX+offsetX,centerY=originY+offsetY;
+                Body body=new Body(centerX,centerY,width*.5f,height*.5f,1);
                 body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
+                body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;body.sx=centerX;body.sy=centerY;
+                body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
+                body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
+                body.outlineOnly=!layer.previewSupported;
                 bodies.add(body);
             }
             running=true;invalidate();
@@ -537,20 +571,51 @@ public final class PluginsActivity extends Activity {
                 float cx=fitLeft+b.x*fitScale,cy=fitTop+b.y*fitScale;
                 float hw=b.halfW*fitScale,hh=b.halfH*fitScale;
                 RectF rect=new RectF(cx-hw,cy-hh,cx+hw,cy+hh);
-                canvas.save();canvas.rotate(b.rotation,cx,cy);
+                canvas.save();canvas.rotate(b.rotation,cx,cy);canvas.scale(b.flipX?-1f:1f,b.flipY?-1f:1f,cx,cy);
+                boolean drewSource=false;
                 if(b.bitmap!=null&&!b.bitmap.isRecycled()) {
-                    p.setAlpha(255);p.setStyle(Paint.Style.FILL);canvas.drawBitmap(b.bitmap,null,rect,p);
-                } else {
-                    p.setStyle(Paint.Style.FILL);p.setColor(b.sensor?0xffa980c8:0xff71869f);
-                    canvas.drawRoundRect(rect,dp(4),dp(4),p);
-                    p.setColor(0xfff4f0eb);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.CENTER);
-                    String title=b.displayText!=null&&!b.displayText.isEmpty()?b.displayText:(b.targetLayerName==null?"Layer":b.targetLayerName);
-                    if(title.length()>20)title=title.substring(0,19)+"…";
-                    canvas.drawText(title,cx,cy+dp(4),p);
+                    p.setAlpha(255);p.setStyle(Paint.Style.FILL);p.setColor(0xffffffff);
+                    canvas.drawBitmap(b.bitmap,null,rect,p);drewSource=true;
+                } else if(b.shapePath!=null) {
+                    Path nativePath=new Path(b.shapePath);
+                    RectF pathBounds=new RectF();nativePath.computeBounds(pathBounds,true);
+                    if(pathBounds.width()>0&&pathBounds.height()>0) {
+                        Matrix map=new Matrix();
+                        map.setRectToRect(pathBounds,rect,Matrix.ScaleToFit.FILL);
+                        nativePath.transform(map);
+                        p.setStyle(Paint.Style.FILL);p.setColor(b.fillColor);p.setAlpha(255);
+                        canvas.drawPath(nativePath,p);drewSource=true;
+                    }
+                } else if(b.displayText!=null&&!b.displayText.isEmpty()) {
+                    p.setStyle(Paint.Style.FILL);p.setColor(b.fillColor);p.setTextAlign(Paint.Align.CENTER);
+                    p.setTextSize(Math.max(dp(11),Math.min(dp(28),b.halfH*fitScale*1.05f)));
+                    String text=b.displayText.replace('\n',' ').trim();
+                    if(text.length()>30)text=text.substring(0,29)+"…";
+                    Paint.FontMetrics fm=p.getFontMetrics();
+                    canvas.drawText(text,cx,cy-(fm.ascent+fm.descent)*.5f,p);drewSource=true;
+                } else if(!b.outlineOnly && b.fillColor!=0) {
+                    // Native solid/vector fills use the layer's real style colour.
+                    p.setStyle(Paint.Style.FILL);p.setColor(b.fillColor);
+                    canvas.drawRect(rect,p);drewSource=true;
+                }
+
+                if(!drewSource) {
+                    // Unsupported media is never represented by a fake filled box.
+                    // Keep a neutral dashed collider outline so the source layer is
+                    // still selectable and its physics bounds remain visible.
+                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1.5f));
+                    p.setColor(b.sensor?0xffbd91d8:0xff9cabbc);
+                    p.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(5),dp(4)},0));
+                    canvas.drawRect(rect,p);p.setPathEffect(null);
+                    p.setStyle(Paint.Style.FILL);p.setTextSize(dp(9));p.setTextAlign(Paint.Align.CENTER);
+                    p.setColor(0xffdfe6ee);
+                    String title=b.targetLayerName==null?"Layer":b.targetLayerName;
+                    if(title.length()>18)title=title.substring(0,17)+"…";
+                    canvas.drawText(title,cx,Math.max(fitTop+dp(10),cy),p);
                 }
                 canvas.restore();
                 if(i==selected) {
-                    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
+                    p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
                     canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
                 }
             }
