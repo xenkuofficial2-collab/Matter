@@ -933,6 +933,29 @@ public final class PluginsActivity extends Activity {
             invalidate();
         }
 
+        private void applyKinematicScale(Body body,MatterMotionEngine.Body target,float scaleX,float scaleY) {
+            float previousX=body.nativeScaleX,previousY=body.nativeScaleY;
+            float ratioX=Math.abs(previousX)<.0001f?1f:Math.abs(scaleX/previousX);
+            float ratioY=Math.abs(previousY)<.0001f?1f:Math.abs(scaleY/previousY);
+            ratioX=Math.max(.001f,Math.min(100f,ratioX));
+            ratioY=Math.max(.001f,Math.min(100f,ratioY));
+            if(Math.abs(ratioX-1f)>.0001f||Math.abs(ratioY-1f)>.0001f) {
+                if(body.localPolygon!=null)for(int i=0;i<body.localPolygon.length;i+=2) {
+                    body.localPolygon[i]*=ratioX;body.localPolygon[i+1]*=ratioY;
+                }
+                if(body.localConvexParts!=null)for(float[] part:body.localConvexParts) {
+                    if(part!=null)for(int i=0;i<part.length;i+=2){part[i]*=ratioX;part[i+1]*=ratioY;}
+                }
+                body.halfW=Math.max(.5f,body.halfW*ratioX);
+                body.halfH=Math.max(.5f,body.halfH*ratioY);
+                body.r=Math.max(body.halfW,body.halfH);
+                target.halfWidth=body.halfW;target.halfHeight=body.halfH;
+                target.setPolygon(body.localPolygon,body.localConvexParts);
+            }
+            body.flipX=scaleX<0f;body.flipY=scaleY<0f;
+            body.nativeScaleX=scaleX;body.nativeScaleY=scaleY;
+        }
+
         private void updateNativeAnchorOffset(Body body,float rotation) {
             float dx=(.5f-body.nativeAnchorX)*body.nativeWidth*body.nativeScaleX;
             float dy=(.5f-body.nativeAnchorY)*body.nativeHeight*body.nativeScaleY;
@@ -1508,6 +1531,11 @@ public final class PluginsActivity extends Activity {
                                 source.targetLayerId,"uRBL19FxQ",sampleTime,source.nativeY);
                         float nextRotation=MatterMotionBridge.sampleAnimatedTransform(
                                 source.targetLayerId,"SZCC6Zxc",sampleTime,source.rotation);
+                        float nextScaleX=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"MT6KOG0",sampleTime,source.nativeScaleX*100f)/100f;
+                        float nextScaleY=MatterMotionBridge.sampleAnimatedTransform(
+                                source.targetLayerId,"rdC00KvZj",sampleTime,source.nativeScaleY*100f)/100f;
+                        applyKinematicScale(source,target,nextScaleX,nextScaleY);
                         float nextAnchorX=MatterMotionBridge.sampleAnimatedTransform(
                                 source.targetLayerId,"iGD7XdLA2",sampleTime,source.nativeAnchorX*100f)/100f;
                         float nextAnchorY=MatterMotionBridge.sampleAnimatedTransform(
