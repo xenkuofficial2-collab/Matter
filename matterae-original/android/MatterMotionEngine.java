@@ -63,9 +63,11 @@ public final class MatterMotionEngine {
         public void setPolygon(float[] vertices, float[][] parts) {
             if (vertices == null || vertices.length < 6) return;
             polygon = vertices.clone();
-            unitInertia = polygonUnitInertia(polygon);
-            if (parts == null || parts.length == 0) convexParts = new float[][] { polygon };
-            else {
+            if (parts == null || parts.length == 0) {
+                convexParts = new float[][] { polygon };
+                unitInertia = polygonUnitInertia(polygon);
+            } else {
+                unitInertia = compoundPolygonUnitInertia(parts, polygon);
                 convexParts = new float[parts.length][];
                 for (int i = 0; i < parts.length; i++)
                     convexParts[i] = parts[i] == null ? null : parts[i].clone();
@@ -407,7 +409,7 @@ public final class MatterMotionEngine {
 
         private void solveBounds() {
             for (Body b : bodies) {
-                if (!b.enabled || b.mode == 1 || (b.mode == 2 && b.sleeping) || b.mode == 4) continue;
+                if (!b.enabled || b.mode == 1 || b.sleeping || b.mode == 4) continue;
                 float[][] parts = worldParts(b);
                 solveBoundary(b, parts,  1f,  0f, 0f);
                 solveBoundary(b, parts, -1f,  0f, width);
@@ -609,6 +611,34 @@ public final class MatterMotionEngine {
         }
     }
 
+
+    /**
+     * Combine disjoint convex pieces into one polar moment about the body origin.
+     * This keeps compound/multi-contour artwork from inheriting the inertia of only
+     * its first contour.
+     */
+    private static float compoundPolygonUnitInertia(float[][] parts,float[] fallback) {
+        double totalArea=0d,totalMoment=0d;
+        if(parts!=null)for(float[] vertices:parts) {
+            if(vertices==null||vertices.length<6)continue;
+            double twiceArea=0d,inertiaNumerator=0d;
+            int count=vertices.length/2;
+            for(int i=0;i<count;i++) {
+                int j=(i+1)%count;
+                double x0=vertices[i*2],y0=vertices[i*2+1];
+                double x1=vertices[j*2],y1=vertices[j*2+1];
+                double cross=x0*y1-x1*y0;
+                twiceArea+=cross;
+                inertiaNumerator+=cross*(x0*x0+x0*x1+x1*x1+y0*y0+y0*y1+y1*y1);
+            }
+            double area=Math.abs(twiceArea)*.5d;
+            if(area<1e-7d)continue;
+            totalArea+=area;
+            totalMoment+=Math.abs(inertiaNumerator)/12d;
+        }
+        if(totalArea<1e-7d)return polygonUnitInertia(fallback);
+        return (float)Math.max(.001d,totalMoment/totalArea);
+    }
 
     private static float polygonUnitInertia(float[] vertices) {
         if (vertices == null || vertices.length < 6) return .001f;
