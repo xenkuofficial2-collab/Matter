@@ -48,6 +48,7 @@ public final class MatterMotionEngine {
     public static final int NEWTON_AEMATIC = 4;
     public static final int NEWTON_DEAD = 5;
     public static final int NEWTON_TRIGGERMATIC = 6;
+    public static final int NEWTON_INACTIVE = 7;
 
     public static final class Body {
         public final String id;
@@ -111,12 +112,13 @@ public final class MatterMotionEngine {
             switch (mode) {
                 case 1: return NEWTON_STATIC;
                 case 3: return NEWTON_KINEMATIC;
-                case 4: return NEWTON_DEAD;
+                case 4: return NEWTON_INACTIVE;
                 default: return NEWTON_DYNAMIC;
             }
         }
 
         public boolean isDead() { return physicsType() == NEWTON_DEAD; }
+        public boolean isInactive() { return physicsType() == NEWTON_INACTIVE; }
 
         public boolean isKinematic() { return physicsType() == NEWTON_KINEMATIC; }
 
@@ -135,7 +137,8 @@ public final class MatterMotionEngine {
 
         float inverseMass() {
             int type = physicsType();
-            if (!enabled || type == NEWTON_STATIC || type == NEWTON_KINEMATIC || type == NEWTON_DEAD) return 0f;
+            if (!enabled || type == NEWTON_STATIC || type == NEWTON_KINEMATIC
+                    || type == NEWTON_DEAD || type == NEWTON_INACTIVE) return 0f;
             if ((type == NEWTON_DORMANT || type == NEWTON_TRIGGERMATIC)
                     && dormantStaticBeforeCollision && !isDynamicActive()) return 0f;
             if (sleeping) return 0f;
@@ -364,12 +367,13 @@ public final class MatterMotionEngine {
         private void stepFixed(float dt) {
             float damping = (float)Math.pow(Math.max(.001f, 1f - airFriction), dt * 60f);
             for (Body b : bodies) {
-                if (!b.enabled || b.isDead()) continue;
+                if (!b.enabled || b.isInactive()) continue;
                 int bodyType=b.physicsType();
                 boolean dormant=b.isDormant()&&!b.isDynamicActive();
                 boolean dynamic=b.isDynamicActive()&&!b.sleeping;
                 boolean kinematic=b.isKinematic();
-                if (!dynamic && !kinematic) continue;
+                boolean passiveDeadMotion=b.isDead();
+                if (!dynamic && !kinematic && !passiveDeadMotion) continue;
                 b.animatorTime += dt;
                 if (dynamic) {
                     float amp = b.animatorAmplitude;
@@ -520,6 +524,9 @@ public final class MatterMotionEngine {
                 float distance = (float)Math.sqrt(dx * dx + dy * dy);
                 if (distance < EPSILON) distance = EPSILON;
                 float nx = dx / distance, ny = dy / distance;
+                if(c.type==ConstraintType.PISTON||c.type==ConstraintType.WHEEL){
+                    nx=-c.axisY;ny=c.axisX;
+                }
                 float error;
                 if (c.type == ConstraintType.PIN || c.type == ConstraintType.PIVOT) error = distance;
                 else if(c.type==ConstraintType.PISTON||c.type==ConstraintType.WHEEL) {
@@ -530,9 +537,10 @@ public final class MatterMotionEngine {
                     if(c.limitEnabled) {
                         float limited=clamp(along,c.minTranslation,c.maxTranslation);
                         if(Math.abs(along-limited)>EPSILON) {
-                            float correctionAlong=(along-limited)*c.stiffness/Math.max(EPSILON,total);
-                            if(invA>0f){a.x+=c.axisX*correctionAlong*invA;a.y+=c.axisY*correctionAlong*invA;}
-                            if(invB>0f){b.x-=c.axisX*correctionAlong*invB;b.y-=c.axisY*correctionAlong*invB;}
+                            float invSum=a.inverseMass()+b.inverseMass();
+                            float correctionAlong=(along-limited)*c.stiffness/Math.max(EPSILON,invSum);
+                            if(a.inverseMass()>0f){a.x+=c.axisX*correctionAlong*a.inverseMass();a.y+=c.axisY*correctionAlong*a.inverseMass();}
+                            if(b.inverseMass()>0f){b.x-=c.axisX*correctionAlong*b.inverseMass();b.y-=c.axisY*correctionAlong*b.inverseMass();}
                         }
                     }
                 } else if (c.type == ConstraintType.ROPE) { if (distance <= c.length) continue; error = distance - c.length; }
@@ -572,10 +580,10 @@ public final class MatterMotionEngine {
         private void solveContacts(float dt) {
             for (int i = 0; i < bodies.size(); i++) {
                 Body a = bodies.get(i);
-                if (!a.enabled || a.isDead()) continue;
+                if (!a.enabled || a.isDead() || a.isInactive()) continue;
                 for (int j = i + 1; j < bodies.size(); j++) {
                     Body b = bodies.get(j);
-                    if (!b.enabled || b.isDead() || !canCollide(a, b) || connectedWithoutCollision(a.id, b.id)) continue;
+                    if (!b.enabled || b.isDead() || b.isInactive() || !canCollide(a, b) || connectedWithoutCollision(a.id, b.id)) continue;
                     Contact contact = collide(a, b);
                     if (contact == null) continue;
                     a.collided = true; b.collided = true;
@@ -585,8 +593,8 @@ public final class MatterMotionEngine {
                         if(b.sensor)activateTriggerTargets(b.id,a);
                         continue;
                     }
-                    if(a.isDormant()){a.dormantAwake=true;a.wake();}
-                    if(b.isDormant()){b.dormantAwake=true;b.wake();}
+                    if(a.physicsType()==NEWTON_DORMANT){a.dormantAwake=true;a.wake();}
+                    if(b.physicsType()==NEWTON_DORMANT){b.dormantAwake=true;b.wake();}
                     if (a.sleeping && !b.sleeping && (b.inverseMass() > 0f || Math.abs(b.vx)+Math.abs(b.vy) > .001f)) a.wake();
                     if (b.sleeping && !a.sleeping && (a.inverseMass() > 0f || Math.abs(a.vx)+Math.abs(a.vy) > .001f)) b.wake();
                     resolveContact(a, b, contact);
@@ -668,7 +676,7 @@ public final class MatterMotionEngine {
         private void solveBounds() {
             for (Body b : bodies) {
                 if (!b.enabled || b.physicsType()==NEWTON_STATIC || b.physicsType()==NEWTON_KINEMATIC
-                        || b.isDead() || b.sleeping) continue;
+                        || b.isDead() || b.isInactive() || b.sleeping) continue;
                 float[][] parts = worldParts(b);
                 if(wallLeft)solveBoundary(b, parts,  1f,  0f, 0f);
                 if(wallRight)solveBoundary(b, parts, -1f,  0f, width);
@@ -760,7 +768,7 @@ public final class MatterMotionEngine {
                 float l = zone.x - zone.width * .5f, r = zone.x + zone.width * .5f;
                 float t = zone.y - zone.height * .5f, b = zone.y + zone.height * .5f;
                 for (Body body : bodies) {
-                    if (!body.enabled || body.isDead() || body.id.equals(zone.id)) continue;
+                    if (!body.enabled || body.isDead() || body.isInactive() || body.id.equals(zone.id)) continue;
                     float[] ext = rotatedExtents(body);
                     if (body.x + ext[0] < l || body.x - ext[0] > r || body.y + ext[1] < t || body.y - ext[1] > b) continue;
                     String pair = "zone:" + zone.id + "\u0000" + body.id;
@@ -779,15 +787,10 @@ public final class MatterMotionEngine {
                     Body target = byId.get(bodyId);
                     if (target != null) {
                         if(target.isDormant()){target.dormantAwake=true;target.wake();}
-                        for(SensorEvent candidate:sensorEvents) {
-                            if(candidate.type==SensorEventType.ENTER&&candidate.sensorId.equals(sensorId)) {
-                                // A zone may be selected as a triggermatic sensor by its stable ID.
-                                if(target.physicsType()==NEWTON_TRIGGERMATIC
-                                        &&(target.triggerSensorId==null||target.triggerSensorId.isEmpty()
-                                        ||target.triggerSensorId.equals(sensorId))) {
-                                    target.triggerActive=true;target.dormantAwake=true;target.wake();
-                                }
-                            }
+                        if(target.physicsType()==NEWTON_TRIGGERMATIC
+                                &&(target.triggerSensorId==null||target.triggerSensorId.isEmpty()
+                                ||target.triggerSensorId.equals(sensorId))) {
+                            target.triggerActive=true;target.dormantAwake=true;target.wake();
                         }
                     }
                 }
@@ -887,9 +890,6 @@ public final class MatterMotionEngine {
             return new float[] { c * body.halfWidth + s * body.halfHeight, s * body.halfWidth + c * body.halfHeight };
         }
     }
-
-        public List<Body> bodyByIdSnapshot(){return Collections.unmodifiableList(new ArrayList<>(bodies));}
-        public void clearSensorEvents(){sensorEvents.clear();}
 
     private static final class Contact {
         final float nx, ny, depth, px, py;
