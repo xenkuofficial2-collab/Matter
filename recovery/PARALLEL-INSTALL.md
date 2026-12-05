@@ -30,7 +30,10 @@ A newly signed APK will not be update-compatible with the original installation 
 
 ## Verification status
 
-- Source configuration updated to the new application ID.
+- Source configuration uses application ID `com.ryn.keyflaw.matterae`.
 - Namespace retained as the original package for class compatibility.
 - Launcher label changed to distinguish the second installation.
-- A clean Android build and device-level parallel-install test are still required.
+- [Android build workflow run 47506417306](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47506417306) passed all steps: SDK setup, Gradle assemble, package identity verification, and APK artifact upload.
+- The built APK's `aapt dump badging` output confirms `com.ryn.keyflaw.matterae`, versionCode 42, versionName 1.6.0, compile SDK 36.
+- Debug APK artifact ID: 15926289883; expires December 19, 2026.
+- The build is a recovery-shell APK with the new Plugin Center/request screen, **not a restored Keyflaw editor**. Device-level side-by-side installation and real editor/project runtime tests are still pending.
