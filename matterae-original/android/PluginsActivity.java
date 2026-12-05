@@ -298,57 +298,106 @@ public final class PluginsActivity extends Activity {
         } catch(Exception ex) { status.setText("Export failed: "+ex.getMessage()); }
     }
     private void bakeNative() {
-        if(exportThread!=null&&exportThread.isAlive()){status.setText("Wait for the interchange export to finish");return;}
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
-        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous native bake before creating another");return;}
+        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous bake before creating another");return;}
         try {
-            final List<String> selected=MatterMotionBridge.selectedLayerIds();
-            final int count=Math.min(selected.size(),world.bodies.size());
-            if(count==0)throw new IllegalStateException("Select one or more Keyflaw layers before baking");
+            final List<String> selected=world.targetLayerIds();
+            final int count=selected.size();
+            if(count==0)throw new IllegalStateException("Choose one or more real project layers above before baking");
             final int compWidth=MatterMotionBridge.compositionWidth(),compHeight=MatterMotionBridge.compositionHeight();
             if(compWidth<=0||compHeight<=0)throw new IllegalStateException("The active composition dimensions are unavailable");
             final double seconds=Double.parseDouble(duration.getText().toString().trim());
-            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
+            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds>120)throw new IllegalArgumentException("Enter a duration between 0 and 120 seconds");
             final int frames=(int)Math.ceil(seconds*60.0),samples=frames+1;
-            long estimate=(long)samples*count*512L;
+            long estimate=(long)samples*count*12L;
             Runtime runtime=Runtime.getRuntime();
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
-            if(estimate>available/2L)throw new IllegalStateException("This native bake needs more memory than is safely available. Use the streaming JSON export for this duration.");
+            if(estimate>available/2L)throw new IllegalStateException("This bake needs more memory than is safely available. Try a shorter duration or fewer layers.");
             world.reset();world.running=false;
             final List<Body> initial=world.copyBodies();
             final int width=Math.max(1,world.getWidth()),height=Math.max(1,world.getHeight());
             final float floor=height-dp(22),g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
-            final String[] layerIds=selected.subList(0,count).toArray(new String[0]);
-            cancelExport=false;status.setText("Simulating "+samples+" native keyframes for "+count+" layer(s)");
+            final String[] layerIds=selected.toArray(new String[0]);
+            cancelExport=false;
+            status.setText("Simulating motion · "+count+" layers");
             nativeBakeThread=new Thread(()->{
                 try {
-                    long[] times=new long[samples];float[][] xs=new float[count][samples],ys=new float[count][samples];
-                    List<Body> state=new ArrayList<>();for(Body b:initial)state.add(b.copy());
+                    long[] rawTimes=new long[samples];
+                    float[][] rawX=new float[count][samples],rawY=new float[count][samples];
+                    List<Body> state=new ArrayList<>();for(Body body:initial)state.add(body.copy());
                     for(int frame=0;frame<samples;frame++){
                         if(cancelExport)throw new Exception("Bake cancelled");
-                        times[frame]=Math.round(frame*1000.0/60.0);
-                        for(int body=0;body<count;body++){xs[body][frame]=state.get(body).x*compWidth;ys[body][frame]=state.get(body).y*compHeight;}
+                        rawTimes[frame]=Math.round(frame*1000.0/60.0);
+                        for(int body=0;body<count;body++){
+                            rawX[body][frame]=state.get(body).x*compWidth;
+                            rawY[body][frame]=state.get(body).y*compHeight;
+                        }
                         if(frame<frames)world.simulateStep(state,1f/60f,width,height,floor,g,e,linked,linkDistance);
-                        if(frame%120==0){final int current=frame;runOnUiThread(()->{if(!cancelExport)status.setText("Preparing native keyframes "+current+" / "+frames);});}
+                        if(frame%120==0){final int current=frame;runOnUiThread(()->{if(!cancelExport)status.setText("Simulating motion · "+current+" / "+frames);});}
                     }
                     if(cancelExport)throw new Exception("Bake cancelled");
+                    float tolerance=Math.max(2.0f,Math.max(compWidth,compHeight)*0.0012f);
+                    int[] keep=reduceKeyframes(rawTimes,rawX,rawY,tolerance);
+                    long[] times=new long[keep.length];
+                    float[][] xs=new float[count][keep.length],ys=new float[count][keep.length];
+                    for(int k=0;k<keep.length;k++){
+                        int source=keep[k];times[k]=rawTimes[source];
+                        for(int body=0;body<count;body++){xs[body][k]=rawX[body][source];ys[body][k]=rawY[body][source];}
+                    }
+                    final int reducedCount=keep.length;
                     runOnUiThread(()->{
-                        if(cancelExport){status.setText("Native bake cancelled");return;}
+                        if(cancelExport){status.setText("Bake cancelled");return;}
+                        status.setText("Writing "+reducedCount+" smart keys per layer · from "+samples+" samples");
+                    });
+                    if(cancelExport)throw new Exception("Bake cancelled");
+                    runOnUiThread(()->{
+                        if(cancelExport){status.setText("Bake cancelled");return;}
                         try {
                             int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys);
-                            status.setText("Baked native position/rotation tracks to "+baked+" Keyflaw layer(s)");
+                            status.setText("Baked "+baked+" layer(s) with "+reducedCount+" smart keys each (from "+samples+" samples)");
                             if(undoNativeButton!=null)undoNativeButton.setEnabled(true);
-                            Toast.makeText(this,"Native Keyflaw timeline updated. Plugin-level undo is available here.",Toast.LENGTH_LONG).show();
+                            Toast.makeText(this,"Motion baked to the selected layers with redundant keys removed. Undo is available here.",Toast.LENGTH_LONG).show();
                         } catch(Exception ex) { status.setText("Native bake failed: "+ex.getMessage()); }
                     });
                 } catch(Exception ex) {
-                    runOnUiThread(()->status.setText(cancelExport?"Native bake cancelled":"Native bake failed: "+ex.getMessage()));
+                    runOnUiThread(()->status.setText(cancelExport?"Bake cancelled":"Native bake failed: "+ex.getMessage()));
                 }
             },"MatterMotionNativeBake");
             nativeBakeThread.start();
         } catch(Exception ex) { status.setText("Native bake unavailable: "+ex.getMessage()); }
     }
+
+    /** Ramer-Douglas-Peucker simplification measured across every selected layer. */
+    private int[] reduceKeyframes(long[] times,float[][] xs,float[][] ys,float tolerance) {
+        int n=times.length;
+        if(n<=2)return n==1?new int[]{0}:new int[]{0,n-1};
+        boolean[] keep=new boolean[n];keep[0]=true;keep[n-1]=true;
+        ArrayDeque<int[]> work=new ArrayDeque<>();work.push(new int[]{0,n-1});
+        while(!work.isEmpty()){
+            int[] segment=work.pop();int start=segment[0],end=segment[1];
+            long span=times[end]-times[start];if(span<=0)continue;
+            float maxError=tolerance;int split=-1;
+            for(int frame=start+1;frame<end;frame++){
+                float t=(times[frame]-times[start])/(float)span;
+                float error=0f;
+                for(int body=0;body<xs.length;body++){
+                    float px=xs[body][start]+(xs[body][end]-xs[body][start])*t;
+                    float py=ys[body][start]+(ys[body][end]-ys[body][start])*t;
+                    float dx=xs[body][frame]-px,dy=ys[body][frame]-py;
+                    error=Math.max(error,(float)Math.sqrt(dx*dx+dy*dy));
+                    if(error>maxError)break;
+                }
+                if(error>maxError){maxError=error;split=frame;}
+            }
+            if(split>start&&split<end){keep[split]=true;work.push(new int[]{start,split});work.push(new int[]{split,end});}
+        }
+        int count=0;for(boolean value:keep)if(value)count++;
+        int[] indexes=new int[count];int out=0;
+        for(int i=0;i<n;i++)if(keep[i])indexes[out++]=i;
+        return indexes;
+    }
+
     private void undoNative() {
         try {
             int restored=MatterMotionBridge.undoLastNativeBake();
