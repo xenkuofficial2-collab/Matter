@@ -32,7 +32,7 @@ The latest successful decompilation/resource-decoding workflow is [run 475045475
 
 
 
-KeyFlow-style native keyframe distribution is being developed on `feature/native-keyflow-support`. It uses the editor's own project model rather than executing an After Effects ScriptUI/JSX panel. Newton 4.0 is recorded as a deferred candidate in the plugin compatibility roadmap; its supplied Windows `.aex` is not an Android-loadable plug-in.
+KeyFlow-style native keyframe distribution is being developed on `feature/native-keyflow-support`. Timeline markers can be selected and distribution edits stay in the native project model with one undo step; the editor does not execute an After Effects ScriptUI/JSX panel. Newton 4.0 is recorded as a deferred candidate in the plugin compatibility roadmap; its supplied Windows `.aex` is not an Android-loadable plug-in.
 
 ## Native editor progress
 

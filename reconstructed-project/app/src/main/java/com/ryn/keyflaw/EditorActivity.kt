@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -34,7 +35,7 @@ import java.util.UUID
 
 /**
  * First native editor milestone: functional shape/text layers, transforms,
- * selection, visibility, timeline scrubbing, opacity keyframes, undo/redo and save.
+ * selection, visibility, timeline scrubbing, transform keyframes, native KeyFlow timing, undo/redo and save.
  * Unsupported advanced operations are intentionally not represented as working.
  */
 class EditorActivity : Activity() {
@@ -61,6 +62,9 @@ class EditorActivity : Activity() {
     private lateinit var keyFlowSlider: SeekBar
     private var keyFlowBaseProject: EditorProject? = null
     private var keyFlowAmount: Int = 0
+    // null = all keys, empty = none, otherwise the explicitly selected times.
+    private var keyFlowSelectedFrames: Set<Int>? = null
+    private var keyFlowGestureSelectedFrames: Set<Int>? = null
     private val playbackHandler = Handler(Looper.getMainLooper())
     private val playbackTick = object : Runnable {
         override fun run() {
@@ -153,7 +157,13 @@ class EditorActivity : Activity() {
                 })
                 val nameView = label(layer.name, 13f, if (layer.id == selectedId) text else muted, layer.id == selectedId).apply {
                     setPadding(dp(8), dp(8), dp(4), dp(8))
-                    setOnClickListener { selectedId = layer.id; refreshEditor() }
+                    setOnClickListener {
+                        if (selectedId != layer.id) {
+                            selectedId = layer.id
+                            keyFlowSelectedFrames = null
+                            refreshEditor()
+                        }
+                    }
                     setOnLongClickListener { renameLayer(layer); true }
                 }
                 addView(nameView, LinearLayout.LayoutParams(0, -2, 1f))
@@ -211,8 +221,9 @@ class EditorActivity : Activity() {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(10), dp(8), dp(10), dp(8))
         setBackgroundColor(panel)
-        addView(label("Redistribute every key on the selected layer", 12f, text, true))
-        addView(label("Values and interpolation stay the same; only timing changes.", 10f, muted, false))
+        addView(label("Keyframe timing distribution", 12f, text, true))
+        addView(label("Tap timeline markers to select times. All keys are targeted by default.", 10f, muted, false))
+
         val sliderRow = LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -227,10 +238,11 @@ class EditorActivity : Activity() {
                     override fun onStartTrackingTouch(seekBar: SeekBar?) {
                         stopPlayback()
                         val layer = selectedLayer()
-                        val distinctTimes = layer?.tracks?.flatMap { it.keyframes }
-                            ?.map { it.frame }?.distinct()?.size ?: 0
-                        keyFlowBaseProject = if (layer != null && !layer.locked && distinctTimes >= 2) project else null
-                        if (keyFlowBaseProject == null) keyFlowStatus.text = keyFlowInitialStatus(layer)
+                        val frames = layer?.tracks?.flatMap { it.keyframes }?.map { it.frame }?.distinct().orEmpty()
+                        val targets = keyFlowSelectedFrames?.intersect(frames.toSet()) ?: frames.toSet()
+                        keyFlowGestureSelectedFrames = keyFlowSelectedFrames?.toSet()
+                        keyFlowBaseProject = if (layer != null && !layer.locked && targets.size >= 2) project else null
+                        keyFlowStatus.text = keyFlowInitialStatus(layer)
                     }
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
                         finishKeyFlowGesture()
@@ -241,6 +253,19 @@ class EditorActivity : Activity() {
             addView(label("R", 12f, muted, true))
         }
         addView(sliderRow)
+        addView(LinearLayout(this@EditorActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(smallButton("All keys") {
+                keyFlowSelectedFrames = null
+                updateKeyFlowStatus()
+                refreshPreview()
+            })
+            addView(smallButton("Clear selection") {
+                keyFlowSelectedFrames = emptySet()
+                updateKeyFlowStatus()
+                refreshPreview()
+            })
+        })
         keyFlowStatus = label(keyFlowInitialStatus(selectedLayer()), 10f, muted, false)
         addView(keyFlowStatus)
     }
@@ -248,13 +273,33 @@ class EditorActivity : Activity() {
     private fun keyFlowInitialStatus(layer: EditorLayer?): String {
         if (layer == null) return "Select a layer."
         if (layer.locked) return "Unlock this layer to edit its keys."
-        val distinctTimes = layer.tracks.flatMap { it.keyframes }
-            .map { it.frame }.distinct().size
-        return when {
-            distinctTimes == 0 -> "Add transform keys to begin."
-            distinctTimes == 1 -> "Add a keyframe at another time."
-            else -> "0% · Original spacing"
+        val allFrames = layer.tracks.flatMap { it.keyframes }.map { it.frame }.distinct()
+        if (allFrames.isEmpty()) return "Add transform keys to begin."
+        val selectedCount = when (val selected = keyFlowSelectedFrames) {
+            null -> allFrames.size
+            else -> allFrames.count { it in selected }
         }
+        return when {
+            selectedCount == 0 -> "No keys selected. Use All keys or tap markers."
+            selectedCount == 1 -> "1 key time selected. Select at least one more."
+            keyFlowSelectedFrames == null -> "All ${allFrames.size} key times targeted."
+            else -> "${selectedCount} key times selected."
+        }
+    }
+
+    private fun updateKeyFlowStatus() {
+        if (::keyFlowStatus.isInitialized) keyFlowStatus.text = keyFlowInitialStatus(selectedLayer())
+    }
+
+    private fun mappedSelection(original: EditorLayer, changed: EditorLayer, selected: Set<Int>): Set<Int> {
+        val moved = linkedSetOf<Int>()
+        original.tracks.forEachIndexed { index, oldTrack ->
+            val newTrack = changed.tracks.getOrNull(index) ?: return@forEachIndexed
+            oldTrack.keyframes.zip(newTrack.keyframes).forEach { (oldKey, newKey) ->
+                if (oldKey.frame in selected) moved += newKey.frame
+            }
+        }
+        return moved
     }
 
     private fun applyKeyFlowPreview(amount: Int) {
@@ -262,7 +307,12 @@ class EditorActivity : Activity() {
         val id = selectedId ?: return
         val originalLayer = base.layers.firstOrNull { it.id == id } ?: return
         val changedLayer = runCatching {
-            KeyFlowDistribution.apply(originalLayer, amount, base.composition.durationFrames)
+            KeyFlowDistribution.apply(
+                originalLayer,
+                amount,
+                base.composition.durationFrames,
+                keyFlowGestureSelectedFrames
+            )
         }.getOrElse {
             project = base
             keyFlowStatus.text = "Could not distribute: ${it.message ?: "invalid keyframe range"}"
@@ -270,6 +320,9 @@ class EditorActivity : Activity() {
             return
         }
         project = base.copy(layers = base.layers.map { if (it.id == id) changedLayer else it })
+        if (keyFlowGestureSelectedFrames != null) {
+            keyFlowSelectedFrames = mappedSelection(originalLayer, changedLayer, keyFlowGestureSelectedFrames!!)
+        }
         keyFlowAmount = amount
         keyFlowStatus.text = when {
             amount == 0 -> "0% · Original spacing"
@@ -284,9 +337,10 @@ class EditorActivity : Activity() {
             history.commit(project)
             keyFlowStatus.text = "${kotlin.math.abs(keyFlowAmount)}% applied · Undo once to restore"
         } else {
-            keyFlowStatus.text = "Original spacing"
+            keyFlowStatus.text = keyFlowInitialStatus(selectedLayer())
         }
         keyFlowBaseProject = null
+        keyFlowGestureSelectedFrames = null
         keyFlowAmount = 0
         if (::keyFlowSlider.isInitialized) keyFlowSlider.progress = 100
     }
@@ -472,6 +526,7 @@ class EditorActivity : Activity() {
             if (index >= 0) tracks[index] = updated else tracks += updated
         }
         val updatedLayer = layer.copy(tracks = tracks)
+        keyFlowSelectedFrames = null
         commit(project.copy(layers = project.layers.map { if (it.id == layer.id) updatedLayer else it }))
         refreshEditor()
         Toast.makeText(this, "Transform keys added at frame $playhead", Toast.LENGTH_SHORT).show()
@@ -485,6 +540,8 @@ class EditorActivity : Activity() {
 
     private fun applyHistoryState() {
         keyFlowBaseProject = null
+        keyFlowGestureSelectedFrames = null
+        keyFlowSelectedFrames = null
         project = history.current
         selectedId = project.selectedLayerId ?: project.layers.lastOrNull()?.id
         playhead = project.playheadFrame
@@ -550,23 +607,67 @@ class EditorActivity : Activity() {
 
     private inner class KeyframeStrip : View(this@EditorActivity) {
         private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            isClickable = true
+            contentDescription = "Timeline keyframe markers. Tap a marker to select its time."
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val centerY = height / 2f
             markerPaint.color = 0xFF465064.toInt()
             markerPaint.strokeWidth = dp(2).toFloat()
             canvas.drawLine(0f, centerY, width.toFloat(), centerY, markerPaint)
+
             val last = (project.composition.durationFrames - 1).coerceAtLeast(1)
             val frames = selectedLayer()?.tracks?.flatMap { it.keyframes }
                 ?.map { it.frame }?.distinct().orEmpty()
-            markerPaint.color = accent
             frames.forEach { frame ->
+                val selected = keyFlowSelectedFrames?.let { frame in it } ?: true
+                markerPaint.color = if (selected) accent else muted
                 val x = width * (frame.toFloat() / last)
-                canvas.drawCircle(x, centerY, dp(4).toFloat(), markerPaint)
+                canvas.drawCircle(x, centerY, dp(if (selected) 4 else 3).toFloat(), markerPaint)
             }
+
             markerPaint.color = text
             val playheadX = width * (playhead.toFloat() / last)
             canvas.drawLine(playheadX, 0f, playheadX, height.toFloat(), markerPaint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> return true
+                MotionEvent.ACTION_UP -> {
+                    if (width <= 0) return true
+                    val last = (project.composition.durationFrames - 1).coerceAtLeast(1)
+                    val frames = selectedLayer()?.tracks?.flatMap { it.keyframes }
+                        ?.map { it.frame }?.distinct().orEmpty()
+                    val nearest = frames.minByOrNull { frame ->
+                        kotlin.math.abs(width * (frame.toFloat() / last) - event.x)
+                    }
+                    if (nearest != null) {
+                        val markerX = width * (nearest.toFloat() / last)
+                        if (kotlin.math.abs(markerX - event.x) <= dp(22).toFloat()) {
+                            keyFlowSelectedFrames = when (val selected = keyFlowSelectedFrames) {
+                                null -> setOf(nearest)
+                                else -> if (nearest in selected) selected - nearest else selected + nearest
+                            }
+                            updateKeyFlowStatus()
+                            refreshPreview()
+                            performClick()
+                        }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> return true
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
         }
     }
     private inner class PreviewView : View(this@EditorActivity) {

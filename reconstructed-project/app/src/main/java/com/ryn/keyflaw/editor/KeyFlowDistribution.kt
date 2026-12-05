@@ -7,34 +7,46 @@ import kotlin.math.roundToInt
 /**
  * Native KeyFlow-style keyframe timing distribution.
  *
- * This works on the editor's own immutable project model. It does not load,
+ * This works on the editor's immutable project model. It does not load,
  * interpret, or execute an After Effects JSX/CEP panel.
  */
 object KeyFlowDistribution {
     /**
-     * Redistribute every key on [layer] using the original frame positions.
+     * Redistribute selected key times on [layer].
      *
-     * Positive values use KeyFlow's right-labelled power curve (t^p);
-     * negative values use its mirrored left-labelled curve (1 - (1-t)^p).
-     * Keyframe values and interpolation modes are preserved.
+     * A null selectedFrames value means all key times. An empty set means no keys.
+     * With a non-empty set, unselected keys are fixed anchors. Easing, values,
+     * and property identity are preserved.
      *
-     * Frame positions are integral in the native editor, so quantization is
-     * made strictly monotonic per property track to avoid duplicate keys.
+     * All selected times share one curve based on the selected range. Per
+     * track, selected runs are constrained between neighbouring fixed keys.
+     * This prevents a compressed key from crossing an unselected anchor.
      */
-    fun apply(layer: EditorLayer, sliderValue: Int, durationFrames: Int): EditorLayer {
+    fun apply(
+        layer: EditorLayer,
+        sliderValue: Int,
+        durationFrames: Int,
+        selectedFrames: Set<Int>? = null
+    ): EditorLayer {
         require(sliderValue in -100..100) { "KeyFlow amount must be between -100 and 100." }
         require(durationFrames >= 1) { "Composition duration must be positive." }
 
         if (layer.locked || sliderValue == 0) return layer
 
         val allFrames = layer.tracks.flatMap { track -> track.keyframes.map { it.frame } }
-        if (allFrames.size < 2) return layer
+        if (allFrames.isEmpty()) return layer
         require(allFrames.all { it in 0 until durationFrames }) {
             "A keyframe lies outside the composition duration."
         }
 
-        val firstFrame = allFrames.minOrNull() ?: return layer
-        val lastFrame = allFrames.maxOrNull() ?: return layer
+        val allFrameSet = allFrames.toSet()
+        val targets = (selectedFrames ?: allFrameSet).intersect(allFrameSet)
+        if (targets.isEmpty()) return layer
+        val selectedTimes = targets.sorted()
+        if (selectedTimes.size < 2) return layer
+
+        val firstFrame = selectedTimes.first()
+        val lastFrame = selectedTimes.last()
         val span = lastFrame - firstFrame
         if (span <= 0) return layer
 
@@ -43,54 +55,64 @@ object KeyFlowDistribution {
 
         fun mapFrame(frame: Int): Double {
             val t = (frame - firstFrame).toDouble() / span.toDouble()
-            val curved = if (sliderValue > 0) {
-                t.pow(exponent)
-            } else {
-                1.0 - (1.0 - t).pow(exponent)
-            }
+            val curved = if (sliderValue > 0) t.pow(exponent) else 1.0 - (1.0 - t).pow(exponent)
             return firstFrame + curved * span
         }
 
-        val tracks = layer.tracks.map { track ->
-            if (track.keyframes.isEmpty()) {
+        val redistributedTracks = layer.tracks.map { track ->
+            val keys = track.keyframes
+            if (keys.isEmpty()) {
                 track
             } else {
-                val desired = track.keyframes.map { mapFrame(it.frame) }
-                val allocated = allocateStrictFrames(desired, firstFrame, lastFrame)
-                track.copy(
-                    keyframes = track.keyframes.mapIndexed { index, keyframe ->
-                        keyframe.copy(frame = allocated[index])
+                val result = keys.toMutableList()
+                var index = 0
+                while (index < keys.size) {
+                    if (keys[index].frame !in targets) {
+                        index++
+                        continue
                     }
-                )
+
+                    val runStart = index
+                    while (index < keys.size && keys[index].frame in targets) index++
+                    val runEnd = index
+
+                    // Keep every unselected key fixed and allocate selected keys
+                    // only inside the free interval between those fixed anchors.
+                    val lowerBound = if (runStart > 0) keys[runStart - 1].frame + 1 else 0
+                    val upperBound = if (runEnd < keys.size) keys[runEnd].frame - 1 else durationFrames - 1
+
+                    val desired = (runStart until runEnd).map { mapFrame(keys[it].frame) }
+                    val allocated = allocateStrictFrames(desired, lowerBound, upperBound)
+                    for (offset in allocated.indices) {
+                        val keyIndex = runStart + offset
+                        result[keyIndex] = keys[keyIndex].copy(frame = allocated[offset])
+                    }
+                }
+                track.copy(keyframes = result)
             }
         }
-        return layer.copy(tracks = tracks)
+        return layer.copy(tracks = redistributedTracks)
     }
 
     /**
-     * Map floating-point times back to integer frames while retaining order.
-     * When several compressed keys round to the same frame, later keys are
-     * moved to the nearest available frame without changing their ordering.
+     * Quantize desired times to unique frames inside a bounded interval.
+     * Keys remain strictly increasing and fixed anchors are never crossed.
      */
     private fun allocateStrictFrames(
         desiredFrames: List<Double>,
-        firstFrame: Int,
-        lastFrame: Int
+        lowerBound: Int,
+        upperBound: Int
     ): List<Int> {
         if (desiredFrames.isEmpty()) return emptyList()
-        if (desiredFrames.size == 1) {
-            return listOf(desiredFrames.single().roundToInt().coerceIn(firstFrame, lastFrame))
-        }
-
-        require(lastFrame - firstFrame + 1 >= desiredFrames.size) {
-            "There are more keys on a track than distinct frames in its time range."
+        require(upperBound - lowerBound + 1 >= desiredFrames.size) {
+            "The selected keys cannot fit between the unselected anchor keys."
         }
 
         val result = ArrayList<Int>(desiredFrames.size)
-        var previous = firstFrame - 1
+        var previous = lowerBound - 1
         desiredFrames.forEachIndexed { index, desired ->
-            val lower = maxOf(firstFrame, previous + 1)
-            val upper = lastFrame - (desiredFrames.size - index - 1)
+            val lower = maxOf(lowerBound, previous + 1)
+            val upper = upperBound - (desiredFrames.size - index - 1)
             val frame = desired.roundToInt().coerceIn(lower, upper)
             result += frame
             previous = frame

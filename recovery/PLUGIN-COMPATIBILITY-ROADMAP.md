@@ -15,7 +15,7 @@ Keyflaw is not an After Effects scripting host. It does not execute JSX, CEP pan
 - Integer-frame collisions are resolved monotonically so tracks keep unique, ordered keyframes.
 - X/Y position, X/Y scale, rotation, and opacity can be captured as transform tracks in the reconstructed editor.
 
-This is a native feature inspired by KeyFlow's documented workflow, not execution or a binary-compatible port of the After Effects panel. The current editor does not yet expose arbitrary per-key selection; the first pass operates on every key on the currently selected, unlocked layer.
+This is a native feature inspired by KeyFlow's documented workflow, not execution or a binary-compatible port of the After Effects panel. Timeline markers can be tapped to select key times; when no explicit selection is active, all keys on the selected unlocked layer are targeted. Unselected keys remain fixed anchors during distribution. Selection is currently time-based across the selected layer's supported scalar property tracks, not individual property-specific key handles.
 
 ## Deferred candidate: Newton 4.0 for Windows
 
