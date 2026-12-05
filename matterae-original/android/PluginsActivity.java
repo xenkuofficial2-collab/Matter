@@ -108,6 +108,7 @@ public final class PluginsActivity extends Activity {
         exportRow.addView(action("Export keyframes",this::export),new LinearLayout.LayoutParams(0,-2,1));
         exportRow.addView(action("Cancel bake",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));root.addView(exportRow);
         root.addView(action("Back to plugins",this::home));
+        root.addView(action("Return to Keyflaw editor",this::finish));
     }
     private void export() {
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
