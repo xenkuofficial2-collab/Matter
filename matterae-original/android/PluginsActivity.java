@@ -50,6 +50,7 @@ public final class PluginsActivity extends Activity {
     private TextView layerSettingsSummary;
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
     private SeekBar layerPaddingControl, layerRoundingControl, layerSimplifyControl;
+    private SeekBar animatorStrengthControl, animatorSpeedControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
     private boolean syncingLayerControls,syncingWorldControls;
     private CheckBox wallLeftControl,wallTopControl,wallRightControl,wallBottomControl,showOutsideCompControl;
@@ -238,7 +239,9 @@ public final class PluginsActivity extends Activity {
             public void onStartTrackingTouch(SeekBar b){}
             public void onStopTrackingTouch(SeekBar b){}
         });
-        if("Gravity Y".equals(title))gravityYControl=seek;
+        if("Animator strength".equals(title))animatorStrengthControl=seek;
+        else if("Animator speed".equals(title))animatorSpeedControl=seek;
+        else if("Gravity Y".equals(title))gravityYControl=seek;
         else if("Gravity X".equals(title))gravityXControl=seek;
         else if("Bounce".equals(title))bounceControl=seek;
         else if("Friction".equals(title))frictionControl=seek;
@@ -826,6 +829,8 @@ public final class PluginsActivity extends Activity {
                 if(layerPaddingControl!=null)layerPaddingControl.setEnabled(false);
                 if(layerRoundingControl!=null)layerRoundingControl.setEnabled(false);
                 if(layerSimplifyControl!=null)layerSimplifyControl.setEnabled(false);
+                if(animatorStrengthControl!=null)animatorStrengthControl.setEnabled(false);
+                if(animatorSpeedControl!=null)animatorSpeedControl.setEnabled(false);
                 if(layerHitboxControl!=null)layerHitboxControl.setEnabled(false);
                 if(layerModeControl!=null)layerModeControl.setEnabled(false);
                 if(layerGroupControl!=null)layerGroupControl.setEnabled(false);
@@ -845,6 +850,8 @@ public final class PluginsActivity extends Activity {
             layerPaddingControl.setEnabled(true);layerPaddingControl.setProgress(Math.max(0,Math.min(100,Math.round(body.hitboxPadding+50f))));
             layerRoundingControl.setEnabled(true);layerRoundingControl.setProgress(Math.max(0,Math.min(30,Math.round(body.cornerRounding))));
             layerSimplifyControl.setEnabled(true);layerSimplifyControl.setProgress(Math.max(0,Math.min(100,Math.round((128-body.colliderDetail)/.96f))));
+            animatorStrengthControl.setEnabled(true);animatorStrengthControl.setProgress(Math.max(0,Math.min(200,Math.round(body.animatorAmplitude*100f))));
+            animatorSpeedControl.setEnabled(true);animatorSpeedControl.setProgress(Math.max(10,Math.min(300,Math.round(body.animatorFrequency*100f))));
             layerHitboxControl.setEnabled(true);layerHitboxControl.setSelection(Math.max(0,Math.min(4,body.hitboxType)));
             layerModeControl.setEnabled(true);layerModeControl.setSelection(Math.max(0,Math.min(4,body.mode)));
             layerGroupControl.setEnabled(true);layerGroupControl.setSelection(Math.max(0,Math.min(8,body.group)));
