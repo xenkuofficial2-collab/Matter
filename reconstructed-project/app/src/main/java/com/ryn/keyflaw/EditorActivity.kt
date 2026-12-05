@@ -29,6 +29,7 @@ import com.ryn.keyflaw.editor.PropertyTrack
 import com.ryn.keyflaw.editor.Transform
 import com.ryn.keyflaw.editor.Vec2
 import java.io.File
+import java.util.UUID
 
 /**
  * First native editor milestone: functional shape/text layers, transforms,
@@ -122,6 +123,7 @@ class EditorActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         addView(smallButton("+ Shape") { addLayer(LayerKind.SHAPE) })
         addView(smallButton("+ Text") { addLayer(LayerKind.TEXT) })
+        addView(smallButton("Duplicate") { duplicateSelected() })
         addView(smallButton("Edit Text") { editSelectedText() })
         addView(smallButton("Delete") { deleteSelected() })
     }
@@ -297,6 +299,15 @@ class EditorActivity : Activity() {
                 updateLayer(layer.id) { it.copy(text = value) }
             }
             .show()
+    }
+    private fun duplicateSelected() {
+        val selected = selectedLayer() ?: return
+        val index = project.layers.indexOfFirst { it.id == selected.id }
+        val duplicate = selected.copy(id = UUID.randomUUID().toString(), name = selected.name + " copy")
+        val layers = project.layers.toMutableList().apply { add(index + 1, duplicate) }
+        commit(project.copy(layers = layers, selectedLayerId = duplicate.id))
+        selectedId = duplicate.id
+        refreshEditor()
     }
     private fun deleteSelected() {
         val id = selectedId ?: return
