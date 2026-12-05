@@ -165,6 +165,9 @@ public final class MatterMotionBridge {
         try {
             Class<?> helper = Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
             Object result = helper.getMethod("getSelectableProjectLayers").invoke(null);
+            if (!(result instanceof List) || ((List<?>) result).isEmpty()) {
+                result = helper.getMethod("getSelectedSheetLayers").invoke(null);
+            }
             if (!(result instanceof List)) return Collections.emptyList();
             List<ProjectLayer> layers = new ArrayList<>();
             for (Object layer : (List<?>) result) {
