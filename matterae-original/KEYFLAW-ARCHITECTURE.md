@@ -45,3 +45,26 @@ The decoded original exposes a concrete native animation model, which is the int
 - `KeyflawPresetEffectsHelper` binds live references to the editor's layer list, selected layer IDs, transform store, keyframe store, expressions/effects, and native apply callback. Its existing snapshot paste path routes changes through the native engine.
 
 This is materially better than guessing at project serialization: there is a real native keyframe store and a native snapshot/apply path. The bridge still needs to establish the active composition coordinate system and safe transaction/undo entry point before writing physics tracks. The current Matter Motion export remains an interchange JSON file until that bridge is complete and verified.
+
+
+## Run #31 bridge and plugin expansion
+
+- The build now injects a narrow `MatterMotionBridge.bind(Object layers, Object transforms, Object keyframes, Object selectedIds)` call into the main editor Compose path immediately after `KeyflawPresetEffectsHelper.bindEditorLiveRefs`.
+- The bridge captures the actual `Lv61bO` layer list, `LoCgoyQK` transform map, `LVUGjXn` keyframe store, and selected-ID state. It does not retain a strong Activity reference.
+- `MatterMotionBridge.selectedLayerLabels()` invokes the existing `KeyflawPresetEffectsHelper.getSelectedSheetLayers()` and reads each layer's existing ID/name accessors. The plugin hub displays this live editor selection when available.
+- The plugin host now has a persistent Matter Motion enabled toggle, kinematic drag/release, sensors, collision markers, and a simple two-body distance constraint.
+- Bake output is now streamed frame-major JSON to a temporary file, with progress, cancellation, free-space checking, and rename-on-success. It avoids accumulating all frame arrays in memory. The output explicitly records `nativeProjectBake: false` and is still interchange data, not a native Keyflaw timeline write.
+- The first bridge smali attempt failed because a non-range invoke referenced register v28. Run #31 corrected this by moving the live references into v0/v1/v6/v13 before invoking the bridge. The run completed successfully.
+
+## Package parser correction
+
+- The decoded text manifest omitted `<uses-sdk>`, although `apktool.yml` retained `minSdkVersion: 26` and `targetSdkVersion: 36`.
+- The build workflow now inserts the explicit SDK declaration before resource compilation and asserts both SDK values using `aapt dump badging` and the manifest XML tree.
+- Run #23 first verified the manifest correction. Run #31 includes the same correction alongside the plugin bridge and expanded plugin build.
+- This is static package/manifest verification only. Actual Android PackageManager installation still requires device testing.
+
+## Known implementation gaps (do not overstate completion)
+
+- No native Keyflaw keyframe mutation or native timeline bake yet. The bridge captures model references and reads selected layers, but transaction/undo/save semantics and composition coordinate units remain unverified.
+- Physics boxes are axis-aligned; circle/box collision is still approximated. The current solver is not full Matter.js.
+- Polygon/silhouette hitboxes, robust collision filters, full constraints, animator stack, shape studio, complete physics timeline, sensor event outputs, generalized plugin registry and public versioned plugin API remain to be implemented.
