@@ -264,11 +264,19 @@ jobs:
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
               "    move-object/16 v280, v3",
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->installEditorMoreEntry(Ljava/lang/Object;)V",
+              "    move-object/16 v280, v6",
+              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindRootLayers(Ljava/lang/Object;)V",
           ])
           # The Compose editor Context is v3 at this hook point. Install the
           # More pill into the editor content root; it opens the extensible Plugins menu.
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
+          # This exact helper call stores v6 as sSheetLayers2Ref. Its native
+          # collection is what getSelectableProjectLayers() enumerates; v4 above
+          # is sSheetLayers1Ref and only backs the editor selection sheet.
+          native_layer_call = "invoke-static {v6}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindSheetMtLayers(Ljava/lang/Object;)V"
+          if native_layer_call not in hs:
+              raise SystemExit("Active composition layer collection bindSheetMtLayers(v6) not found")
           # Use four newly allocated local registers. The prior injection reused v13,
           # which is live as a boolean in this large obfuscated method and later feeds
           # an object-typed register. ART rejected WHNQv with VerifyError on project

@@ -358,8 +358,8 @@ public final class PluginsActivity extends Activity {
         if(layerRows==null)return;
         layerRows.removeAllViews();
         if(projectLayers.isEmpty()) {
-            layerCountLabel.setText("0 project layers connected");
-            TextView none=label("No visible project layers detected. Reopen this panel after loading a composition.",12,0xffabb8c7);
+            layerCountLabel.setText(MatterMotionBridge.layerConnectionSummary());
+            TextView none=label("Keyflaw's active timeline list is not returning readable layer models. Tap Refresh after the project timeline is visible. If this remains empty, send us this connection status.",12,0xffabb8c7);
             none.setPadding(dp(8),dp(12),dp(8),dp(12));layerRows.addView(none);
             world.setProjectLayers(projectLayers);
             world.setActiveLayerIds(activeLayerIds);

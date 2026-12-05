@@ -274,3 +274,13 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - The preview opens paused at the exact authored layer pose. Previously `setProjectLayers()` auto-started physics immediately, so gravity moved the layer before the user could inspect its original placement. Play is now an explicit user action. Bake copies only physics-enabled layer bodies.
 - Build #102 APK artifact downloaded at `/mnt/data/keyflaw-build102/Keyflaw-Parallel.apk`, SHA-256 `ecf59f2a2cbf5198be990d4708b73d327f95a0229d6f4c0196bc2bac230202fc`. APK ZIP integrity passed; CI reported successful v2 signature verification and resources.arsc alignment.
 - Runtime on the user's Xiaomi has not been verified. The custom preview reconstructs native source artwork/geometry (not Keyflaw's full renderer pipeline with every effect/blend/mask), and the existing Scene/GROUP pre-compose implementation was not changed in this pass. Keep those claims separate from this preview repair.
+
+
+
+## Build #105: actual composition-layer binding correction (2026-12-05)
+
+- Root cause of the "No project layers detected" regression: the editor hook called `KeyflawPresetEffectsHelper.bindEditorLiveRefs(context, v4, v27, v28)`. Inspection of its smali implementation shows argument `p1/v4` is stored in `sSheetLayers1Ref`, the sheet selection list. It is not the actual composition's layer list.
+- The actual composition collection is passed to `KeyflawPresetEffectsHelper.bindSheetMtLayers(v6)`, which stores `v6` in `sSheetLayers2Ref`. The helper's own `getSelectableProjectLayers()` iterates this precise `sSheetLayers2Ref` collection, reads native `KR2XxHdAY` layer models and returns valid, non-audio models. This is now the verified source of truth.
+- Corrected the smali hook to bind the same live `v6` object to `MatterMotionBridge.bindRootLayers(Object)` after the editor helper has bound it. Removed the incorrect root binding from `bind(Object...) v4`. Kept `getSelectableProjectLayers()` as a defensive fallback if the weak root reference is unavailable.
+- The empty state now reports the root collection class/row count and helper-selectable count, rather than only saying zero layers. This makes future binding regressions diagnosable without guessing.
+- Build #105 compilation, APK signing and resource-table checks pending. This root cause was verified from the original APK's `KeyflawPresetEffectsHelper.smali`: `bindEditorLiveRefs` writes p1 to `sSheetLayers1Ref`; `bindSheetMtLayers` writes p0 to `sSheetLayers2Ref`; `getSelectableProjectLayers` reads `sSheetLayers2Ref`.

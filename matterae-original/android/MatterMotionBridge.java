@@ -144,8 +144,10 @@ public final class MatterMotionBridge {
 
     public static void bind(Object layers, Object transforms, Object keyframes, Object selectedIds) {
         if (layers != null) {
+            // This argument is Keyflaw's layer-selection sheet (sSheetLayers1Ref),
+            // not the active composition model list. The real root list is bound
+            // separately from bindSheetMtLayers() in the editor Compose method.
             layerList = new WeakReference<>(layers);
-            if (layers instanceof List) rootLayers = new WeakReference<>(layers);
         }
         if (transforms != null) transformStore = new WeakReference<>(transforms);
         if (keyframes != null) {
@@ -228,12 +230,33 @@ public final class MatterMotionBridge {
         return list;
     }
 
-    public static List<ProjectLayer> projectLayers() {
+    @SuppressWarnings("unchecked")
+    private static List<?> selectableLayerSnapshot() {
         List<Object> root=rootListSnapshot();
-        if(root.isEmpty())return Collections.emptyList();
+        if(!root.isEmpty())return root;
+        try {
+            Class<?> helper=Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
+            Object result=helper.getMethod("getSelectableProjectLayers").invoke(null);
+            if(result instanceof List)return (List<?>)result;
+        } catch(Throwable ignored) {}
+        return Collections.emptyList();
+    }
+
+    public static String layerConnectionSummary() {
+        Object raw=rootLayers.get();
+        String rootType=raw==null?"not bound":raw.getClass().getName();
+        int rootCount=raw instanceof List?((List<?>)raw).size():-1;
+        List<?> selectable=selectableLayerSnapshot();
+        return "Keyflaw timeline: "+(rootCount>=0?rootCount+" source rows":rootType)
+                +" · "+selectable.size()+" selectable layers";
+    }
+
+    public static List<ProjectLayer> projectLayers() {
+        List<?> source=selectableLayerSnapshot();
+        if(source.isEmpty())return Collections.emptyList();
         List<ProjectLayer> out=new ArrayList<>();
         Set<String> seen=new HashSet<>();
-        appendNativeLayers(root,out,seen,0);
+        appendNativeLayers(source,out,seen,0);
         return out;
     }
 
