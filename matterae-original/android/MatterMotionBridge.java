@@ -27,8 +27,19 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> keyframeStore = new WeakReference<>(null);
     private static volatile WeakReference<Object> selectedIdsState = new WeakReference<>(null);
     private static volatile WeakReference<Object> composition = new WeakReference<>(null);
+    private static volatile WeakReference<Object> rootLayers = new WeakReference<>(null);
+    private static volatile GroupUndo lastGroupUndo = null;
     private static volatile WeakReference<View> editorMoreEntry = new WeakReference<>(null);
     private static volatile List<UndoLayer> lastUndo = null;
+
+    private static final class GroupUndo {
+        final Object list, group;
+        final List<Object> children;
+        final List<Integer> indexes;
+        GroupUndo(Object list,Object group,List<Object> children,List<Integer> indexes){
+            this.list=list;this.group=group;this.children=children;this.indexes=indexes;
+        }
+    }
 
     private static final class UndoLayer {
         final String id;
@@ -135,6 +146,11 @@ public final class MatterMotionBridge {
         if (value != null) composition = new WeakReference<>(value);
     }
 
+    /** The same mutable root-layer collection that backs Keyflaw's timeline. */
+    public static void bindRootLayers(Object value) {
+        if (value instanceof List) rootLayers = new WeakReference<>(value);
+    }
+
     public static int compositionWidth() { return callInt(composition.get(), "JRlVn4f"); }
     public static int compositionHeight() { return callInt(composition.get(), "cXGPd"); }
     public static int compositionFps() { return callInt(composition.get(), "v1mQyGQ4"); }
@@ -144,62 +160,160 @@ public final class MatterMotionBridge {
         return w > 0 && h > 0 ? "Composition: " + w + " × " + h + " · " + fps + " fps" : "Composition details unavailable";
     }
 
-    /** A lightweight snapshot of a real layer in the currently open Keyflaw project. */
+    /** Snapshot of a native Keyflaw layer, retaining its model for native group nesting. */
     public static final class ProjectLayer {
-        public final String id;
-        public final String name;
-        public final float x;
-        public final float y;
-        public final float rotation;
-
-        ProjectLayer(String id, String name, float x, float y, float rotation) {
-            this.id=id; this.name=name; this.x=x; this.y=y; this.rotation=rotation;
+        public final String id,name,sourcePath,sourceType;
+        public final float x,y,rotation,scaleX,scaleY,width,height;
+        public final long inPointMs,outPointMs;
+        public final Object model;
+        ProjectLayer(Object model,String id,String name,String sourcePath,String sourceType,
+                     float x,float y,float rotation,float scaleX,float scaleY,float width,float height,
+                     long inPointMs,long outPointMs) {
+            this.model=model;this.id=id;this.name=name;this.sourcePath=sourcePath;this.sourceType=sourceType;
+            this.x=x;this.y=y;this.rotation=rotation;this.scaleX=scaleX;this.scaleY=scaleY;
+            this.width=width;this.height=height;this.inPointMs=inPointMs;this.outPointMs=outPointMs;
         }
+    }
+
+    private static Object field(Object target,String name) {
+        if(target==null)return null;
+        try { Field f=target.getClass().getField(name);return f.get(target); }
+        catch(Throwable ignored) {
+            try { Field f=target.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(target); }
+            catch(Throwable ignoredAgain){return null;}
+        }
+    }
+    private static String fieldString(Object target,String name) {
+        Object value=field(target,name);return value==null?"":String.valueOf(value);
+    }
+    private static float fieldFloat(Object target,String name,float fallback) {
+        Object value=field(target,name);return value instanceof Number?((Number)value).floatValue():fallback;
+    }
+    private static long fieldLong(Object target,String name,long fallback) {
+        Object value=field(target,name);return value instanceof Number?((Number)value).longValue():fallback;
+    }
+    private static float boundsValue(Object bounds,String method,float fallback) {
+        if(bounds==null)return fallback;
+        try {Object value=bounds.getClass().getMethod(method).invoke(bounds);return value instanceof Number?((Number)value).floatValue():fallback;}
+        catch(Throwable ignored){return fallback;}
+    }
+
+    /** Real project layers come from Keyflaw's current layer model list, not guessed demo data. */
+    public static List<ProjectLayer> projectLayers() {
+        try {
+            Class<?> helper=Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
+            Object result=helper.getMethod("getSelectableProjectLayers").invoke(null);
+            if(!(result instanceof List))return Collections.emptyList();
+            List<ProjectLayer> out=new ArrayList<>();
+            for(Object model:(List<?>)result) {
+                if(model==null)continue;
+                String id=fieldString(model,"fzZ6OQ2f");
+                if(id.length()==0)continue;
+                String name=fieldString(model,"v1mQyGQ4");
+                if(name.length()==0)name="Layer";
+                Object transform=field(model,"l5z18uwsb");
+                float x=fieldFloat(transform,"fzZ6OQ2f",Float.NaN);
+                float y=fieldFloat(transform,"v1mQyGQ4",Float.NaN);
+                float sx=fieldFloat(transform,"cXGPd",1f);
+                float sy=fieldFloat(transform,"JRlVn4f",1f);
+                float rotation=fieldFloat(transform,"l5z18uwsb",0f);
+                if(Float.isNaN(x))x=readTransform(id,"POSITION_X",0f);
+                if(Float.isNaN(y))y=readTransform(id,"POSITION_Y",0f);
+                rotation=readTransform(id,"ROTATION",rotation);
+
+                Object source=field(model,"JRlVn4f");
+                String sourceType=source==null?"unknown":source.getClass().getSimpleName();
+                String path="";
+                float width=0f,height=0f;
+                if(source!=null&&("lnLSu".equals(sourceType)||"icoUM".equals(sourceType))) {
+                    path=fieldString(source,"v1mQyGQ4");
+                    width=fieldFloat(source,"cXGPd",0f);
+                    height=fieldFloat(source,"JRlVn4f",0f);
+                }
+                try {
+                    Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
+                    if(width<=0)width=boundsValue(bounds,"v1mQyGQ4",width);
+                    if(height<=0)height=boundsValue(bounds,"fzZ6OQ2f",height);
+                } catch(Throwable ignored) {}
+                long in=fieldLong(model,"CndAFIXdM",0L);
+                long outTime=fieldLong(model,"KUafst",0L);
+                out.add(new ProjectLayer(model,id,name,path,sourceType,x,y,rotation,sx,sy,width,height,in,outTime));
+            }
+            return out;
+        } catch(Throwable ignored) { return Collections.emptyList(); }
+    }
+
+    private static float readTransform(String id,String propertyName,float fallback) {
+        try {
+            Object store=transformStore.get();
+            if(store==null)return fallback;
+            Class<?> propertyClass=Class.forName("oFFN83ek");
+            Object property=propertyClass.getField(propertyName).get(null);
+            Object value=store.getClass().getMethod("fzZ6OQ2f",String.class,propertyClass).invoke(store,id,property);
+            return value instanceof Number?((Number)value).floatValue():fallback;
+        } catch(Throwable ignored) { return fallback; }
     }
 
     /**
-     * Returns the real, selectable layers from the open composition. It deliberately
-     * does not create demo bodies when the editor has no connected project.
+     * Re-parent the original native layer models under Keyflaw's own GROUP model.
+     * Child IDs and global keyframe tracks remain unchanged, while the main timeline
+     * displays a single collapsed group until the user opens it.
      */
-    public static List<ProjectLayer> projectLayers() {
+    @SuppressWarnings("unchecked")
+    private static synchronized void groupBakedLayers(String[] ids) throws Exception {
+        Object listObject=rootLayers.get();
+        if(!(listObject instanceof List))throw new IllegalStateException("Keyflaw root layer list is no longer connected");
+        List<Object> root=(List<Object>)listObject;
+        List<Object> children=new ArrayList<>();
+        List<Integer> indexes=new ArrayList<>();
+        long start=Long.MAX_VALUE,end=0L;
+        for(String id:ids) {
+            int found=-1;Object model=null;
+            for(int i=0;i<root.size();i++) {
+                Object candidate=root.get(i);
+                if(id.equals(fieldString(candidate,"fzZ6OQ2f"))){found=i;model=candidate;break;}
+            }
+            if(found<0)throw new IllegalStateException("Source layer missing from root timeline: "+id);
+            children.add(model);indexes.add(found);
+            start=Math.min(start,fieldLong(model,"CndAFIXdM",0L));
+            end=Math.max(end,fieldLong(model,"KUafst",0L));
+        }
+        if(children.isEmpty())throw new IllegalStateException("No native layers were selected for grouping");
+        int insertAt=Collections.min(indexes);
+        String groupId=String.valueOf(Class.forName("cUUiVm66").getMethod("biHeCRgkA").invoke(null));
+        Object group=Class.forName("WHNQv")
+                .getMethod("yrDXxc",Class.forName("v61bO"),String.class,String.class,List.class,long.class,long.class)
+                .invoke(null,listObject,groupId,"Matter Motion",children,start==Long.MAX_VALUE?0L:start,end);
+        List<Integer> reverse=new ArrayList<>(indexes);
+        Collections.sort(reverse,Collections.reverseOrder());
         try {
-            Class<?> helper = Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
-            Object result = helper.getMethod("getSelectableProjectLayers").invoke(null);
-            if (!(result instanceof List) || ((List<?>) result).isEmpty()) {
-                result = helper.getMethod("getSelectedSheetLayers").invoke(null);
+            for(Integer index:reverse)root.remove(index.intValue());
+            root.add(Math.min(insertAt,root.size()),group);
+            lastGroupUndo=new GroupUndo(listObject,group,new ArrayList<>(children),new ArrayList<>(indexes));
+        } catch(Throwable failure) {
+            // Best-effort restore if the mutable timeline rejects the insertion.
+            for(int i=0;i<children.size();i++){
+                int at=Math.max(0,Math.min(indexes.get(i),root.size()));
+                if(!root.contains(children.get(i)))root.add(at,children.get(i));
             }
-            if (!(result instanceof List)) return Collections.emptyList();
-            List<ProjectLayer> layers = new ArrayList<>();
-            for (Object layer : (List<?>) result) {
-                if (layer == null) continue;
-                String id = callString(layer, "URJ8dKDdJ");
-                if (id.length() == 0) continue;
-                String name = callString(layer, "CndAFIXdM");
-                if (name.length() == 0) name = "Layer";
-                float x = readTransform(id, "POSITION_X");
-                float y = readTransform(id, "POSITION_Y");
-                float rotation = readTransform(id, "ROTATION");
-                layers.add(new ProjectLayer(id, name, x, y, rotation));
-            }
-            return layers;
-        } catch (Throwable ignored) {
-            return Collections.emptyList();
+            throw failure;
         }
     }
 
-    private static float readTransform(String id, String propertyName) {
-        try {
-            Object store = transformStore.get();
-            if (store == null) return 0f;
-            Class<?> propertyClass = Class.forName("oFFN83ek");
-            Object property = propertyClass.getField(propertyName).get(null);
-            Object value = store.getClass()
-                    .getMethod("fzZ6OQ2f", String.class, propertyClass)
-                    .invoke(store, id, property);
-            return value instanceof Number ? ((Number) value).floatValue() : 0f;
-        } catch (Throwable ignored) {
-            return 0f;
+    @SuppressWarnings("unchecked")
+    private static synchronized void ungroupLastBake() {
+        GroupUndo undo=lastGroupUndo;
+        if(undo==null||!(undo.list instanceof List))return;
+        List<Object> root=(List<Object>)undo.list;
+        for(int i=0;i<root.size();i++)if(root.get(i)==undo.group){root.remove(i);break;}
+        List<Integer> order=new ArrayList<>();
+        for(int i=0;i<undo.indexes.size();i++)order.add(i);
+        Collections.sort(order,(a,b)->Integer.compare(undo.indexes.get(a),undo.indexes.get(b)));
+        for(Integer childOrder:order){
+            int at=Math.max(0,Math.min(undo.indexes.get(childOrder),root.size()));
+            root.add(at,undo.children.get(childOrder));
         }
+        lastGroupUndo=null;
     }
 
     private static int callInt(Object target, String method) {
@@ -292,6 +406,12 @@ public final class MatterMotionBridge {
                 importTracks.invoke(null,keys,transforms,layerIds[i],frames);
             }
             lastUndo=backup;
+            try { groupBakedLayers(layerIds); }
+            catch(Throwable groupFailure) {
+                restoreNative(backup,keys,transforms,setTrack,setTransform);
+                lastUndo=null;
+                throw new IllegalStateException("Group creation failed; native keyframe changes were rolled back: "+groupFailure.getMessage(),groupFailure);
+            }
             return layerIds.length;
         } catch(Throwable failure) {
             restoreNative(backup,keys,transforms,setTrack,setTransform);
@@ -308,6 +428,7 @@ public final class MatterMotionBridge {
         if(keys==null||transforms==null)throw new IllegalStateException("The Keyflaw editor is no longer connected");
         Class<?> keyClass=keys.getClass(),transformClass=transforms.getClass();
         restoreNative(backup,keys,transforms,keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("oFFN83ek"),float.class));
+        ungroupLastBake();
         lastUndo=null;
         return backup.size();
     }
