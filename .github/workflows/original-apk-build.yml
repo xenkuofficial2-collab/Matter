@@ -312,18 +312,18 @@ jobs:
           cap = cap.replace("    .locals 20", "    .locals 24", 1)
           save_marker = "    move-object/from16 v0, p0"
           save_state = chr(10).join([
-              "    const v21, 0x8ca6",
-              "    const/4 v23, 0x1",
-              "    new-array v22, v23, [I",
-              "    const/4 v23, 0x0",
-              "    invoke-static/range {v21 .. v23}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
-              "    move-object/from16 v20, v22",
-              "    const v21, 0xba2",
-              "    const/4 v23, 0x4",
-              "    new-array v22, v23, [I",
-              "    const/4 v23, 0x0",
-              "    invoke-static/range {v21 .. v23}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
-              "    move-object/from16 v21, v22",
+              "    const v13, 0x8ca6",
+              "    const/4 v14, 0x1",
+              "    new-array v15, v14, [I",
+              "    const/4 v14, 0x0",
+              "    invoke-static {v13, v15, v14}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
+              "    move-object/from16 v20, v15",
+              "    const v13, 0xba2",
+              "    const/4 v14, 0x4",
+              "    new-array v15, v14, [I",
+              "    const/4 v14, 0x0",
+              "    invoke-static {v13, v15, v14}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
+              "    move-object/from16 v21, v15",
           ])
           if save_state not in cap:
               if cap.count(save_marker) != 1:
