@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "recovered-apk/**"
+      - "matterae-original/**"
       - ".github/workflows/original-apk-build.yml"
 
 permissions:
@@ -104,6 +105,23 @@ jobs:
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
           echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
           sha256sum dist/Keyflaw-parallel-unsigned.apk
+
+      - name: Upload original-app modification workbench
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-original-decoded-workbench
+          path: |
+            work/keyflaw-decoded/AndroidManifest.xml
+            work/keyflaw-decoded/apktool.yml
+            work/keyflaw-decoded/smali/**
+            work/keyflaw-decoded/smali_classes2/**
+            work/keyflaw-decoded/smali_classes3/**
+            work/keyflaw-decoded/smali_classes4/**
+            work/keyflaw-decoded/res/layout/**
+            work/keyflaw-decoded/res/xml/**
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 14
 
       - name: Align, sign, and verify parallel-install APK
         shell: bash
