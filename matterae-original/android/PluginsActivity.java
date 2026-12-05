@@ -46,7 +46,8 @@ public final class PluginsActivity extends Activity {
     private TextView layerSettingsSummary;
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
-    private boolean syncingLayerControls;
+    private boolean syncingLayerControls,syncingWorldControls;
+    private CheckBox wallLeftControl,wallTopControl,wallRightControl,wallBottomControl,showOutsideCompControl;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
     private final Set<String> activeLayerIds = new LinkedHashSet<>();
     private final Map<String,Bitmap> artworkCache = new HashMap<>();
@@ -105,6 +106,11 @@ public final class PluginsActivity extends Activity {
         world.airFriction=p.getFloat("airFriction",world.airFriction);
         world.timeScale=p.getFloat("timeScale",world.timeScale);
         world.sleepThreshold=p.getFloat("sleepThreshold",world.sleepThreshold);
+        world.wallLeft=p.getBoolean("wallLeft",world.wallLeft);
+        world.wallTop=p.getBoolean("wallTop",world.wallTop);
+        world.wallRight=p.getBoolean("wallRight",world.wallRight);
+        world.wallBottom=p.getBoolean("wallBottom",world.wallBottom);
+        world.showOutsideComp=p.getBoolean("showOutsideComp",world.showOutsideComp);
     }
     private void persistWorldSettings() {
         if(world==null)return;
@@ -113,7 +119,17 @@ public final class PluginsActivity extends Activity {
                 .putFloat("gravityScale",world.gravityScale).putFloat("windX",world.windX).putFloat("windY",world.windY)
                 .putFloat("bounce",world.bounce).putFloat("friction",world.friction)
                 .putFloat("staticFriction",world.staticFriction).putFloat("airFriction",world.airFriction)
-                .putFloat("timeScale",world.timeScale).putFloat("sleepThreshold",world.sleepThreshold).apply();
+                .putFloat("timeScale",world.timeScale).putFloat("sleepThreshold",world.sleepThreshold)
+                .putBoolean("wallLeft",world.wallLeft).putBoolean("wallTop",world.wallTop)
+                .putBoolean("wallRight",world.wallRight).putBoolean("wallBottom",world.wallBottom)
+                .putBoolean("showOutsideComp",world.showOutsideComp).apply();
+    }
+    private void resetWorldSettings() {
+        if(world==null)return;
+        world.applyPreset("default");
+        world.wallLeft=true;world.wallTop=true;world.wallRight=true;world.wallBottom=true;
+        world.showOutsideComp=false;world.liveSession=null;
+        persistWorldSettings();syncWorldSettings();world.invalidate();
     }
     private void applyWorldPreset(String name) {
         if(world==null)return;
@@ -162,6 +178,13 @@ public final class PluginsActivity extends Activity {
         if(windXControl!=null)windXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windX/5f))));
         if(windYControl!=null)windYControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windY/5f))));
         if(sleepThresholdControl!=null)sleepThresholdControl.setProgress(Math.max(0,Math.min(50,Math.round(world.sleepThreshold*10f))));
+        syncingWorldControls=true;
+        if(wallLeftControl!=null)wallLeftControl.setChecked(world.wallLeft);
+        if(wallTopControl!=null)wallTopControl.setChecked(world.wallTop);
+        if(wallRightControl!=null)wallRightControl.setChecked(world.wallRight);
+        if(wallBottomControl!=null)wallBottomControl.setChecked(world.wallBottom);
+        if(showOutsideCompControl!=null)showOutsideCompControl.setChecked(world.showOutsideComp);
+        syncingWorldControls=false;
     }
     private interface SettingValue { void changed(int value); }
     private SeekBar layerPropertySlider(LinearLayout parent,String title,int max,int initial,SettingValue listener) {
@@ -179,6 +202,14 @@ public final class PluginsActivity extends Activity {
         parent.addView(column,new LinearLayout.LayoutParams(0,-2,1));
         return seek;
     }
+    private CheckBox worldCheck(String title,boolean checked,CompoundButton.OnCheckedChangeListener listener) {
+        CheckBox box=new CheckBox(this);
+        box.setText(title);box.setTextColor(0xffcdd7e3);box.setTextSize(11);
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
+        box.setChecked(checked);box.setOnCheckedChangeListener(listener);
+        return box;
+    }
+
     private LinearLayout settingSlider(String title,int max,int initial,SettingValue listener) {
         LinearLayout column=new LinearLayout(this);column.setOrientation(1);
         TextView caption=label(title,11,0xffdce4ed);column.addView(caption);
@@ -442,8 +473,26 @@ public final class PluginsActivity extends Activity {
         presetRow2.addView(action("Moon Gravity",()->applyWorldPreset("moon")),new LinearLayout.LayoutParams(0,-2,1));
         presetRow2.addView(action("Heavy Sludge",()->applyWorldPreset("heavy")),new LinearLayout.LayoutParams(0,-2,1));
         presetRow2.addView(action("Zero-G",()->applyWorldPreset("zero-g")),new LinearLayout.LayoutParams(0,-2,1));
+        presetRow2.addView(action("Reset defaults",this::resetWorldSettings),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(presetRow2);presets.addView(presetRow2);
         LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
+
+        TextView boundsTitle=label("COMPOSITION WALLS",10,0xffd2a18e);boundsTitle.setTypeface(null,1);
+        LinearLayout.LayoutParams boundsTitleP=new LinearLayout.LayoutParams(-1,-2);boundsTitleP.topMargin=dp(10);physics.addView(boundsTitle,boundsTitleP);
+        LinearLayout wallsRow=new LinearLayout(this);wallsRow.setOrientation(0);
+        wallLeftControl=worldCheck("Left",world.wallLeft,(button,value)->{if(!syncingWorldControls){world.wallLeft=value;world.liveSession=null;persistWorldSettings();}});
+        wallTopControl=worldCheck("Top",world.wallTop,(button,value)->{if(!syncingWorldControls){world.wallTop=value;world.liveSession=null;persistWorldSettings();}});
+        wallRightControl=worldCheck("Right",world.wallRight,(button,value)->{if(!syncingWorldControls){world.wallRight=value;world.liveSession=null;persistWorldSettings();}});
+        wallBottomControl=worldCheck("Bottom",world.wallBottom,(button,value)->{if(!syncingWorldControls){world.wallBottom=value;world.liveSession=null;persistWorldSettings();}});
+        wallsRow.addView(wallLeftControl,new LinearLayout.LayoutParams(0,-2,1));
+        wallsRow.addView(wallTopControl,new LinearLayout.LayoutParams(0,-2,1));
+        wallsRow.addView(wallRightControl,new LinearLayout.LayoutParams(0,-2,1));
+        wallsRow.addView(wallBottomControl,new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(wallsRow);physics.addView(wallsRow);
+        showOutsideCompControl=worldCheck("Show outside comp",world.showOutsideComp,(button,value)->{
+            if(!syncingWorldControls){world.showOutsideComp=value;world.invalidate();persistWorldSettings();}
+        });
+        physics.addView(showOutsideCompControl);
         LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
         Spinner modes=new Spinner(this);layerModeControl=modes;modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
         modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;if(p==3){body.sleeping=false;body.kinematicReleased=false;}persistLayerPhysics(body);world.liveSession=null;}}}});
@@ -846,6 +895,7 @@ public final class PluginsActivity extends Activity {
         boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
         float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;
         boolean showMarkers=true,showHitboxes=false;
+        boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true,showOutsideComp=false;
         int mode=0,group=0,selected=-1;
         Runnable selectionChanged;
         long last,dragLastTime;
@@ -1297,7 +1347,8 @@ public final class PluginsActivity extends Activity {
             } else last=0;
             if(!lastSensorEvent.isEmpty()&&status!=null){status.setText("Sensor event · "+lastSensorEvent);lastSensorEvent="";}
 
-            canvas.save();canvas.clipRect(compRect);
+            canvas.save();
+            if(!showOutsideComp)canvas.clipRect(compRect);
             long previewTimeMs=Math.round(time*1000.0);
             for(MatterMotionEngine.SensorZone zone:sensorZones){
                 RectF zoneRect=scratchRect;
@@ -1483,7 +1534,8 @@ public final class PluginsActivity extends Activity {
                 sensorMemory=sensorSeed==null?new HashSet<>():sensorSeed;
                 engine=new MatterMotionEngine.World(width,height).settings(
                         gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
-                        .sleepThreshold(sleepThreshold);
+                        .sleepThreshold(sleepThreshold)
+                        .bounds(wallLeft,wallTop,wallRight,wallBottom);
                 for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
                     String id=nativeBody.id;
@@ -1501,7 +1553,8 @@ public final class PluginsActivity extends Activity {
             }
             void step(float dt,long atMs){
                 engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
-                        .sleepThreshold(sleepThreshold);
+                        .sleepThreshold(sleepThreshold)
+                        .bounds(wallLeft,wallTop,wallRight,wallBottom);
                 Set<Body> releaseAfterStep=Collections.newSetFromMap(new IdentityHashMap<Body,Boolean>());
                 float integrationSeconds=Math.max(.0001f,dt*timeScale);
                 for(Body source:sourceBodies){
