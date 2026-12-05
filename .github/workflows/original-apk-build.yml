@@ -79,7 +79,6 @@ jobs:
                   rf'android:{attr}="com.ryn.keyflaw.',
                   s,
               )
-          s = s.replace('package="com.ryn.keyflaw"', 'package="com.ryn.keyflaw.matterae"', 1)
           s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.matterae")
           # Restore the app's fully-qualified implementation classes to their
           # original DEX namespace after the broad authority/metadata replacement.
