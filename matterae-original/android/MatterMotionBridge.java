@@ -38,7 +38,11 @@ public final class MatterMotionBridge {
     public static void bind(Object layers, Object transforms, Object keyframes, Object selectedIds) {
         if (layers != null) layerList = new WeakReference<>(layers);
         if (transforms != null) transformStore = new WeakReference<>(transforms);
-        if (keyframes != null) keyframeStore = new WeakReference<>(keyframes);
+        if (keyframes != null) {
+            Object previous = keyframeStore.get();
+            if (previous != null && previous != keyframes) lastUndo = null;
+            keyframeStore = new WeakReference<>(keyframes);
+        }
         if (selectedIds != null) selectedIdsState = new WeakReference<>(selectedIds);
     }
 
