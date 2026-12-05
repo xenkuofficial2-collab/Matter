@@ -591,8 +591,10 @@ public final class PluginsActivity extends Activity {
                         times[frame]=atMs;
                         for(int body=0;body<count;body++) {
                             Body sample=state.get(body);
-                            xs[body][frame]=sample.x-sample.nativeOffsetX;
-                            ys[body][frame]=sample.y-sample.nativeOffsetY;
+                            // Convert viewport top-left pixels back to Keyflaw's
+                            // centre-origin native position coordinates.
+                            xs[body][frame]=sample.x-sample.nativeOffsetX-compWidth*.5f;
+                            ys[body][frame]=sample.y-sample.nativeOffsetY-compHeight*.5f;
                             rotations[body][frame]=sample.rotation;
                         }
                         if(frame<frames)session.step(1f/fps,atMs);
@@ -717,8 +719,14 @@ public final class PluginsActivity extends Activity {
                 // Convert native layer-origin coordinates into the plugin's visual-centre model.
                 float offsetX=anchorX*sourceW+cos*dx-sin*dy;
                 float offsetY=anchorY*sourceH+sin*dx+cos*dy;
-                float originX=Float.isNaN(layer.x)?compW*.5f:layer.x;
-                float originY=Float.isNaN(layer.y)?compH*.5f:layer.y;
+                // Keyflaw POSITION_X/Y are composition-centred coordinates:
+                // (0,0) is the centre of a 1920×1080 comp, not its top-left.
+                // Convert to the viewport's top-left pixel space before adding the
+                // native anchor-to-visual-centre offset.
+                float nativeX=Float.isNaN(layer.x)||Float.isInfinite(layer.x)?0f:layer.x;
+                float nativeY=Float.isNaN(layer.y)||Float.isInfinite(layer.y)?0f:layer.y;
+                float originX=MatterMotionEngine.centeredPositionToCompositionPixel(nativeX,compW);
+                float originY=MatterMotionEngine.centeredPositionToCompositionPixel(nativeY,compH);
                 float centerX=originX+offsetX,centerY=originY+offsetY;
                 Body body=new Body(centerX,centerY,width*.5f,height*.5f,1);
                 body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
