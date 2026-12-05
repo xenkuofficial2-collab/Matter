@@ -108,7 +108,7 @@ jobs:
               close = s.find(">", pos)
               if close < 0:
                   raise SystemExit("Could not locate manifest opening tag end")
-              s = s[:close + 1] + '\\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>' + s[close + 1:]
+              s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>' + s[close + 1:]
           activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
                       'android:exported="false" android:theme="@style/Theme.Keyflaw" '
                       'android:screenOrientation="unspecified"/>\n')
