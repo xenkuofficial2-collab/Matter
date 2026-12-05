@@ -3,6 +3,7 @@ package com.ryn.keyflaw
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
@@ -388,8 +389,19 @@ class EditorActivity : Activity() {
 
     private fun smallButton(value: String, action: () -> Unit) = Button(this).apply {
         text = value; textSize = 11f; isAllCaps = false
-        minHeight = dp(34); minimumHeight = dp(34)
-        setPadding(dp(8), 0, dp(8), 0)
+        setTextColor(text)
+        minHeight = dp(36); minimumHeight = dp(36)
+        elevation = 0f
+        setPadding(dp(10), 0, dp(10), 0)
+        background = GradientDrawable().apply {
+            setColor(panelRaised)
+            cornerRadius = dp(10).toFloat()
+            setStroke(dp(1), 0xFF353D50.toInt())
+        }
+        layoutParams = LinearLayout.LayoutParams(-2, dp(36)).apply {
+            marginEnd = dp(6)
+            bottomMargin = dp(3)
+        }
         setOnClickListener { action() }
     }
 
