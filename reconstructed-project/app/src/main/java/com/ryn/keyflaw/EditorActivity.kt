@@ -209,6 +209,10 @@ class EditorActivity : Activity() {
             addView(label("Select a layer to edit its transform.", 12f, muted, false))
             return@apply
         }
+        if (layer.locked) {
+            addView(label("This layer is locked. Unlock it in the layer list to edit its transform.", 12f, muted, false))
+            return@apply
+        }
         addSliderRow(this, "X", -500, 500, layer.transform.position.x.toInt()) { value ->
             changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(position = (selectedLayer()?.transform ?: layer.transform).position.copy(x = value.toFloat())))
         }
@@ -286,6 +290,10 @@ class EditorActivity : Activity() {
         val layer = selectedLayer()
         if (layer == null || layer.kind != LayerKind.TEXT) {
             Toast.makeText(this, "Select a text layer first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (layer.locked) {
+            Toast.makeText(this, "Unlock this layer before editing its text", Toast.LENGTH_SHORT).show()
             return
         }
         val input = EditText(this).apply {
