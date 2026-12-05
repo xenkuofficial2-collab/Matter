@@ -188,6 +188,12 @@ public final class MatterMotionEngine {
             return this;
         }
 
+        /** Number of constraint/contact passes per fixed simulation frame. */
+        public World solverIterations(int iterations) {
+            solverIterations=Math.max(1,Math.min(24,iterations));
+            return this;
+        }
+
         /** Enable or disable the four solid composition edges independently. */
         public World bounds(boolean left,boolean top,boolean right,boolean bottom) {
             wallLeft=left;wallTop=top;wallRight=right;wallBottom=bottom;
