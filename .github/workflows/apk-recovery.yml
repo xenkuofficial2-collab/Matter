@@ -44,6 +44,8 @@ jobs:
 
       - name: Decompile APK and export resources
         run: |
+          set -o pipefail
+          mkdir -p analysis-output
           JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
           chmod +x "$JADX"
           "$JADX" --version
