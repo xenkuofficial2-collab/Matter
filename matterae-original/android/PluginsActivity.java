@@ -69,6 +69,7 @@ public final class PluginsActivity extends Activity {
         toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
         card.addView(open);root.addView(card);
         section("LIVE KEYFLAW PROJECT");
+        root.addView(label(MatterMotionBridge.compositionSummary(),13,0xffaab6c5));
         root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
         section("PLUGIN HOST");root.addView(label("Built-in plugins use a versioned host bridge. External code packages are not executed automatically. Project selection is detected; native timeline writing is still being completed.",13,0xffaab6c5));
         root.addView(action("Back to Keyflaw",this::finish));
@@ -119,11 +120,12 @@ public final class PluginsActivity extends Activity {
             final float floor=height-dp(22),g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
             final List<String> targets=MatterMotionBridge.selectedLayerLabels();
+            final int compWidth=MatterMotionBridge.compositionWidth(),compHeight=MatterMotionBridge.compositionHeight(),compFps=MatterMotionBridge.compositionFps();
             cancelExport=false;world.running=false;world.invalidate();
             status.setText("Baking "+Math.ceil(seconds*60)+" frames · streaming to disk");
             exportThread=new Thread(()->{
                 try {
-                    world.writeBake(temp,seconds,snapshot,width,height,floor,g,e,linked,linkDistance,targets,
+                    world.writeBake(temp,seconds,snapshot,width,height,floor,g,e,linked,linkDistance,targets,compWidth,compHeight,compFps,
                         (frame,total)->runOnUiThread(()->{if(!cancelExport)status.setText("Baking frame "+frame+" / "+total);}),
                         ()->cancelExport);
                     if(cancelExport){temp.delete();runOnUiThread(()->status.setText("Bake cancelled"));return;}
@@ -171,13 +173,13 @@ public final class PluginsActivity extends Activity {
         String selectedSummary(){return selected<0?"Tap a body to select it":"Selected body "+(selected+1)+(bodies.get(selected).sensor?" · sensor":"");}
         void step(float dt,float w,float floor){simulateStep(bodies,dt,w,Math.max(1,getHeight()),floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
-        void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,Progress progress,CancelCheck cancel)throws Exception{
+        void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,int compWidth,int compHeight,int compFps,Progress progress,CancelCheck cancel)throws Exception{
             int frames=(int)Math.ceil(seconds*60.0);
             long estimated=(long)frames*Math.max(1,state.size())*150L+8192L;
             if(estimated>file.getParentFile().getUsableSpace())throw new Exception("Not enough free storage for this bake");
             try(BufferedWriter out=new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file),StandardCharsets.UTF_8),65536)){
                 out.write("{\"format\":\"keyflaw.physics.keyframes\",\"version\":2,\"fps\":60,\"durationSeconds\":");out.write(Double.toString(seconds));
-                out.write(",\"nativeProjectBake\":false,\"selectedKeyflawLayers\":[");
+                out.write(",\"composition\":{\"width\":"+compWidth+",\"height\":"+compHeight+",\"fps\":"+compFps+"},\"coordinateSpace\":\"composition-pixels\",\"nativeProjectBake\":false,\"selectedKeyflawLayers\":[");
                 for(int i=0;i<targets.size();i++){if(i>0)out.write(",");out.write(JSONObject.quote(targets.get(i)));}
                 out.write("],\"bodies\":[");
                 for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"shape\":\""+(b.box?"box":"circle")+"\",\"mode\":\""+new String[]{"dynamic","static","sleeping","kinematic","inactive"}[Math.max(0,Math.min(4,b.mode))]+"\",\"collisionGroup\":"+b.group+",\"sensor\":"+b.sensor+"}");}
@@ -186,7 +188,7 @@ public final class PluginsActivity extends Activity {
                     if(cancel.cancelled())throw new Exception("Bake cancelled");
                     if(frame>0)out.write(",");
                     out.write("{\"frame\":"+frame+",\"timeMs\":"+Math.round(frame*1000.0/60.0)+",\"bodies\":[");
-                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"x\":"+Float.toString(b.x)+",\"y\":"+Float.toString(b.y)+",\"vx\":"+Float.toString(b.vx)+",\"vy\":"+Float.toString(b.vy)+",\"collision\":"+b.collided+"}");}
+                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"x\":"+Float.toString(b.x)+",\"y\":"+Float.toString(b.y)+",\"xPixels\":"+Float.toString(b.x*compWidth)+",\"yPixels\":"+Float.toString(b.y*compHeight)+",\"vx\":"+Float.toString(b.vx)+",\"vy\":"+Float.toString(b.vy)+",\"collision\":"+b.collided+"}");}
                     out.write("]}");
                     if(frame<frames)simulateStep(state,1f/60f,width,height,floor,gravity,bounce,linked,linkDistance);
                     if(frame%120==0){out.flush();progress.update(frame,frames);}
