@@ -33,6 +33,7 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 // Recovery scaffold only. The original signing key and complete dependency
