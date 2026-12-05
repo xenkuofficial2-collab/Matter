@@ -59,6 +59,19 @@ public final class MatterMotionEngineSelfTest {
         check(Math.abs(falling.angularVelocity) > .01f,
                 "off-centre star floor impact did not create angular response");
 
+        // Disabling only the bottom edge must allow a dynamic body to leave through
+        // the composition floor while the other three edges remain solid.
+        MatterMotionEngine.World openBottom = new MatterMotionEngine.World(300, 200)
+                .settings(0f, 0f, 1f, .6f, .3f, .5f, 0f)
+                .bounds(true, true, true, false);
+        MatterMotionEngine.Body escaping = body("open-bottom", 150f, 170f, 10f, 10f, 0);
+        escaping.vy = 600f;
+        openBottom.addBody(escaping);
+        for (int i = 0; i < 3; i++) openBottom.stepFrame(1f / 60f);
+        check(escaping.y + escaping.halfHeight > 200f,
+                "disabled composition bottom wall still clamped the dynamic body");
+
+
 
         MatterMotionEngine.World contacts = new MatterMotionEngine.World(400, 240)
                 .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
