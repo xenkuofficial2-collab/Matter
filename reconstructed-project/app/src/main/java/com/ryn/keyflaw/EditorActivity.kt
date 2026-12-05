@@ -414,7 +414,7 @@ class EditorActivity : Activity() {
 
     private fun smallButton(value: String, action: () -> Unit) = Button(this).apply {
         text = value; textSize = 11f; isAllCaps = false
-        setTextColor(text)
+        setTextColor(this@EditorActivity.text)
         minHeight = dp(36); minimumHeight = dp(36)
         elevation = 0f
         setPadding(dp(10), 0, dp(10), 0)
