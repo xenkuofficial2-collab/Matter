@@ -36,7 +36,6 @@ import com.ryn.keyflaw.editor.KeyFlowPreferences
 import com.ryn.keyflaw.editor.KeyFlowPreferencesCodec
 import com.ryn.keyflaw.editor.KeyFlowPreferencesStore
 import com.ryn.keyflaw.editor.KeyframeAddress
-import com.ryn.keyflaw.editor.KeyFlowDistribution
 import com.ryn.keyflaw.editor.Keyframe
 import com.ryn.keyflaw.editor.LayerKind
 import com.ryn.keyflaw.editor.ProjectFileStore
@@ -406,9 +405,9 @@ class EditorActivity : Activity() {
         updateKeyFlowStatus("No keyframes selected.")
     }
 
-    private fun saveKeyFlowPreferences() {
+    private fun saveKeyFlowPreferences(): Result<Unit> {
         keyFlowPreferences = keyFlowPreferences.copy(amount = keyFlowAmount)
-        runCatching { KeyFlowPreferencesStore.save(keyFlowPreferencesFile, keyFlowPreferences) }
+        return runCatching { KeyFlowPreferencesStore.save(keyFlowPreferencesFile, keyFlowPreferences) }
             .onFailure { Toast.makeText(this, "Could not save KeyFlow settings: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
@@ -796,10 +795,14 @@ class EditorActivity : Activity() {
 
     private fun saveProject(showToast: Boolean = true) {
         project = project.copy(selectedLayerId = selectedId, playheadFrame = playhead)
-        runCatching { ProjectFileStore.save(projectFile, project) }
-        saveKeyFlowPreferences()
-            .onSuccess { if (showToast) Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show() }
-            .onFailure { if (showToast) Toast.makeText(this, "Save failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        val projectSave = runCatching { ProjectFileStore.save(projectFile, project) }
+        val preferencesSave = saveKeyFlowPreferences()
+        projectSave.onFailure {
+            if (showToast) Toast.makeText(this, "Project save failed: ${it.message}", Toast.LENGTH_LONG).show()
+        }
+        if (showToast && projectSave.isSuccess && preferencesSave.isSuccess) {
+            Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onPause() {
