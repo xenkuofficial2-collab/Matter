@@ -49,6 +49,7 @@ public final class PluginsActivity extends Activity {
     private boolean layerRowsExpanded=true;
     private TextView layerSettingsSummary;
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
+    private SeekBar layerPaddingControl, layerRoundingControl, layerSimplifyControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
     private boolean syncingLayerControls,syncingWorldControls;
     private CheckBox wallLeftControl,wallTopControl,wallRightControl,wallBottomControl,showOutsideCompControl;
@@ -152,6 +153,9 @@ public final class PluginsActivity extends Activity {
         body.mode=p.getInt(key+"mode",body.mode);
         body.group=p.getInt(key+"group",body.group);
         body.hitboxType=Math.max(0,Math.min(4,p.getInt(key+"hitboxType",body.hitboxType)));
+        body.hitboxPadding=Math.max(-50f,Math.min(50f,p.getFloat(key+"hitboxPadding",body.hitboxPadding)));
+        body.cornerRounding=Math.max(0f,Math.min(30f,p.getFloat(key+"cornerRounding",body.cornerRounding)));
+        body.colliderDetail=Math.max(32,Math.min(128,p.getInt(key+"colliderDetail",body.colliderDetail)));
         body.sensor=p.getBoolean(key+"sensor",body.sensor);
         body.animatorMask=p.getInt(key+"animatorMask",body.animatorMask);
         body.animatorAmplitude=p.getFloat(key+"animatorAmplitude",body.animatorAmplitude);
@@ -165,6 +169,8 @@ public final class PluginsActivity extends Activity {
                 .putFloat(key+"weight",body.weight).putFloat(key+"bounciness",body.bounciness)
                 .putFloat(key+"friction",body.frictionFactor).putFloat(key+"airResistance",body.airResistance)
                 .putInt(key+"mode",body.mode).putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
+                .putFloat(key+"hitboxPadding",body.hitboxPadding).putFloat(key+"cornerRounding",body.cornerRounding)
+                .putInt(key+"colliderDetail",body.colliderDetail)
                 .putBoolean(key+"sensor",body.sensor).putInt(key+"animatorMask",body.animatorMask)
                 .putFloat(key+"animatorAmplitude",body.animatorAmplitude)
                 .putFloat(key+"animatorFrequency",body.animatorFrequency)
@@ -457,6 +463,34 @@ public final class PluginsActivity extends Activity {
             }
         });
         inspector.addView(hitboxSpinner);
+
+        TextView colliderAdvancedToggle=label("COLLIDER ADVANCED  +",10,0xffc99f8e);
+        colliderAdvancedToggle.setTypeface(null,1);
+        colliderAdvancedToggle.setPadding(dp(3),dp(8),dp(3),dp(5));
+        LinearLayout colliderAdvanced=new LinearLayout(this);colliderAdvanced.setOrientation(1);
+        colliderAdvanced.setVisibility(View.GONE);
+        LinearLayout paddingRow=new LinearLayout(this);paddingRow.setOrientation(0);
+        layerPaddingControl=layerPropertySlider(paddingRow,"Padding (−50…+50 px)",100,50,n->{
+            updateSelectedBody(body->body.hitboxPadding=n-50f);
+            if(world!=null)world.rebuildSelectedHitbox();
+        });
+        layerRoundingControl=layerPropertySlider(paddingRow,"Corner radius",30,0,n->{
+            updateSelectedBody(body->body.cornerRounding=n);
+            if(world!=null)world.rebuildSelectedHitbox();
+        });
+        spaceButtons(paddingRow);colliderAdvanced.addView(paddingRow);
+        LinearLayout simplifyRow=new LinearLayout(this);simplifyRow.setOrientation(0);
+        layerSimplifyControl=layerPropertySlider(simplifyRow,"Simplification",100,25,n->{
+            updateSelectedBody(body->body.colliderDetail=128-Math.round(n*.96f));
+            if(world!=null)world.rebuildSelectedHitbox();
+        });
+        spaceButtons(simplifyRow);colliderAdvanced.addView(simplifyRow);
+        colliderAdvancedToggle.setOnClickListener(v->{
+            boolean open=colliderAdvanced.getVisibility()!=View.VISIBLE;
+            colliderAdvanced.setVisibility(open?View.VISIBLE:View.GONE);
+            colliderAdvancedToggle.setText(open?"COLLIDER ADVANCED  −":"COLLIDER ADVANCED  +");
+        });
+        inspector.addView(colliderAdvancedToggle);inspector.addView(colliderAdvanced);
 
         TextView modeGroupTitle=label("MODE  ·  COLLISION GROUP",10,0xffc99f8e);
         modeGroupTitle.setTypeface(null,1);
@@ -789,6 +823,9 @@ public final class PluginsActivity extends Activity {
                 if(layerBounceControl!=null)layerBounceControl.setEnabled(false);
                 if(layerAirControl!=null)layerAirControl.setEnabled(false);
                 if(layerFrictionControl!=null)layerFrictionControl.setEnabled(false);
+                if(layerPaddingControl!=null)layerPaddingControl.setEnabled(false);
+                if(layerRoundingControl!=null)layerRoundingControl.setEnabled(false);
+                if(layerSimplifyControl!=null)layerSimplifyControl.setEnabled(false);
                 if(layerHitboxControl!=null)layerHitboxControl.setEnabled(false);
                 if(layerModeControl!=null)layerModeControl.setEnabled(false);
                 if(layerGroupControl!=null)layerGroupControl.setEnabled(false);
@@ -805,6 +842,9 @@ public final class PluginsActivity extends Activity {
             layerBounceControl.setEnabled(true);layerBounceControl.setProgress(Math.max(0,Math.min(100,Math.round(body.bounciness*100f))));
             layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(250,Math.round(body.airResistance*1000f))));
             layerFrictionControl.setEnabled(true);layerFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(body.frictionFactor*100f))));
+            layerPaddingControl.setEnabled(true);layerPaddingControl.setProgress(Math.max(0,Math.min(100,Math.round(body.hitboxPadding+50f))));
+            layerRoundingControl.setEnabled(true);layerRoundingControl.setProgress(Math.max(0,Math.min(30,Math.round(body.cornerRounding))));
+            layerSimplifyControl.setEnabled(true);layerSimplifyControl.setProgress(Math.max(0,Math.min(100,Math.round((128-body.colliderDetail)/.96f))));
             layerHitboxControl.setEnabled(true);layerHitboxControl.setSelection(Math.max(0,Math.min(4,body.hitboxType)));
             layerModeControl.setEnabled(true);layerModeControl.setSelection(Math.max(0,Math.min(4,body.mode)));
             layerGroupControl.setEnabled(true);layerGroupControl.setSelection(Math.max(0,Math.min(8,body.group)));
@@ -1029,6 +1069,8 @@ public final class PluginsActivity extends Activity {
     private static final class Body {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,angularVelocity,animatorTime,animatorAmplitude=1f,animatorFrequency=1f;
         float weight=1f,bounciness=1f,frictionFactor=1f,airResistance=0f;
+        float hitboxPadding=0f,cornerRounding=0f;
+        int colliderDetail=104;
         boolean alphaSilhouette;
         int alphaPieceCount;
         // Offset between Keyflaw's native top-left/anchor translation and the
@@ -1051,6 +1093,7 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.angularVelocity=angularVelocity;b.mode=mode;b.sleeping=sleeping;
             b.weight=weight;b.bounciness=bounciness;b.frictionFactor=frictionFactor;b.airResistance=airResistance;
+            b.hitboxPadding=hitboxPadding;b.cornerRounding=cornerRounding;b.colliderDetail=colliderDetail;
             b.alphaSilhouette=alphaSilhouette;b.alphaPieceCount=alphaPieceCount;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
             b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
