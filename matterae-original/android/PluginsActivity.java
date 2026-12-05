@@ -41,6 +41,7 @@ public final class PluginsActivity extends Activity {
     private volatile boolean cancelExport;
     private Button undoNativeButton;
     private SeekBar gravityYControl,gravityXControl,bounceControl,frictionControl,airControl,timeScaleControl;
+    private SeekBar gravityScaleControl,staticFrictionControl,windXControl,windYControl;
     private LinearLayout layerRows;
     private TextView layerCountLabel;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
@@ -96,6 +97,10 @@ public final class PluginsActivity extends Activity {
         if(frictionControl!=null)frictionControl.setProgress(Math.max(0,Math.min(100,Math.round(world.friction*100f))));
         if(airControl!=null)airControl.setProgress(Math.max(0,Math.min(100,Math.round(world.airFriction*1000f))));
         if(timeScaleControl!=null)timeScaleControl.setProgress(Math.max(0,Math.min(200,Math.round(world.timeScale*100f))));
+        if(gravityScaleControl!=null)gravityScaleControl.setProgress(Math.max(0,Math.min(200,Math.round(world.gravityScale*100f))));
+        if(staticFrictionControl!=null)staticFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(world.staticFriction*100f))));
+        if(windXControl!=null)windXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windX/5f))));
+        if(windYControl!=null)windYControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windY/5f))));
     }
     private interface SettingValue { void changed(int value); }
     private LinearLayout settingSlider(String title,int max,int initial,SettingValue listener) {
@@ -116,6 +121,10 @@ public final class PluginsActivity extends Activity {
         else if("Friction".equals(title))frictionControl=seek;
         else if("Air resistance".equals(title))airControl=seek;
         else if("Time scale".equals(title))timeScaleControl=seek;
+        else if("Gravity scale".equals(title))gravityScaleControl=seek;
+        else if("Static friction".equals(title))staticFrictionControl=seek;
+        else if("Wind X".equals(title))windXControl=seek;
+        else if("Wind Y".equals(title))windYControl=seek;
         column.addView(seek,new LinearLayout.LayoutParams(-1,dp(27)));
         return column;
     }
@@ -249,6 +258,9 @@ public final class PluginsActivity extends Activity {
         options.addView(action("Link bodies",()->{world.toggleLink();status.setText(world.linkEnabled?"Link enabled":"Link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(options);
         modifiers.addView(options);
+        LinearLayout markerRow=new LinearLayout(this);markerRow.setOrientation(0);
+        markerRow.addView(action("Collision markers",()->{world.toggleCollisionMarkers();status.setText(world.showMarkers?"Collision markers on":"Collision markers off");}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(markerRow);LinearLayout.LayoutParams markerP=new LinearLayout.LayoutParams(-1,-2);markerP.topMargin=dp(6);modifiers.addView(markerRow,markerP);
         root.addView(modifiers);
 
         section("WORLD SETTINGS");
@@ -265,6 +277,20 @@ public final class PluginsActivity extends Activity {
         motionRow.addView(settingSlider("Air resistance",100,10,n->{world.airFriction=n/1000f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         motionRow.addView(settingSlider("Time scale",200,100,n->{world.timeScale=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(motionRow);physics.addView(motionRow);
+        TextView advancedToggle=label("ADVANCED PHYSICS  +",11,0xffe2baa8);
+        advancedToggle.setTypeface(null,1);advancedToggle.setPadding(dp(4),dp(10),dp(4),dp(7));
+        LinearLayout advanced=new LinearLayout(this);advanced.setOrientation(1);
+        LinearLayout extraRow1=new LinearLayout(this);extraRow1.setOrientation(0);
+        extraRow1.addView(settingSlider("Gravity scale",200,100,n->{world.gravityScale=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow1.addView(settingSlider("Static friction",100,50,n->{world.staticFriction=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(extraRow1);advanced.addView(extraRow1);
+        LinearLayout extraRow2=new LinearLayout(this);extraRow2.setOrientation(0);
+        extraRow2.addView(settingSlider("Wind X",200,100,n->{world.windX=(n-100)*5f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow2.addView(settingSlider("Wind Y",200,100,n->{world.windY=(n-100)*5f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(extraRow2);advanced.addView(extraRow2);
+        advanced.setVisibility(View.GONE);
+        advancedToggle.setOnClickListener(v->{boolean open=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?"ADVANCED PHYSICS  −":"ADVANCED PHYSICS  +");});
+        physics.addView(advancedToggle);physics.addView(advanced);
         LinearLayout presets=new LinearLayout(this);presets.setOrientation(0);
         presets.addView(action("Default",()->world.applyPreset("default")),new LinearLayout.LayoutParams(0,-2,1));
         presets.addView(action("Bouncy",()->world.applyPreset("bouncy")),new LinearLayout.LayoutParams(0,-2,1));
@@ -571,7 +597,8 @@ public final class PluginsActivity extends Activity {
         final int compH=Math.max(1,MatterMotionBridge.compositionHeight());
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false;
-        float gravity=980f,gravityX=0f,bounce=.65f,friction=.30f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
+        float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
+        boolean showMarkers=true;
         int mode=0,group=1,selected=-1;
         long last,dragLastTime;
         double acc,time;
@@ -792,6 +819,10 @@ public final class PluginsActivity extends Activity {
                     if(title.length()>18)title=title.substring(0,17)+"…";
                     canvas.drawText(title,cx,Math.max(fitTop+dp(10),cy),p);
                 }
+                if(showMarkers&&b.collided) {
+                    p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffcc72);
+                    canvas.drawRoundRect(rect,dp(5),dp(5),p);p.setStyle(Paint.Style.FILL);
+                }
                 if(i==selected) {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
                     canvas.drawRoundRect(rect,dp(4),dp(4),p);p.setStyle(Paint.Style.FILL);
@@ -808,13 +839,14 @@ public final class PluginsActivity extends Activity {
         }
 
         void applyPreset(String name) {
-            if("bouncy".equals(name)){gravity=980f;gravityX=0f;bounce=.95f;friction=.10f;airFriction=.005f;timeScale=1f;}
-            else if("ice".equals(name)){gravity=980f;gravityX=0f;bounce=.05f;friction=0f;airFriction=.002f;timeScale=1f;}
-            else if("moon".equals(name)){gravity=156.8f;gravityX=0f;bounce=.40f;friction=.30f;airFriction=.005f;timeScale=1f;}
-            else {gravity=980f;gravityX=0f;bounce=.65f;friction=.30f;airFriction=.01f;timeScale=1f;}
+            if("bouncy".equals(name)){gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.95f;friction=.10f;staticFriction=.20f;airFriction=.005f;timeScale=1f;}
+            else if("ice".equals(name)){gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.05f;friction=0f;staticFriction=.01f;airFriction=.002f;timeScale=1f;}
+            else if("moon".equals(name)){gravity=156.8f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.40f;friction=.30f;staticFriction=.50f;airFriction=.005f;timeScale=1f;}
+            else {gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.65f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;}
             invalidate();syncWorldSettings();status.setText("World preset: "+name);
         }
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
+        void toggleCollisionMarkers(){showMarkers=!showMarkers;invalidate();}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a real layer in the composition preview":"Selected: "+bodies.get(selected).targetLayerName+(bodies.get(selected).sensor?" · sensor":"");}
         void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
@@ -823,7 +855,7 @@ public final class PluginsActivity extends Activity {
         void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance) {
             float scaledDt=dt*Math.max(.05f,Math.min(3f,timeScale));
             float drag=(float)Math.pow(Math.max(.001f,1f-airFriction),scaledDt*60f);
-            float gx=gravityX,gy=gravity;
+            float gx=(gravityX+windX)*gravityScale,gy=(gravity+windY)*gravityScale;
             for(Body b:state) {
                 b.collided=false;b.animatorTime+=scaledDt;
                 if(b.mode==1||b.mode==2||b.mode==4)continue;
@@ -866,8 +898,9 @@ public final class PluginsActivity extends Activity {
                     if(tangentLength>.0001f) {
                         tx/=tangentLength;ty/=tangentLength;
                         float jt=-(rvx*tx+rvy*ty)/total;
-                        float maxF=impulse*friction;
-                        jt=Math.max(-maxF,Math.min(maxF,jt));
+                        float dynamicLimit=impulse*friction;
+                        float staticLimit=impulse*staticFriction;
+                        if(Math.abs(jt)>staticLimit)jt=Math.max(-dynamicLimit,Math.min(dynamicLimit,jt));
                         float fx=jt*tx,fy=jt*ty;
                         if(moveA){a.vx-=fx;a.vy-=fy;}
                         if(moveB){b.vx+=fx;b.vy+=fy;}
