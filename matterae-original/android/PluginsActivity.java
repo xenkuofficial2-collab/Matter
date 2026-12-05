@@ -843,15 +843,6 @@ public final class PluginsActivity extends Activity {
             rebuildSelectedHitbox();
         }
 
-        void selectBodyById(String id) {
-            selected=-1;
-            if(id!=null)for(int i=0;i<bodies.size();i++)if(id.equals(bodies.get(i).targetLayerId)){selected=i;break;}
-            invalidate();
-            if(selectionChanged!=null)post(selectionChanged);
-        }
-        boolean isSelectedLayer(String id) {
-            return selected>=0&&selected<bodies.size()&&id!=null&&id.equals(bodies.get(selected).targetLayerId);
-        }
         void setActiveLayerIds(Set<String> activeIds) {
             for(Body body:bodies)body.physicsEnabled=activeIds!=null&&activeIds.contains(body.targetLayerId);
             invalidate();
