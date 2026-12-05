@@ -119,6 +119,44 @@ jobs:
               s = s.replace(marker, activity + marker, 1)
           p.write_text(s, encoding="utf-8")
           ET.parse(p)
+
+          # Give the parallel install a distinctive warm-sand / rose app icon.
+          # It is an adaptive icon with a clean monogram and motion orbit.
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(p)
+          manifest = tree.getroot()
+          app = manifest.find("application")
+          if app is None:
+              raise SystemExit("Manifest application element missing")
+          app.set("{http://schemas.android.com/apk/res/android}icon", "@mipmap/keyflaw_app_icon")
+          app.set("{http://schemas.android.com/apk/res/android}roundIcon", "@mipmap/keyflaw_app_icon")
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+
+          base = Path("work/keyflaw-decoded/res")
+          (base / "values").mkdir(parents=True, exist_ok=True)
+          (base / "drawable").mkdir(parents=True, exist_ok=True)
+          (base / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+          (base / "values/keyflaw_icon_colors.xml").write_text("""<resources>
+              <color name="keyflaw_icon_bg">#D8AF9C</color>
+          </resources>
+          """, encoding="utf-8")
+          (base / "drawable/keyflaw_icon_fg.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#392632"
+                  android:pathData="M29,24 L42,24 L42,47 L67,24 L84,24 L56,53 L85,84 L67,84 L46,62 L42,66 L42,84 L29,84 Z"/>
+              <path android:fillColor="@android:color/transparent" android:strokeColor="#FFF4EC"
+                  android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:pathData="M17,58 C16,38 31,21 51,17 C70,13 88,24 94,42"/>
+              <path android:fillColor="#B96F61" android:pathData="M83,64 A7,7 0,1 0,97 64 A7,7 0,1 0,83 64"/>
+              <path android:fillColor="#F7E5D9" android:pathData="M18,72 A4,4 0,1 0,26 72 A4,4 0,1 0,18 72"/>
+          </vector>
+          """, encoding="utf-8")
+          (base / "mipmap-anydpi-v26/keyflaw_app_icon.xml").write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/keyflaw_icon_bg"/>
+              <foreground android:drawable="@drawable/keyflaw_icon_fg"/>
+          </adaptive-icon>
+          """, encoding="utf-8")
           PY
 
           # Route the existing More Tools row into the native plugin host. Keep
