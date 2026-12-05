@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Path;
+import android.graphics.Bitmap;
+import android.os.SystemClock;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -34,6 +36,31 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> rootLayers = new WeakReference<>(null);
     private static volatile WeakReference<View> editorMoreEntry = new WeakReference<>(null);
     private static volatile List<UndoLayer> lastUndo = null;
+
+    private static volatile PreviewRequest nativePreviewRequest;
+    private static volatile long lastNativePreviewCaptureUptime;
+
+    private static final class PreviewRequest {
+        final int frameIndex;
+        final String[] ids;
+        final float[] x;
+        final float[] y;
+        PreviewRequest(int frameIndex,String[] ids,float[] x,float[] y) {
+            this.frameIndex=Math.max(1,frameIndex);
+            this.ids=ids==null?new String[0]:ids.clone();
+            this.x=x==null?new float[0]:x.clone();
+            this.y=y==null?new float[0]:y.clone();
+        }
+    }
+
+    private static final class PreviewLayerBackup {
+        final String id;
+        final List<?> xTrack,yTrack;
+        final float x,y;
+        PreviewLayerBackup(String id,List<?> xTrack,List<?> yTrack,float x,float y) {
+            this.id=id;this.xTrack=xTrack;this.yTrack=yTrack;this.x=x;this.y=y;
+        }
+    }
 
     private static final class LayerLocation {
         final List<Object> container;
@@ -433,6 +460,92 @@ public final class MatterMotionBridge {
             Object value=store.getClass().getMethod("fzZ6OQ2f",String.class,propertyClass).invoke(store,id,property);
             return value instanceof Number?((Number)value).floatValue():fallback;
         } catch(Throwable ignored) { return fallback; }
+    }
+
+
+    /**
+     * Supplies one immutable physics-preview pose to the Keyflaw GL render thread.
+     * Positions are native layer-origin coordinates, not canvas-centre coordinates.
+     */
+    public static void requestNativePreviewFrame(int frameIndex,String[] ids,float[] x,float[] y) {
+        if(ids==null||x==null||y==null||ids.length!=x.length||ids.length!=y.length) {
+            nativePreviewRequest=null;
+            return;
+        }
+        nativePreviewRequest=new PreviewRequest(frameIndex,ids,x,y);
+    }
+
+    public static void clearNativePreviewRequest() {
+        nativePreviewRequest=null;
+    }
+
+    /**
+     * Invoked from sDnRi.onDrawFrame while Keyflaw's EGL context is current.
+     * Applying temporary X/Y values here lets the actual Keyflaw compositor render
+     * the physics pose with its own masks, effects, blend modes, text and media.
+     */
+    public static void onNativeRendererFrame(Object renderer,int hostFrame) {
+        PreviewRequest request=nativePreviewRequest;
+        if(renderer==null||request==null)return;
+        long now=SystemClock.uptimeMillis();
+        if(now-lastNativePreviewCaptureUptime<66L)return;
+        lastNativePreviewCaptureUptime=now;
+        Bitmap frame=null;
+        try {
+            frame=captureNativePreview(renderer,request);
+        } catch(Throwable ignored) {
+            // Keep the existing workspace fallback visible if this Keyflaw version
+            // does not expose the expected renderer or transform-store methods.
+        }
+        if(frame!=null)PluginsActivity.acceptNativePreview(frame);
+    }
+
+    private static Bitmap captureNativePreview(Object renderer,PreviewRequest request) throws Exception {
+        Object keys=keyframeStore.get(),transforms=transformStore.get();
+        if(keys==null||transforms==null)return null;
+        Class<?> keyPropClass=Class.forName("rCEYVi");
+        Class<?> transformPropClass=Class.forName("oFFN83ek");
+        Object keyX=keyPropClass.getField("S0kCW1EOq").get(null);
+        Object keyY=keyPropClass.getField("uRBL19FxQ").get(null);
+        Object propX=transformPropClass.getField("POSITION_X").get(null);
+        Object propY=transformPropClass.getField("POSITION_Y").get(null);
+        Method getTrack=keys.getClass().getMethod("CndAFIXdM",String.class,keyPropClass);
+        Method setTrack=keys.getClass().getMethod("l5z18uwsb",String.class,keyPropClass,List.class);
+        Method getTransform=transforms.getClass().getMethod("fzZ6OQ2f",String.class,transformPropClass);
+        Method setTransform=transforms.getClass().getMethod("URJ8dKDdJ",String.class,transformPropClass,float.class);
+        List<PreviewLayerBackup> backups=new ArrayList<>();
+        try {
+            for(int i=0;i<request.ids.length;i++) {
+                String id=request.ids[i];
+                if(id==null||id.isEmpty())continue;
+                Object originalX=getTrack.invoke(keys,id,keyX);
+                Object originalY=getTrack.invoke(keys,id,keyY);
+                Object originalPosX=getTransform.invoke(transforms,id,propX);
+                Object originalPosY=getTransform.invoke(transforms,id,propY);
+                if(!(originalPosX instanceof Number)||!(originalPosY instanceof Number))
+                    throw new IllegalStateException("Native layer position unavailable");
+                List<?> xTrack=originalX instanceof List?new ArrayList<>((List<?>)originalX):Collections.emptyList();
+                List<?> yTrack=originalY instanceof List?new ArrayList<>((List<?>)originalY):Collections.emptyList();
+                PreviewLayerBackup backup=new PreviewLayerBackup(id,xTrack,yTrack,
+                        ((Number)originalPosX).floatValue(),((Number)originalPosY).floatValue());
+                backups.add(backup);
+                setTrack.invoke(keys,id,keyX,Collections.emptyList());
+                setTrack.invoke(keys,id,keyY,Collections.emptyList());
+                setTransform.invoke(transforms,id,propX,request.x[i]);
+                setTransform.invoke(transforms,id,propY,request.y[i]);
+            }
+            Method capture=renderer.getClass().getMethod("HmBcV8tc",int.class,int.class);
+            Object result=capture.invoke(renderer,request.frameIndex,1280);
+            return result instanceof Bitmap?(Bitmap)result:null;
+        } finally {
+            for(int i=backups.size()-1;i>=0;i--) {
+                PreviewLayerBackup b=backups.get(i);
+                try { setTrack.invoke(keys,b.id,keyX,b.xTrack); } catch(Throwable ignored) {}
+                try { setTrack.invoke(keys,b.id,keyY,b.yTrack); } catch(Throwable ignored) {}
+                try { setTransform.invoke(transforms,b.id,propX,b.x); } catch(Throwable ignored) {}
+                try { setTransform.invoke(transforms,b.id,propY,b.y); } catch(Throwable ignored) {}
+            }
+        }
     }
 
     private static int callInt(Object target, String method) {
