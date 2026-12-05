@@ -167,11 +167,17 @@ jobs:
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           hs = host.read_text(encoding="utf-8")
           bind_call = "invoke-static/range {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
-          bridge_call = "invoke-static {v4, v7, v8, v28}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+          bridge_code = chr(10).join([
+              "    move-object/from16 v0, v4",
+              "    move-object/from16 v1, v7",
+              "    move-object/from16 v6, v8",
+              "    move-object/from16 v13, v28",
+              "    invoke-static {v0, v1, v6, v13}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+          ])
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
-          if bridge_call not in hs:
-              hs = hs.replace(bind_call, bind_call + "\n    " + bridge_call, 1)
+          if "MatterMotionBridge;->bind" not in hs:
+              hs = hs.replace(bind_call, bind_call + chr(10) + bridge_code, 1)
           host.write_text(hs, encoding="utf-8")
 
           # Update package-bound file-sharing and suite-discovery paths for the
