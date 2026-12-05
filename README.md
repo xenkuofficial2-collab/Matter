@@ -18,5 +18,6 @@ A compiled APK cannot be converted perfectly back into the original Kotlin/Java 
 - [Native/JNI and ML model analysis](recovery/NATIVE-AND-MODEL-ANALYSIS.md)
 - [Effect-suite package format and import lifecycle](recovery/SUITE-PACKAGE-FORMAT.md)
 - [Cache and export architecture](recovery/CACHE-AND-EXPORT-ARCHITECTURE.md)
+- [Parallel installation and project-data preservation](recovery/PARALLEL-INSTALL.md)
 
 The latest successful decompilation/resource-decoding workflow is [run 47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). Its analysis artifact is retained for 30 days.
