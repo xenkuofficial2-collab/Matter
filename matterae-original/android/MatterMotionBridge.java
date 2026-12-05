@@ -494,9 +494,9 @@ public final class MatterMotionBridge {
             orderedIndexes.add(originalIndexes.get(i));
             orderedIds.add(childIds.get(i));
         }
-        originals=orderedOriginals;
-        originalIndexes=orderedIndexes;
-        childIds=orderedIds;
+        originals.clear();originals.addAll(orderedOriginals);
+        originalIndexes.clear();originalIndexes.addAll(orderedIndexes);
+        childIds.clear();childIds.addAll(orderedIds);
 
         for(Object model:originals) {
             Object clone=copyLayer.invoke(null,model,null,null,null,null,null,null,0L,0L,
