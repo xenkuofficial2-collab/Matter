@@ -30,3 +30,18 @@ Inspection target: original Keyflaw 1.6.0 / versionCode 42, decoded with Apktool
 ## Limitation
 
 The original Java/Kotlin source project and a stable project-model API are not present in the recovered repository. Avoid broad edits to obfuscated editor internals until the model is mapped and regression-tested.
+
+
+## Native layer/keyframe model mapping (reverse-engineered)
+
+The decoded original exposes a concrete native animation model, which is the intended next bridge target:
+
+- `KR2XxHdAY` is the layer model. It carries a layer ID/name, layer type/content, transform, timing bounds, blend state, and effect/mask data.
+- `LtHyXZiAF` is the transform value object. Its fields resolve to position X/Y/Z, scale X/Y, rotation, opacity, and anchor X/Y, plus 3D rotation values.
+- `Nydd6` is a copied-layer snapshot. Its named fields include the layer, transforms, keyframes, expressions, effects, visibility, blend mode/opacity/strength, mask mode, motion blur, and volume.
+- `LVUGjXn` is the keyframe store. It maps layer IDs and property keys to ordered keyframe lists. The native property keys include `kfPosX`, `kfPosY`, `kfPosZ`, `kfScale`, `kfScaleY`, `kfRotate`, `kfRotateX`, `kfRotateY`, `kfOpacity`, `kfAnchorX`, and `kfAnchorY`.
+- `LC9ptsmgBM` is the native keyframe record; it carries a timestamp in milliseconds, a numeric value, interpolation/easing metadata, and optional control data.
+- `LoCgoyQK` stores current transform values keyed by layer ID/property.
+- `KeyflawPresetEffectsHelper` binds live references to the editor's layer list, selected layer IDs, transform store, keyframe store, expressions/effects, and native apply callback. Its existing snapshot paste path routes changes through the native engine.
+
+This is materially better than guessing at project serialization: there is a real native keyframe store and a native snapshot/apply path. The bridge still needs to establish the active composition coordinate system and safe transaction/undo entry point before writing physics tracks. The current Matter Motion export remains an interchange JSON file until that bridge is complete and verified.
