@@ -37,6 +37,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Run editor model unit tests
+        run: gradle --no-daemon -p reconstructed-project testDebugUnitTest
+
       - name: Assemble debug APK
         run: gradle --no-daemon -p reconstructed-project assembleDebug
 
