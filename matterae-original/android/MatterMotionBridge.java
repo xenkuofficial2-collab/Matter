@@ -144,6 +144,61 @@ public final class MatterMotionBridge {
         return w > 0 && h > 0 ? "Composition: " + w + " × " + h + " · " + fps + " fps" : "Composition details unavailable";
     }
 
+    /** A lightweight snapshot of a real layer in the currently open Keyflaw project. */
+    public static final class ProjectLayer {
+        public final String id;
+        public final String name;
+        public final float x;
+        public final float y;
+        public final float rotation;
+
+        ProjectLayer(String id, String name, float x, float y, float rotation) {
+            this.id=id; this.name=name; this.x=x; this.y=y; this.rotation=rotation;
+        }
+    }
+
+    /**
+     * Returns the real, selectable layers from the open composition. It deliberately
+     * does not create demo bodies when the editor has no connected project.
+     */
+    public static List<ProjectLayer> projectLayers() {
+        try {
+            Class<?> helper = Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
+            Object result = helper.getMethod("getSelectableProjectLayers").invoke(null);
+            if (!(result instanceof List)) return Collections.emptyList();
+            List<ProjectLayer> layers = new ArrayList<>();
+            for (Object layer : (List<?>) result) {
+                if (layer == null) continue;
+                String id = callString(layer, "URJ8dKDdJ");
+                if (id.length() == 0) continue;
+                String name = callString(layer, "CndAFIXdM");
+                if (name.length() == 0) name = "Layer";
+                float x = readTransform(id, "POSITION_X");
+                float y = readTransform(id, "POSITION_Y");
+                float rotation = readTransform(id, "ROTATION");
+                layers.add(new ProjectLayer(id, name, x, y, rotation));
+            }
+            return layers;
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    private static float readTransform(String id, String propertyName) {
+        try {
+            Object store = transformStore.get();
+            if (store == null) return 0f;
+            Class<?> propertyClass = Class.forName("oFFN83ek");
+            Object property = propertyClass.getField(propertyName).get(null);
+            Object value = store.getClass()
+                    .getMethod("fzZ6OQ2f", String.class, propertyClass)
+                    .invoke(store, id, property);
+            return value instanceof Number ? ((Number) value).floatValue() : 0f;
+        } catch (Throwable ignored) {
+            return 0f;
+        }
+    }
+
     private static int callInt(Object target, String method) {
         if (target == null) return 0;
         try {
