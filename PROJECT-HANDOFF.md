@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (run #53 succeeded; startup Telegram promotion disabled; opt-in H.264 export bitrate mode added)
+Last updated: 2026-12-05 (build #53 Telegram/export batch; build #54 changes Android 12 compatibility strategy)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -105,3 +105,12 @@ Workflow: `.github/workflows/original-apk-build.yml`
 8. Test the entire flow on a physical Android device. CI verifies build/package/signature only.
 9. Add the original MatterAE ZXP to GitHub only through an authorized binary upload path; it remains in the user's Library.
 
+
+
+## Android 12 package-install investigation (build #54)
+
+- User confirmed the target device runs Android 12 (API 31). Do not ask for build number as a substitute for diagnosing the package error.
+- Build #53 was downloaded and inspected locally: ZIP integrity passed, manifest package is `com.ryn.keyflaw.matterae`, minSdk 26, targetSdk 36, and it contains both arm64-v8a and armeabi-v7a libraries. These static checks do not prove PackageManager installation.
+- Build #54 changes targetSdk to 31 (Android 12) and signs with v1+v2 only, explicitly disabling v3/v3.1 and v4. This is a conservative Android 12 compatibility test; it is not yet device-confirmed.
+- Keep the package diagnosis first priority. Build #53 generated a fresh signing key per workflow run, so signatures differ between builds; this also prevents in-place updates across builds. Do not hide this limitation. A stable signing identity requires a persistent protected keystore.
+- Every implementation/workflow change must update this handoff and the relevant architecture/spec Markdown in the same batch.
