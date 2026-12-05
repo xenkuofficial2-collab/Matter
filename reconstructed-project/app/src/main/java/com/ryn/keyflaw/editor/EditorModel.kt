@@ -93,6 +93,54 @@ data class EditorLayer(
     val fillArgb: Long = 0xFF6688FF
 ) {
     init { require(name.isNotBlank()) { "Layer name is required" } }
+
+    /** Evaluate transform values at a timeline frame using base values as fallbacks. */
+    fun transformAt(frame: Float): Transform {
+        fun value(property: String, fallback: Float): Float =
+            tracks.firstOrNull { it.property == property }?.valueAt(frame, fallback) ?: fallback
+
+        return transform.copy(
+            position = Vec2(
+                value("positionX", transform.position.x),
+                value("positionY", transform.position.y)
+            ),
+            scale = Vec2(
+                value("scaleX", transform.scale.x),
+                value("scaleY", transform.scale.y)
+            ),
+            rotation = value("rotation", transform.rotation),
+            opacity = value("opacity", transform.opacity)
+        )
+    }
+
+    /** Edit at the playhead: existing animated properties receive a key; other properties update their base value. */
+    fun updateTransformAt(frame: Int, requested: Transform): EditorLayer {
+        require(frame >= 0) { "Transform edit frame cannot be negative" }
+        if (locked) return this
+
+        val before = transformAt(frame.toFloat())
+        val next = requested.normalized()
+        val values = listOf(
+            Triple("positionX", before.position.x, next.position.x),
+            Triple("positionY", before.position.y, next.position.y),
+            Triple("scaleX", before.scale.x, next.scale.x),
+            Triple("scaleY", before.scale.y, next.scale.y),
+            Triple("rotation", before.rotation, next.rotation),
+            Triple("opacity", before.opacity, next.opacity)
+        )
+        val updatedTracks = tracks.toMutableList()
+        values.forEach { (property, oldValue, newValue) ->
+            if (oldValue != newValue) {
+                val index = updatedTracks.indexOfFirst { it.property == property }
+                if (index >= 0) {
+                    updatedTracks[index] = updatedTracks[index].upsert(
+                        Keyframe(frame, newValue, Interpolation.EASE_IN_OUT)
+                    )
+                }
+            }
+        }
+        return copy(transform = next, tracks = updatedTracks)
+    }
 }
 
 data class Composition(

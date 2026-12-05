@@ -66,4 +66,55 @@ class EditorModelTest {
         assertEquals(listOf("b", "a"), project.moveLayer("b", 0).layers.map { it.id })
         assertEquals(b.transform, project.updateLayer("b", Transform(position = Vec2(9f, 9f))).layers[1].transform)
     }
+
+    @Test fun transformAtReadsAnimatedPropertyTracks() {
+        val layer = EditorLayer(
+            name = "Animated",
+            kind = LayerKind.SHAPE,
+            transform = Transform(position = Vec2(2f, 3f), rotation = 5f, opacity = 0.8f),
+            tracks = listOf(
+                PropertyTrack("positionX", listOf(Keyframe(0, 0f), Keyframe(20, 20f))),
+                PropertyTrack("rotation", listOf(Keyframe(0, 10f), Keyframe(20, 50f))),
+                PropertyTrack("opacity", listOf(Keyframe(0, 0f), Keyframe(20, 1f)))
+            )
+        )
+        val atMiddle = layer.transformAt(10f)
+        assertEquals(10f, atMiddle.position.x, 0.001f)
+        assertEquals(3f, atMiddle.position.y, 0.001f)
+        assertEquals(30f, atMiddle.rotation, 0.001f)
+        assertEquals(0.5f, atMiddle.opacity, 0.001f)
+    }
+
+    @Test fun editingTransformAtPlayheadUpdatesAnimatedTracksAndBaseValues() {
+        val layer = EditorLayer(
+            name = "Animated",
+            kind = LayerKind.SHAPE,
+            transform = Transform(position = Vec2(2f, 3f), opacity = 0.8f),
+            tracks = listOf(
+                PropertyTrack("positionX", listOf(
+                    Keyframe(0, 0f, Interpolation.EASE_IN),
+                    Keyframe(20, 20f, Interpolation.EASE_OUT)
+                ))
+            )
+        )
+        val current = layer.transformAt(10f)
+        val edited = layer.updateTransformAt(10, current.copy(position = Vec2(14f, 9f), opacity = 0.3f))
+        val xTrack = edited.tracks.single { it.property == "positionX" }
+        assertEquals(listOf(0, 10, 20), xTrack.keyframes.map { it.frame })
+        assertEquals(listOf(0f, 14f, 20f), xTrack.keyframes.map { it.value })
+        assertEquals(Interpolation.EASE_IN, xTrack.keyframes.first().interpolation)
+        assertEquals(Interpolation.EASE_IN_OUT, xTrack.keyframes[1].interpolation)
+        assertEquals(Interpolation.EASE_OUT, xTrack.keyframes.last().interpolation)
+        assertEquals(9f, edited.transform.position.y, 0.001f)
+        assertEquals(0.3f, edited.transform.opacity, 0.001f)
+        assertEquals(14f, edited.transformAt(10f).position.x, 0.001f)
+        assertEquals(9f, edited.transformAt(10f).position.y, 0.001f)
+        assertEquals(0.3f, edited.transformAt(10f).opacity, 0.001f)
+    }
+
+    @Test fun lockedLayerCannotReceivePlayheadTransformEdits() {
+        val locked = EditorLayer(name = "Locked", kind = LayerKind.SHAPE, locked = true)
+        assertEquals(locked, locked.updateTransformAt(10, Transform(position = Vec2(20f, 30f))))
+    }
+
 }

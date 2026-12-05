@@ -43,7 +43,7 @@ object KeyFlowDistribution {
         val targets = (selectedFrames ?: allFrameSet).intersect(allFrameSet)
         if (targets.isEmpty()) return layer
         val selectedTimes = targets.sorted()
-        if (selectedTimes.size < 2) return layer
+        if (selectedTimes.size < 3) return layer
 
         val firstFrame = selectedTimes.first()
         val lastFrame = selectedTimes.last()

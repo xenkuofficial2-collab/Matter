@@ -128,4 +128,14 @@ class KeyFlowDistributionTest {
         assertNotSame(original, result)
         assertEquals(listOf(0, 20, 30), result.tracks.single().keyframes.map { it.frame })
     }
+
+    @Test
+    fun twoSelectedEndpointsHaveNoInteriorSpacingToRedistribute() {
+        val original = makeLayer(
+            PropertyTrack("positionX", listOf(Keyframe(0, 0f), Keyframe(40, 40f)))
+        )
+        assertEquals(original, KeyFlowDistribution.apply(original, 100, 60))
+        assertEquals(original, KeyFlowDistribution.apply(original, -100, 60, setOf(0, 40)))
+    }
+
 }

@@ -197,7 +197,7 @@ class EditorActivity : Activity() {
                 override fun onStartTrackingTouch(seekBar: SeekBar?) { stopPlayback() }
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     project = project.copy(playheadFrame = playhead)
-                    refreshPreview()
+                    refreshEditor()
                 }
             })
         }
@@ -222,7 +222,7 @@ class EditorActivity : Activity() {
         setPadding(dp(10), dp(8), dp(10), dp(8))
         setBackgroundColor(panel)
         addView(label("Keyframe timing distribution", 12f, text, true))
-        addView(label("Tap timeline markers to select times. All keys are targeted by default.", 10f, muted, false))
+        addView(label("Select 3+ key times to redistribute. Unselected keys remain fixed.", 10f, muted, false))
 
         val sliderRow = LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -241,7 +241,7 @@ class EditorActivity : Activity() {
                         val frames = layer?.tracks?.flatMap { it.keyframes }?.map { it.frame }?.distinct().orEmpty()
                         val targets = keyFlowSelectedFrames?.intersect(frames.toSet()) ?: frames.toSet()
                         keyFlowGestureSelectedFrames = keyFlowSelectedFrames?.toSet()
-                        keyFlowBaseProject = if (layer != null && !layer.locked && targets.size >= 2) project else null
+                        keyFlowBaseProject = if (layer != null && !layer.locked && targets.size >= 3) project else null
                         keyFlowStatus.text = keyFlowInitialStatus(layer)
                     }
                     override fun onStopTrackingTouch(seekBar: SeekBar?) {
@@ -281,7 +281,7 @@ class EditorActivity : Activity() {
         }
         return when {
             selectedCount == 0 -> "No keys selected. Use All keys or tap markers."
-            selectedCount == 1 -> "1 key time selected. Select at least one more."
+            selectedCount < 3 -> "Select at least 3 key times to redistribute."
             keyFlowSelectedFrames == null -> "All ${allFrames.size} key times targeted."
             else -> "${selectedCount} key times selected."
         }
@@ -358,21 +358,27 @@ class EditorActivity : Activity() {
             addView(label("This layer is locked. Unlock it in the layer list to edit its transform.", 12f, muted, false))
             return@apply
         }
-        addSliderRow(this, "X", -500, 500, layer.transform.position.x.toInt()) { value ->
-            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(position = (selectedLayer()?.transform ?: layer.transform).position.copy(x = value.toFloat())))
+        val displayed = layer.transformAt(playhead.toFloat())
+        addSliderRow(this, "X", -500, 500, displayed.position.x.toInt()) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
+            changeSelectedTransform(current.copy(position = current.position.copy(x = value.toFloat())))
         }
-        addSliderRow(this, "Y", -500, 500, layer.transform.position.y.toInt()) { value ->
-            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(position = (selectedLayer()?.transform ?: layer.transform).position.copy(y = value.toFloat())))
+        addSliderRow(this, "Y", -500, 500, displayed.position.y.toInt()) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
+            changeSelectedTransform(current.copy(position = current.position.copy(y = value.toFloat())))
         }
-        addSliderRow(this, "Rotation", 0, 360, layer.transform.rotation.toInt()) { value ->
-            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(rotation = value.toFloat()))
+        addSliderRow(this, "Rotation", 0, 360, displayed.rotation.toInt()) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
+            changeSelectedTransform(current.copy(rotation = value.toFloat()))
         }
-        addSliderRow(this, "Scale", 25, 300, (layer.transform.scale.x * 100).toInt().coerceIn(25, 300)) { value ->
+        addSliderRow(this, "Scale", 25, 300, (displayed.scale.x * 100).toInt().coerceIn(25, 300)) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
             val scale = value / 100f
-            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(scale = Vec2(scale, scale)))
+            changeSelectedTransform(current.copy(scale = Vec2(scale, scale)))
         }
-        addSliderRow(this, "Opacity", 0, 100, (layer.transform.opacity * 100).toInt()) { value ->
-            changeSelectedTransform((selectedLayer()?.transform ?: layer.transform).copy(opacity = value / 100f))
+        addSliderRow(this, "Opacity", 0, 100, (displayed.opacity * 100).toInt()) { value ->
+            val current = selectedLayer()?.transformAt(playhead.toFloat()) ?: displayed
+            changeSelectedTransform(current.copy(opacity = value / 100f))
         }
     }
 
@@ -480,7 +486,10 @@ class EditorActivity : Activity() {
 
     private fun changeSelectedTransform(transform: Transform) {
         val id = selectedId ?: return
-        project = project.updateLayer(id, transform)
+        val layer = selectedLayer() ?: return
+        if (layer.locked) return
+        val updated = layer.updateTransformAt(playhead, transform)
+        project = project.copy(layers = project.layers.map { if (it.id == id) updated else it })
         refreshPreview()
     }
 
@@ -509,7 +518,7 @@ class EditorActivity : Activity() {
             Toast.makeText(this, "Unlock this layer before adding keyframes", Toast.LENGTH_SHORT).show()
             return
         }
-        val t = layer.transform
+        val t = layer.transformAt(playhead.toFloat())
         val values = listOf(
             "positionX" to t.position.x,
             "positionY" to t.position.y,
@@ -684,31 +693,22 @@ class EditorActivity : Activity() {
             paint.color = comp.backgroundArgb.toInt()
             canvas.drawRect(left, top, left + cw, top + ch, paint)
             project.layers.filter { it.visible }.forEach { layer ->
-                val t = layer.transform
-                fun animated(property: String, fallback: Float): Float =
-                    layer.tracks.firstOrNull { it.property == property }
-                        ?.valueAt(playhead.toFloat(), fallback) ?: fallback
-                val positionX = animated("positionX", t.position.x)
-                val positionY = animated("positionY", t.position.y)
-                val scaleX = animated("scaleX", t.scale.x)
-                val scaleY = animated("scaleY", t.scale.y)
-                val rotation = animated("rotation", t.rotation)
-                val animatedOpacity = animated("opacity", t.opacity)
-                val centerX = left + cw / 2f + positionX * scale
-                val centerY = top + ch / 2f + positionY * scale
+                val t = layer.transformAt(playhead.toFloat())
+                val centerX = left + cw / 2f + t.position.x * scale
+                val centerY = top + ch / 2f + t.position.y * scale
                 val save = canvas.save()
-                canvas.rotate(rotation, centerX, centerY)
-                val alpha = (animatedOpacity.coerceIn(0f, 1f) * 255).toInt()
+                canvas.rotate(t.rotation, centerX, centerY)
+                val alpha = (t.opacity.coerceIn(0f, 1f) * 255).toInt()
                 paint.color = layer.fillArgb.toInt()
                 paint.alpha = alpha
                 val rect = RectF(
-                    centerX - 180f * scale * scaleX,
-                    centerY - 100f * scale * scaleY,
-                    centerX + 180f * scale * scaleX,
-                    centerY + 100f * scale * scaleY
+                    centerX - 180f * scale * t.scale.x,
+                    centerY - 100f * scale * t.scale.y,
+                    centerX + 180f * scale * t.scale.x,
+                    centerY + 100f * scale * t.scale.y
                 )
                 if (layer.kind == LayerKind.TEXT) {
-                    paint.textSize = 64f * scale * scaleY
+                    paint.textSize = 64f * scale * t.scale.y
                     canvas.drawText(layer.text, rect.left, centerY + paint.textSize / 3f, paint)
                 } else {
                     canvas.drawRoundRect(rect, 18f * scale, 18f * scale, paint)

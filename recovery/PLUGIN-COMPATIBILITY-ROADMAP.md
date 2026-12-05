@@ -34,3 +34,8 @@ Possible future approach:
 2. Prioritize body types, world/solver controls, joints, and transform-keyframe export.
 3. Implement native equivalents and preserve project undo/save behavior.
 4. Keep the original Newton binary out of the app unless redistribution and platform compatibility are explicitly established.
+
+
+## Native transform-key editing
+
+The editor evaluates X/Y position, X/Y scale, rotation and opacity tracks at the current playhead. Transform-panel edits insert or update a key at that frame when the property already has an animation track; properties without a track continue to update their base transform. Adding transform keys captures the evaluated pose at the playhead. The transform controls refresh after timeline scrubbing so the displayed values match the current frame.
