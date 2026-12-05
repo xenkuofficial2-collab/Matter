@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (Matter Motion deterministic animator-stack batch; Android 12 package work continues)
+Last updated: 2026-12-05 (build #61 verified; Matter Motion animator stack added)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -125,3 +125,14 @@ Workflow: `.github/workflows/original-apk-build.yml`
 
 
 Build trigger note: after the documentation commit for the animator batch, run a single consolidated build and wait for completion before making further pushes, because the workflow concurrency group cancels older in-progress runs on every new main-branch push.
+
+
+## Build #61 verified artifact
+
+- Run #61: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47517008089 (success).
+- Artifact ID: 15931895030, `keyflaw-parallel-install-apk`.
+- Downloaded artifact locally and verified APK ZIP integrity. SHA-256: `e5448efafdbcf24acf34cd7c95fa374ec5a91e0e692be897dbd61450b8f45f26`.
+- Package metadata: `com.ryn.keyflaw.matterae`, versionCode 42/versionName 1.6.0, minSdk 26, targetSdk 31. APK contains classes5.dex and 7 arm64-v8a plus 7 armeabi-v7a native libraries.
+- DEX strings confirm Float, Wiggle, Orbit, Animator stack and animatorMask are compiled into classes5.dex.
+- This is static artifact verification. No Android 12 device install or plugin runtime test has been performed by CI.
+- Downloadable local artifact produced at `/mnt/data/keyflaw-build61/Keyflaw-Parallel.apk` in the assistant runtime; only use this path when linking the current session artifact.
