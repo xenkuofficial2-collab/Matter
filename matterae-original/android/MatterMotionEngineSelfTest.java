@@ -371,9 +371,6 @@ public final class MatterMotionEngineSelfTest {
         kinematic.stepFrame(1f / 60f);
         check(dragged.y > before, "released kinematic body did not re-enter dynamic simulation");
 
-        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, kinematic push/release, joints, sensors, collision groups, sleep/wake)");
-    }
-
         // Newton-specific body modes: dormant bodies ignore gravity until contact,
         // AEmatic bodies converge toward authored motion, and dead bodies don't
         // participate in collision response.
@@ -449,6 +446,9 @@ public final class MatterMotionEngineSelfTest {
         for(int i=0;i<60;i++)pivotWorld.stepFrame(1f/60f);
         check(Math.abs(pivotA.x-pivotB.x)<2f&&Math.abs(pivotA.y-pivotB.y)<2f,
                 "pivot anchors did not remain coincident");
+
+        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints, forces, contacts, sensors and bounds)");
+    }
 
 
 }
