@@ -756,6 +756,64 @@ public final class MatterMotionEngine {
         return parts;
     }
 
+
+    /**
+     * Expand (+) or shrink (-) a raster collider mask by a pixel radius.
+     * A circular kernel is used, and samples outside the image count as
+     * transparent for erosion so shrinking cannot leave an artificial rim.
+     */
+    public static boolean[] padAlphaMask(boolean[] mask,int columns,int rows,
+                                         int paddingX,int paddingY) {
+        if(mask==null||columns<1||rows<1||mask.length<columns*rows)
+            return new boolean[0];
+        boolean[] source=new boolean[columns*rows];
+        System.arraycopy(mask,0,source,0,source.length);
+        if(paddingX==0&&paddingY==0)return source;
+        if((paddingX<0)!=(paddingY<0))return source;
+        int rx=Math.min(16,Math.abs(paddingX)),ry=Math.min(16,Math.abs(paddingY));
+        boolean dilate=paddingX>0||paddingY>0;
+        boolean[] result=new boolean[source.length];
+        for(int y=0;y<rows;y++)for(int x=0;x<columns;x++) {
+            boolean value=dilate?false:true;
+            int minY=Math.max(-ry,-y),maxY=Math.min(ry,rows-1-y);
+            int minX=Math.max(-rx,-x),maxX=Math.min(rx,columns-1-x);
+            if(!dilate&&(minY>-ry||maxY<ry||minX>-rx||maxX<rx))value=false;
+            for(int dy=-ry;dy<=ry;dy++) {
+                for(int dx=-rx;dx<=rx;dx++) {
+                    float nx=rx==0?(dx==0?0f:Float.POSITIVE_INFINITY):dx/(float)rx;
+                    float ny=ry==0?(dy==0?0f:Float.POSITIVE_INFINITY):dy/(float)ry;
+                    if(nx*nx+ny*ny>1.0001f)continue;
+                    int sx=x+dx,sy=y+dy;
+                    boolean sample=sx>=0&&sx<columns&&sy>=0&&sy<rows&&source[sy*columns+sx];
+                    if(dilate&&sample){value=true;dy=ry;break;}
+                    if(!dilate&&!sample){value=false;dy=ry;break;}
+                }
+            }
+            result[y*columns+x]=value;
+        }
+        return result;
+    }
+
+    /** A convex rounded rectangle sampled into a closed local-space polygon. */
+    public static float[] roundedRectangle(float width,float height,float radius,int segmentsPerCorner) {
+        float hw=Math.max(.5f,width*.5f),hh=Math.max(.5f,height*.5f);
+        float r=clamp(radius,0f,Math.min(hw,hh));
+        if(r<=.001f)return rectangle(hw,hh);
+        int steps=Math.max(2,Math.min(12,segmentsPerCorner));
+        List<Float> points=new ArrayList<>();
+        float[] cx={hw-r,hw-r,-hw+r,-hw+r};
+        float[] cy={-hh+r,hh-r,hh-r,-hh+r};
+        float[] start={-90f,0f,90f,180f};
+        for(int corner=0;corner<4;corner++)for(int i=0;i<=steps;i++) {
+            double a=Math.toRadians(start[corner]+90f*i/steps);
+            points.add(cx[corner]+(float)Math.cos(a)*r);
+            points.add(cy[corner]+(float)Math.sin(a)*r);
+        }
+        float[] polygon=new float[points.size()];
+        for(int i=0;i<polygon.length;i++)polygon[i]=points.get(i);
+        return polygon;
+    }
+
     private static float polygonUnitInertia(float[] vertices) {
         if (vertices == null || vertices.length < 6) return .001f;
         double twiceArea = 0d, inertiaNumerator = 0d;
