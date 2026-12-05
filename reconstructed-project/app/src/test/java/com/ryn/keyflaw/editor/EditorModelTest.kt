@@ -171,4 +171,18 @@ class EditorModelTest {
     fun nonFiniteTransformValuesAreRejected() {
         Transform(position = Vec2(Float.NaN, 0f)).normalized()
     }
+
+    @Test
+    fun aTrackDoesNotAffectFramesBeforeItsFirstKey() {
+        val track = PropertyTrack("positionX", listOf(
+            Keyframe(12, 120f, Interpolation.EASE_IN),
+            Keyframe(24, 240f, Interpolation.LINEAR)
+        ))
+        assertEquals(7f, track.valueAt(0f, 7f), 0.001f)
+        assertEquals(7f, track.valueAt(11.99f, 7f), 0.001f)
+        assertEquals(120f, track.valueAt(12f, 7f), 0.001f)
+        assertEquals(180f, track.valueAt(18f, 7f), 0.001f)
+        assertEquals(240f, track.valueAt(24f, 7f), 0.001f)
+    }
+
 }

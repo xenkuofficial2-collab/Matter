@@ -576,10 +576,14 @@ class EditorActivity : Activity() {
                 setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
             spinner.setSelection(chosen.coerceIn(0, entries.lastIndex), false)
+            var currentSelection = chosen
             spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (position != chosen) onPick(position)
+                    if (position != currentSelection) {
+                        currentSelection = position
+                        onPick(position)
+                    }
                 }
             }
             addView(spinner, LinearLayout.LayoutParams(0, dp(44), 1f))

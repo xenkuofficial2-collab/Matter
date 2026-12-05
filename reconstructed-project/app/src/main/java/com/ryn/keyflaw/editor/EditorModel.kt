@@ -73,7 +73,7 @@ data class PropertyTrack(val property: String, val keyframes: List<Keyframe>) {
         // A keyframe's exact time must expose its own value. In particular, a
         // HOLD segment ends immediately before the next keyframe, not on it.
         keyframes.firstOrNull { frame == it.frame.toFloat() }?.let { return it.value }
-        if (frame < keyframes.first().frame) return keyframes.first().value
+        if (frame < keyframes.first().frame) return fallback
         if (frame > keyframes.last().frame) return keyframes.last().value
         val rightIndex = keyframes.indexOfFirst { it.frame > frame }
         if (rightIndex <= 0) return keyframes.first().value
