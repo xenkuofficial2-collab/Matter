@@ -416,12 +416,15 @@ public final class MatterMotionBridge {
                     .invoke(null,source);
             Object packed=field(style,"cXGPd");
             if(packed instanceof Number) {
-                int color=(int)((Number)packed).longValue();
-                if((color>>>24)==0)color|=0xff000000;
-                if(color!=0)return color;
+                long argbPacked=((Number)packed).longValue();
+                Object converted=Class.forName("cUUiVm66")
+                        .getMethod("htdfeW",long.class).invoke(null,argbPacked);
+                if(converted instanceof Number)return ((Number)converted).intValue();
             }
         } catch(Throwable ignored) {}
-        return 0xffa46bca;
+        // A neutral bright fill keeps a native path visible when its optional fill
+        // style is disabled. The collider is still the real Keyflaw-generated path.
+        return 0xffe7d7ce;
     }
 
     /**
