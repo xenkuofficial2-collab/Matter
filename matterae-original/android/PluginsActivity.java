@@ -28,7 +28,9 @@ public final class PluginsActivity extends Activity {
     private EditText duration;
     private boolean editor;
     private volatile Thread exportThread;
+    private volatile Thread nativeBakeThread;
     private volatile boolean cancelExport;
+    private Button undoNativeButton;
 
     public static void launch(Context c) {
         if (c == null) return;
@@ -83,6 +85,8 @@ public final class PluginsActivity extends Activity {
         SeekBar timeline=new SeekBar(this);timeline.setMax(600);timeline.setProgress(0);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){if(u){world.previewAtFrame(n);timelineLabel.setText("Frame "+n+" · "+String.format(java.util.Locale.US,"%.2f s",n/60.0));}}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
         root.addView(timeline);
+        root.addView(action("Bake into Keyflaw native timeline",this::bakeNative));
+        undoNativeButton=action("Undo last native bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());root.addView(undoNativeButton);
         LinearLayout row=new LinearLayout(this);row.setOrientation(0);
         row.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Simulating":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Reset",()->{world.reset();status.setText("Reset");}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
@@ -142,6 +146,63 @@ public final class PluginsActivity extends Activity {
             },"MatterMotionBake");
             exportThread.start();
         } catch(Exception ex) { status.setText("Export failed: "+ex.getMessage()); }
+    }
+    private void bakeNative() {
+        if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
+        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous native bake before creating another");return;}
+        try {
+            final List<String> selected=MatterMotionBridge.selectedLayerIds();
+            final int count=Math.min(selected.size(),world.bodies.size());
+            if(count==0)throw new IllegalStateException("Select one or more Keyflaw layers before baking");
+            final int compWidth=MatterMotionBridge.compositionWidth(),compHeight=MatterMotionBridge.compositionHeight();
+            if(compWidth<=0||compHeight<=0)throw new IllegalStateException("The active composition dimensions are unavailable");
+            final double seconds=Double.parseDouble(duration.getText().toString().trim());
+            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
+            final int frames=(int)Math.ceil(seconds*60.0),samples=frames+1;
+            long estimate=(long)samples*count*128L;
+            Runtime runtime=Runtime.getRuntime();
+            long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
+            if(estimate>available/2L)throw new IllegalStateException("This native bake needs more memory than is safely available. Use the streaming JSON export for this duration.");
+            world.reset();world.running=false;
+            final List<Body> initial=world.copyBodies();
+            final int width=Math.max(1,world.getWidth()),height=Math.max(1,world.getHeight());
+            final float floor=height-dp(22),g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
+            final boolean linked=world.linkEnabled;
+            final String[] layerIds=selected.subList(0,count).toArray(new String[0]);
+            cancelExport=false;status.setText("Simulating "+samples+" native keyframes for "+count+" layer(s)");
+            nativeBakeThread=new Thread(()->{
+                try {
+                    long[] times=new long[samples];float[][] xs=new float[count][samples],ys=new float[count][samples];
+                    List<Body> state=new ArrayList<>();for(Body b:initial)state.add(b.copy());
+                    for(int frame=0;frame<samples;frame++){
+                        if(cancelExport)throw new Exception("Bake cancelled");
+                        times[frame]=Math.round(frame*1000.0/60.0);
+                        for(int body=0;body<count;body++){xs[body][frame]=state.get(body).x*compWidth;ys[body][frame]=state.get(body).y*compHeight;}
+                        if(frame<frames)world.simulateStep(state,1f/60f,width,height,floor,g,e,linked,linkDistance);
+                        if(frame%120==0){final int current=frame;runOnUiThread(()->{if(!cancelExport)status.setText("Preparing native keyframes "+current+" / "+frames);});}
+                    }
+                    if(cancelExport)throw new Exception("Bake cancelled");
+                    runOnUiThread(()->{
+                        try {
+                            int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys);
+                            status.setText("Baked native position/rotation tracks to "+baked+" Keyflaw layer(s)");
+                            if(undoNativeButton!=null)undoNativeButton.setEnabled(true);
+                            Toast.makeText(this,"Native Keyflaw timeline updated. Plugin-level undo is available here.",Toast.LENGTH_LONG).show();
+                        } catch(Exception ex) { status.setText("Native bake failed: "+ex.getMessage()); }
+                    });
+                } catch(Exception ex) {
+                    runOnUiThread(()->status.setText(cancelExport?"Native bake cancelled":"Native bake failed: "+ex.getMessage()));
+                }
+            },"MatterMotionNativeBake");
+            nativeBakeThread.start();
+        } catch(Exception ex) { status.setText("Native bake unavailable: "+ex.getMessage()); }
+    }
+    private void undoNative() {
+        try {
+            int restored=MatterMotionBridge.undoLastNativeBake();
+            status.setText(restored>0?"Restored previous keyframe tracks on "+restored+" layer(s)":"No native bake to undo");
+            if(undoNativeButton!=null)undoNativeButton.setEnabled(false);
+        } catch(Exception ex) { status.setText("Undo failed: "+ex.getMessage()); }
     }
     private void cancelBake(){cancelExport=true;}
     private interface Progress { void update(int frame,int total); }
