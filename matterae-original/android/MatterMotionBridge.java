@@ -483,6 +483,12 @@ public final class MatterMotionBridge {
     }
 
 
+    /** Sample a native Keyflaw transform keyframe track at composition time in milliseconds. */
+    public static float sampleAnimatedTransform(String layerId,String keyPropertyName,long timeMs,float fallback) {
+        if(layerId==null||layerId.isEmpty()||keyPropertyName==null||keyPropertyName.isEmpty())return fallback;
+        return readAnimatedTransform(layerId,keyPropertyName,Math.max(0L,timeMs),fallback);
+    }
+
     private static int callInt(Object target, String method) {
         if (target == null) return 0;
         try {
