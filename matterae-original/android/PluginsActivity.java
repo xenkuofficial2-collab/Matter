@@ -1051,9 +1051,13 @@ public final class PluginsActivity extends Activity {
             if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*fps>Integer.MAX_VALUE)
                 throw new IllegalArgumentException("Composition frame range could not be estimated safely");
             final int frames=Math.max(1,(int)Math.ceil(seconds*fps)),samples=frames+1;
+            final int simulationBodies=world.simulationBodyCount();
             long estimate;
-            try { estimate=Math.multiplyExact(Math.multiplyExact((long)samples,(long)count),320L); }
-            catch(ArithmeticException overflow){throw new IllegalStateException("Bake is too large for this device's memory limit");}
+            try {
+                long keyData=Math.multiplyExact(Math.multiplyExact((long)samples,(long)count),320L);
+                long solverState=Math.multiplyExact((long)simulationBodies,2048L);
+                estimate=Math.addExact(keyData,solverState);
+            } catch(ArithmeticException overflow){throw new IllegalStateException("Bake is too large for this device's memory limit");}
             Runtime runtime=Runtime.getRuntime();
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
             if(estimate>available/3L)throw new IllegalStateException("Bake needs more memory than is safely available. Reduce the number of selected layers.");
@@ -1081,13 +1085,16 @@ public final class PluginsActivity extends Activity {
                     long[] times=new long[samples];
                     float[][] xs=new float[count][samples],ys=new float[count][samples],rotations=new float[count][samples];
                     List<Body> state=new ArrayList<>();for(Body body:initial)state.add(body.copy());
+                    Map<String,Body> stateById=new HashMap<>();
+                    for(Body body:state)if(body.targetLayerId!=null)stateById.put(body.targetLayerId,body);
                     PhysicsView.SimulationSession session=world.createSimulationSession(state,bakeConstraints,bakeSensorZones,bakeSensorPairs,linked,linkDistance);
                     for(int frame=0;frame<samples;frame++) {
                         if(cancelExport)throw new Exception("Bake cancelled");
                         long atMs=Math.round(frame*1000.0/fps);
                         times[frame]=atMs;
                         for(int body=0;body<count;body++) {
-                            Body sample=state.get(body);
+                            Body sample=stateById.get(layerIds[body]);
+                            if(sample==null)throw new IllegalStateException("Selected bake body disappeared: "+layerIds[body]);
                             // Convert viewport top-left pixels back to Keyflaw's
                             // centre-origin native position coordinates.
                             xs[body][frame]=sample.x-sample.nativeOffsetX-compWidth*.5f;
@@ -1739,6 +1746,11 @@ public final class PluginsActivity extends Activity {
             List<Body> out=new ArrayList<>();
             for(Body b:bodies)if(b.physicsEnabled)out.add(b.copy());
             return out;
+        }
+        int simulationBodyCount() {
+            int count=0;
+            for(Body body:bodies)if(body.physicsEnabled)count++;
+            return count;
         }
 
         void reset() {
