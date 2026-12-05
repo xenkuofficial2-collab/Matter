@@ -196,7 +196,10 @@ public final class PluginsActivity extends Activity {
         LinearLayout stage=panel();
         TextView stageTitle=label("LIVE MOTION PREVIEW",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
         world=new PhysicsView(this);
-        world.setProjectLayers(activeProjectLayers());
+        // The preview is a mirror of the full composition. Layer toggles control
+        // physics participation, not whether the original artwork is visible.
+        world.setProjectLayers(projectLayers);
+        world.setActiveLayerIds(activeLayerIds);
         loadProjectArtwork(projectLayers);
         float screenDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
         int previewWidth=Math.max(dp(200),(int)(screenDp-dp(58)));
@@ -358,7 +361,9 @@ public final class PluginsActivity extends Activity {
             layerCountLabel.setText("0 project layers connected");
             TextView none=label("No visible project layers detected. Reopen this panel after loading a composition.",12,0xffabb8c7);
             none.setPadding(dp(8),dp(12),dp(8),dp(12));layerRows.addView(none);
-            world.setProjectLayers(new ArrayList<>());
+            world.setProjectLayers(projectLayers);
+            world.setActiveLayerIds(activeLayerIds);
+            loadProjectArtwork(projectLayers);
             return;
         }
         layerCountLabel.setText(activeLayerIds.size()+" of "+projectLayers.size()+" layers active");
@@ -369,7 +374,9 @@ public final class PluginsActivity extends Activity {
             LinearLayout textCol=new LinearLayout(this);textCol.setOrientation(1);
             TextView title=label(layer.name,14,active?0xfffff4ed:0xffd3dbe5);title.setTypeface(null,1);
             String kind=layer.layerType==null||layer.layerType.isEmpty()?"LAYER":layer.layerType;
-            String preview=layer.previewSupported?"LIVE SOURCE":"COLLIDER / UNSUPPORTED SOURCE";
+            String preview=layer.previewSupported
+                    ?(layer.shapePath!=null?"NATIVE SHAPE PATH":("LIVE "+kind+" SOURCE"))
+                    :"SOURCE BOUNDS UNAVAILABLE";
             TextView id=label(kind+"  ·  "+preview,9,layer.previewSupported?0xffb3c4d5:0xffd1a58f);
             textCol.addView(title);textCol.addView(id);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
@@ -379,8 +386,8 @@ public final class PluginsActivity extends Activity {
             row.setOnClickListener(v->{if(activeLayerIds.contains(layer.id))activeLayerIds.remove(layer.id);else activeLayerIds.add(layer.id);refreshProjectLayerRows();});
             LinearLayout.LayoutParams rowP=new LinearLayout.LayoutParams(-1,-2);rowP.bottomMargin=dp(7);layerRows.addView(row,rowP);
         }
-        world.setProjectLayers(activeProjectLayers());
-        loadProjectArtwork(activeProjectLayers());
+        world.setActiveLayerIds(activeLayerIds);
+        loadProjectArtwork(projectLayers);
     }
 
     private void loadProjectArtwork(List<MatterMotionBridge.ProjectLayer> layers) {
@@ -506,7 +513,7 @@ public final class PluginsActivity extends Activity {
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
             if(estimate>available/2L)throw new IllegalStateException("Full-frame bake needs more memory than is safely available. Try fewer layers or a shorter duration.");
             world.reset();world.running=false;
-            final List<Body> initial=world.copyBodies();
+            final List<Body> initial=world.copyActiveBodies();
             final float g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
             final String[] layerIds=selected.toArray(new String[0]);
@@ -569,7 +576,7 @@ public final class PluginsActivity extends Activity {
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
         float[] localPolygon;
-        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer;
+        boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true;
         int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
         Bitmap bitmap;
@@ -581,7 +588,7 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
-            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;
+            b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;b.physicsEnabled=physicsEnabled;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
@@ -643,7 +650,13 @@ public final class PluginsActivity extends Activity {
                 body.outlineOnly=!layer.previewSupported;
                 bodies.add(body);
             }
-            running=true;invalidate();
+            // Preserve the authored composition pose until the user explicitly presses Play.
+            running=false;invalidate();
+        }
+
+        void setActiveLayerIds(Set<String> activeIds) {
+            for(Body body:bodies)body.physicsEnabled=activeIds!=null&&activeIds.contains(body.targetLayerId);
+            invalidate();
         }
 
         private float[] buildLocalCollisionPolygon(Path path,float targetWidth,float targetHeight) {
@@ -737,8 +750,13 @@ public final class PluginsActivity extends Activity {
 
         List<String> targetLayerIds() {
             List<String> ids=new ArrayList<>();
-            for(Body b:bodies)if(b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
+            for(Body b:bodies)if(b.physicsEnabled&&b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
             return ids;
+        }
+        List<Body> copyActiveBodies() {
+            List<Body> out=new ArrayList<>();
+            for(Body b:bodies)if(b.physicsEnabled)out.add(b.copy());
+            return out;
         }
 
         void reset() {
@@ -860,7 +878,9 @@ public final class PluginsActivity extends Activity {
             float drag=(float)Math.pow(Math.max(.001f,1f-airFriction),scaledDt*60f);
             float gx=(gravityX+windX)*gravityScale,gy=(gravity+windY)*gravityScale;
             for(Body b:state) {
-                b.collided=false;b.animatorTime+=scaledDt;
+                b.collided=false;
+                if(!b.physicsEnabled)continue;
+                b.animatorTime+=scaledDt;
                 if(b.mode==1||b.mode==2||b.mode==4)continue;
                 float animatorStrength=Math.max(Math.abs(gx),Math.abs(gy));
                 if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gy*.20f*scaledDt;
@@ -876,7 +896,7 @@ public final class PluginsActivity extends Activity {
             }
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++) {
                 Body a=state.get(i),b=state.get(j);
-                if(a.group!=b.group||a.mode==4||b.mode==4)continue;
+                if(!a.physicsEnabled||!b.physicsEnabled||a.group!=b.group||a.mode==4||b.mode==4)continue;
                 float[] manifold=satCollision(a,b);
                 if(manifold==null)continue;
                 a.collided=true;b.collided=true;
@@ -915,6 +935,7 @@ public final class PluginsActivity extends Activity {
 
         void step(float dt,float width,float floor){simulateStep(bodies,dt,width,compH,floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
+        List<Body> copyActiveBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)if(b.physicsEnabled)out.add(b.copy());return out;}
 
         void writeBake(File file,double seconds,List<Body> state,int width,int height,float floor,float gravity,float bounce,boolean linked,float linkDistance,List<String> targets,int compositionWidth,int compositionHeight,int compositionFps,Progress progress,CancelCheck cancel)throws Exception {
             int fps=Math.max(1,compositionFps),frames=(int)Math.ceil(seconds*fps);
