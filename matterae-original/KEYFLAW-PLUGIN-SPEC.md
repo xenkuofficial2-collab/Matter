@@ -91,3 +91,8 @@ The original source project is absent; only compiled APK payload is available. W
 ## Current implementation status update (2026-12-05)
 
 The first plugin is implemented as a native Keyflaw-integrated MatterAE-inspired **Matter Motion** module, not an Adobe CEP runtime. The current build includes a physics preview, body modes, collision groups, basic sensors/markers/constraint, streamed physics JSON export, and an experimental native Keyflaw position/rotation keyframe bake with plugin-level rollback. Native bake visibility, save/reopen persistence and undo still require device validation. Remaining MatterAE goals include polygon/silhouette hitboxes, full animator stack, Shape Studio, richer constraints, sensor event outputs, full physics timeline, and a generalized versioned plugin lifecycle. No Lite duration cap, license gate or watermark is intended. Continue this plugin work after package installation is resolved; do not drop it.
+
+
+## Implemented animator foundation (2026-12-05)
+
+Matter Motion now includes three independently toggleable, stackable procedural motion layers on a selected body: Float, Wiggle and Orbit. They share the deterministic 60 Hz simulation path, so preview and bake use the same motion modifiers. Animator state is included in body snapshots and interchange metadata. This does not yet satisfy the complete animator-stack goal: editable parameters, parameter keyframes, ordering/priority controls, additional MatterAE animator types and device validation remain required.
