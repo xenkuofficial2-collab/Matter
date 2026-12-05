@@ -20,6 +20,8 @@ A compiled APK cannot be converted perfectly back into the original Kotlin/Java 
 - [Cache and export architecture](recovery/CACHE-AND-EXPORT-ARCHITECTURE.md)
 - [Parallel installation and project-data preservation](recovery/PARALLEL-INSTALL.md)
 
+- [MatterAE CEP compatibility map](recovery/MATTERAE-API-MAP.md)
+
 ## Plugin support
 
 The recovery shell includes a local Plugin Center and request form. MatterAE 2.1.2 is the first compatibility target. See [issue #8](https://github.com/xenkuofficial2-collab/Matter/issues/8) for the generic plugin runtime, CEP compatibility layer, and MatterAE adapter acceptance criteria. The original `.zxp` cannot execute directly on Android; actual host compatibility is still under development.
