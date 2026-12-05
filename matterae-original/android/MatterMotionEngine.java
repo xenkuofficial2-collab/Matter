@@ -41,12 +41,32 @@ public final class MatterMotionEngine {
         return selectedForSimulation?mode:1;
     }
 
+    public static final int NEWTON_DYNAMIC = 0;
+    public static final int NEWTON_STATIC = 1;
+    public static final int NEWTON_KINEMATIC = 2;
+    public static final int NEWTON_DORMANT = 3;
+    public static final int NEWTON_AEMATIC = 4;
+    public static final int NEWTON_DEAD = 5;
+    public static final int NEWTON_TRIGGERMATIC = 6;
+
     public static final class Body {
         public final String id;
         public float x, y, vx, vy, angle, angularVelocity;
         public float halfWidth, halfHeight, mass = 1f;
         public float restitution = 1f, friction = 1f, staticFriction = 1f;
         public float airFriction = 0f, gravityScale = 1f;
+        public float angularDamping = 0f;
+        public float aematicTension = .65f, aematicDamping = .15f;
+        public float aematicTargetX, aematicTargetY, aematicTargetAngle;
+        public float magnetismIntensity, magnetismDistance;
+        public float waterDensity = 1f, waterDrag = 1f, waterLift;
+        public float grenadeFuseSeconds = 1f, grenadeRadius = 120f, grenadeIntensity = 800f;
+        public int newtonType = -1, magnetismType, triggerLoopType, grenadeRays = 16;
+        public String triggerSensorId = "";
+        public boolean dormantAwake, dormantStaticBeforeCollision, triggerActive;
+        public boolean hasAematicTarget, acceptsMagnetism = true, waterlike;
+        public boolean grenadeEnabled, grenadeDetonated, teleportable, exportContacts;
+        private float grenadeTimer;
         private float unitInertia;
         public float animatorTime, animatorAmplitude = 1f, animatorFrequency = 1f;
         public float sleepTime;
@@ -85,8 +105,39 @@ public final class MatterMotionEngine {
             worldPartsCache = null;
         }
 
+        public int physicsType() {
+            if (newtonType >= NEWTON_DYNAMIC && newtonType <= NEWTON_TRIGGERMATIC) return newtonType;
+            // Backward-compatible interpretation of the original five body modes.
+            switch (mode) {
+                case 1: return NEWTON_STATIC;
+                case 3: return NEWTON_KINEMATIC;
+                case 4: return NEWTON_DEAD;
+                default: return NEWTON_DYNAMIC;
+            }
+        }
+
+        public boolean isDead() { return physicsType() == NEWTON_DEAD; }
+
+        public boolean isKinematic() { return physicsType() == NEWTON_KINEMATIC; }
+
+        public boolean isDormant() {
+            int type = physicsType();
+            return type == NEWTON_DORMANT || (type == NEWTON_TRIGGERMATIC && !triggerActive);
+        }
+
+        public boolean isDynamicActive() {
+            int type = physicsType();
+            if (type == NEWTON_DYNAMIC || type == NEWTON_AEMATIC) return true;
+            if (type == NEWTON_DORMANT) return dormantAwake;
+            if (type == NEWTON_TRIGGERMATIC) return triggerActive;
+            return false;
+        }
+
         float inverseMass() {
-            if (!enabled || mode == 1 || mode == 3 || mode == 4) return 0f;
+            int type = physicsType();
+            if (!enabled || type == NEWTON_STATIC || type == NEWTON_KINEMATIC || type == NEWTON_DEAD) return 0f;
+            if ((type == NEWTON_DORMANT || type == NEWTON_TRIGGERMATIC)
+                    && dormantStaticBeforeCollision && !isDynamicActive()) return 0f;
             if (sleeping) return 0f;
             return 1f / Math.max(.001f, mass);
         }
@@ -102,19 +153,30 @@ public final class MatterMotionEngine {
         void wake() { sleeping = false; sleepTime = 0f; }
     }
 
-    public enum ConstraintType { DISTANCE, SPRING, ROPE, PIN, WELD }
+    public enum ConstraintType { DISTANCE, SPRING, ROPE, PIN, PIVOT, PISTON, WHEEL, WELD }
 
     /** Immutable joint definition. Anchors are local to each body's centre. */
     public static final class Constraint {
         public final String id, bodyA, bodyB;
         public final ConstraintType type;
         public final float ax, ay, bx, by, length, stiffness, damping, relativeAngle;
-        public final boolean collideConnected;
+        public final float axisX, axisY, minTranslation, maxTranslation, motorSpeed, maxMotorForce, maxMotorTorque;
+        public final boolean collideConnected, limitEnabled, motorEnabled;
 
         public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
                           float ax, float ay, float bx, float by, float length,
                           float stiffness, float damping, float relativeAngle,
                           boolean collideConnected) {
+            this(id,bodyA,bodyB,type,ax,ay,bx,by,length,stiffness,damping,relativeAngle,
+                    collideConnected,1f,0f,false,0f,0f,false,0f,0f);
+        }
+
+        public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
+                          float ax, float ay, float bx, float by, float length,
+                          float stiffness, float damping, float relativeAngle,
+                          boolean collideConnected, float axisX, float axisY,
+                          boolean limitEnabled, float minTranslation, float maxTranslation,
+                          boolean motorEnabled, float motorSpeed, float maxMotorForce) {
             this.id = id == null ? "joint" : id;
             this.bodyA = bodyA == null ? "" : bodyA;
             this.bodyB = bodyB == null ? "" : bodyB;
@@ -125,22 +187,36 @@ public final class MatterMotionEngine {
             this.damping = clamp(damping, 0f, 1f);
             this.relativeAngle = relativeAngle;
             this.collideConnected = collideConnected;
+            float axisLength=(float)Math.sqrt(axisX*axisX+axisY*axisY);
+            this.axisX=axisLength<EPSILON?1f:axisX/axisLength;
+            this.axisY=axisLength<EPSILON?0f:axisY/axisLength;
+            this.limitEnabled=limitEnabled;
+            this.minTranslation=Math.min(minTranslation,maxTranslation);
+            this.maxTranslation=Math.max(minTranslation,maxTranslation);
+            this.motorEnabled=motorEnabled;
+            this.motorSpeed=motorSpeed;
+            this.maxMotorForce=Math.max(0f,maxMotorForce);
+            this.maxMotorTorque=Math.max(0f,maxMotorForce);
         }
 
         public static Constraint between(String id, Body a, Body b, ConstraintType type) {
             float dx = b.x - a.x, dy = b.y - a.y;
             float distance = (float)Math.sqrt(dx * dx + dy * dy);
             float ax=0f,ay=0f,bx=0f,by=0f;
-            if(type==ConstraintType.PIN){
+            float axisX=distance<EPSILON?1f:dx/distance;
+            float axisY=distance<EPSILON?0f:dy/distance;
+            if(type==ConstraintType.PIN||type==ConstraintType.PIVOT||type==ConstraintType.WHEEL){
                 float mx=(a.x+b.x)*.5f,my=(a.y+b.y)*.5f;
                 float[] localA=rotate(mx-a.x,my-a.y,-a.angle);
                 float[] localB=rotate(mx-b.x,my-b.y,-b.angle);
                 ax=localA[0];ay=localA[1];bx=localB[0];by=localB[1];
             }
-            return new Constraint(id, a.id, b.id, type, ax, ay, bx, by,
-                    distance, type == ConstraintType.SPRING ? .35f : .85f,
-                    type == ConstraintType.SPRING ? .18f : .08f,
-                    b.angle - a.angle, false);
+            float restLength=type==ConstraintType.PIN||type==ConstraintType.PIVOT?0f:distance;
+            return new Constraint(id,a.id,b.id,type,ax,ay,bx,by,restLength,
+                    type==ConstraintType.SPRING||type==ConstraintType.WHEEL?.35f:.85f,
+                    type==ConstraintType.SPRING||type==ConstraintType.WHEEL?.18f:.08f,
+                    b.angle-a.angle,false,axisX,axisY,false,-Float.MAX_VALUE,Float.MAX_VALUE,
+                    false,0f,0f);
         }
     }
 
@@ -179,7 +255,8 @@ public final class MatterMotionEngine {
         private float sleepThreshold = .8f, sleepSpeedThreshold = 5f, sleepAngularThreshold = .08f;
         private float boundaryRoughness = .0025f;
         private boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true;
-        private int solverIterations = 6;
+        private int solverIterations = 6, solverSubsteps = 2;
+        private float timeDivider = 1f, collisionTolerance = 50f;
 
         public World(float width, float height) {
             this.width = Math.max(1f, width);
@@ -204,6 +281,21 @@ public final class MatterMotionEngine {
             solverIterations=Math.max(1,Math.min(24,iterations));
             return this;
         }
+
+        /**
+         * Newton-style solver controls. Time divider remaps simulation time;
+         * substeps improve stability without changing composition-frame cadence.
+         */
+        public World solverControls(int substeps,float divider,float tolerance) {
+            solverSubsteps=Math.max(1,Math.min(16,substeps));
+            timeDivider=clamp(divider,.1f,20f);
+            collisionTolerance=clamp(tolerance,1f,100f);
+            return this;
+        }
+
+        public int solverSubsteps(){return solverSubsteps;}
+        public float timeDivider(){return timeDivider;}
+        public float collisionTolerance(){return collisionTolerance;}
 
         /**
          * Models microscopic unevenness in a real composition floor. This only
@@ -261,8 +353,9 @@ public final class MatterMotionEngine {
             sensorEvents.clear();
             currentSensorPairs.clear();
             for (Body body : bodies) body.collided = false;
-            float total = frameSeconds * timeScale;
-            int steps = Math.max(1, Math.min(64, (int)Math.ceil(total / MAX_STEP)));
+            float total = frameSeconds * timeScale / timeDivider;
+            int baseSteps = Math.max(1, (int)Math.ceil(total / MAX_STEP));
+            int steps = Math.max(1, Math.min(256, baseSteps * solverSubsteps));
             float dt = total / steps;
             for (int i = 0; i < steps; i++) stepFixed(dt);
             updateZones();
@@ -271,9 +364,11 @@ public final class MatterMotionEngine {
         private void stepFixed(float dt) {
             float damping = (float)Math.pow(Math.max(.001f, 1f - airFriction), dt * 60f);
             for (Body b : bodies) {
-                if (!b.enabled || b.mode == 4) continue;
-                boolean dynamic = (b.mode == 0 || b.mode == 2) && !b.sleeping;
-                boolean kinematic = b.mode == 3;
+                if (!b.enabled || b.isDead()) continue;
+                int bodyType=b.physicsType();
+                boolean dormant=b.isDormant()&&!b.isDynamicActive();
+                boolean dynamic=b.isDynamicActive()&&!b.sleeping;
+                boolean kinematic=b.isKinematic();
                 if (!dynamic && !kinematic) continue;
                 b.animatorTime += dt;
                 if (dynamic) {
@@ -289,16 +384,32 @@ public final class MatterMotionEngine {
                         b.vx += (float)Math.cos(phase) * strength * .12f * amp * dt;
                         b.vy += (float)Math.sin(phase) * strength * .12f * amp * dt;
                     }
-                    b.vx += gravityX * b.gravityScale * dt;
-                    b.vy += gravityY * b.gravityScale * dt;
+                    if(!dormant) {
+                        b.vx += gravityX * b.gravityScale * dt;
+                        b.vy += gravityY * b.gravityScale * dt;
+                    }
+                    if(bodyType==NEWTON_AEMATIC&&b.hasAematicTarget) {
+                        float spring=Math.max(.01f,b.aematicTension)*18f;
+                        float dampingFactor=Math.max(0f,b.aematicDamping)*8f;
+                        b.vx+=(b.aematicTargetX-b.x)*spring*dt-b.vx*dampingFactor*dt;
+                        b.vy+=(b.aematicTargetY-b.y)*spring*dt-b.vy*dampingFactor*dt;
+                        if(!b.fixedRotation) {
+                            float angleError=wrapAngle(b.aematicTargetAngle-b.angle);
+                            b.angularVelocity+=angleError*spring*.35f*dt-b.angularVelocity*dampingFactor*dt;
+                        }
+                    }
                 }
                 b.x += b.vx * dt;
                 b.y += b.vy * dt;
                 if (!b.fixedRotation) b.angle += b.angularVelocity * dt;
                 float bodyDamping = damping * (float)Math.pow(Math.max(.001f, 1f - b.airFriction), dt * 60f);
-                if (dynamic) { b.vx *= bodyDamping; b.vy *= bodyDamping; b.angularVelocity *= bodyDamping; }
+                float angularDamp=(float)Math.pow(Math.max(.001f,1f-clamp(b.angularDamping,0f,.99f)),dt*60f);
+                if (dynamic) { b.vx *= bodyDamping; b.vy *= bodyDamping; b.angularVelocity *= bodyDamping*angularDamp; }
             }
 
+            applyMagnetism(dt);
+            applyWaterlikeForces(dt);
+            updateGrenades(dt);
             for (int iteration = 0; iteration < solverIterations; iteration++) {
                 solveConstraints(dt);
                 solveContacts(dt);
@@ -311,7 +422,7 @@ public final class MatterMotionEngine {
             if (sleepThreshold <= 0f) return;
             float speedLimit2 = sleepSpeedThreshold * sleepSpeedThreshold;
             for (Body body : bodies) {
-                if (!body.enabled || (body.mode != 0 && body.mode != 2) || body.mode == 4) continue;
+                if (!body.enabled || !body.isDynamicActive() || body.physicsType()==NEWTON_AEMATIC) continue;
                 if (body.sleeping) continue;
                 float speed2 = body.vx * body.vx + body.vy * body.vy;
                 if (speed2 <= speedLimit2 && Math.abs(body.angularVelocity) <= sleepAngularThreshold) {
@@ -322,6 +433,75 @@ public final class MatterMotionEngine {
                     }
                 } else {
                     body.sleepTime = 0f;
+                }
+            }
+        }
+
+        private void applyMagnetism(float dt) {
+            for(Body magnet:bodies) {
+                if(!magnet.enabled||magnet.magnetismType==0||magnet.magnetismIntensity<=0f||magnet.magnetismDistance<=0f)continue;
+                for(Body target:bodies) {
+                    if(target==magnet||!target.enabled||!target.acceptsMagnetism||target.isDead())continue;
+                    float dx=target.x-magnet.x,dy=target.y-magnet.y;
+                    float d2=dx*dx+dy*dy;
+                    float range=magnet.magnetismDistance;
+                    if(d2<EPSILON||d2>=range*range)continue;
+                    float distance=(float)Math.sqrt(d2);
+                    float falloff=1f-distance/range;
+                    float magnitude=magnet.magnetismIntensity*falloff*falloff;
+                    float direction=magnet.magnetismType==2?-1f:1f;
+                    float nx=dx/distance,ny=dy/distance;
+                    float invTarget=target.inverseMass(),invMagnet=magnet.inverseMass();
+                    if(invTarget>0f){target.vx+=direction*nx*magnitude*dt;target.vy+=direction*ny*magnitude*dt;target.wake();}
+                    if(invMagnet>0f){magnet.vx-=direction*nx*magnitude*dt;magnet.vy-=direction*ny*magnitude*dt;magnet.wake();}
+                }
+            }
+        }
+
+        private void applyWaterlikeForces(float dt) {
+            for(Body water:bodies) {
+                if(!water.enabled||!water.waterlike)continue;
+                float[] waterExt=rotatedExtents(water);
+                for(Body body:bodies) {
+                    if(body==water||!body.enabled||!body.isDynamicActive()||body.inverseMass()<=0f||body.sensor||body.isDead())continue;
+                    float[] ext=rotatedExtents(body);
+                    float overlapX=Math.min(water.x+waterExt[0],body.x+ext[0])-Math.max(water.x-waterExt[0],body.x-ext[0]);
+                    float overlapY=Math.min(water.y+waterExt[1],body.y+ext[1])-Math.max(water.y-waterExt[1],body.y-ext[1]);
+                    if(overlapX<=0f||overlapY<=0f)continue;
+                    float fraction=clamp((overlapX*overlapY)/(Math.max(1f,ext[0]*ext[1]*4f)),0f,1f);
+                    float buoyancy=clamp(water.waterDensity,0f,5f)*fraction;
+                    body.vx-=gravityX*body.gravityScale*buoyancy*dt;
+                    body.vy-=gravityY*body.gravityScale*buoyancy*dt;
+                    float drag=clamp(water.waterDrag,0f,10f)*fraction*dt;
+                    body.vx*=Math.max(0f,1f-drag);body.vy*=Math.max(0f,1f-drag);
+                    float lift=clamp(water.waterLift,0f,10f)*fraction*dt;
+                    float speed=(float)Math.sqrt(body.vx*body.vx+body.vy*body.vy);
+                    if(speed>EPSILON){body.vx+=(-body.vy/speed)*lift*speed;body.vy+=(body.vx/speed)*lift*speed;}
+                }
+            }
+        }
+
+        private void updateGrenades(float dt) {
+            for(Body grenade:bodies) {
+                if(!grenade.enabled||!grenade.grenadeEnabled||grenade.grenadeDetonated)continue;
+                grenade.grenadeTimer+=dt;
+                if(grenade.grenadeTimer<Math.max(0f,grenade.grenadeFuseSeconds))continue;
+                grenade.grenadeDetonated=true;
+                int rays=Math.max(1,Math.min(64,grenade.grenadeRays));
+                for(Body target:bodies) {
+                    if(target==grenade||!target.enabled||target.inverseMass()<=0f||target.isDead())continue;
+                    float dx=target.x-grenade.x,dy=target.y-grenade.y;
+                    float distance=(float)Math.sqrt(dx*dx+dy*dy);
+                    if(distance>=grenade.grenadeRadius||distance<EPSILON)continue;
+                    float falloff=1f-distance/Math.max(1f,grenade.grenadeRadius);
+                    float impulse=grenade.grenadeIntensity*falloff;
+                    float angle=(float)Math.atan2(dy,dx);
+                    // Ray count determines deterministic angular sampling resolution.
+                    float step=(float)(Math.PI*2d/rays);
+                    angle=(float)(Math.floor(angle/step+.5f)*step);
+                    target.vx+=(float)Math.cos(angle)*impulse/Math.max(.05f,target.mass);
+                    target.vy+=(float)Math.sin(angle)*impulse/Math.max(.05f,target.mass);
+                    target.wake();
                 }
             }
         }
@@ -341,15 +521,28 @@ public final class MatterMotionEngine {
                 if (distance < EPSILON) distance = EPSILON;
                 float nx = dx / distance, ny = dy / distance;
                 float error;
-                if (c.type == ConstraintType.PIN) error = distance;
-                else if (c.type == ConstraintType.ROPE) { if (distance <= c.length) continue; error = distance - c.length; }
+                if (c.type == ConstraintType.PIN || c.type == ConstraintType.PIVOT) error = distance;
+                else if(c.type==ConstraintType.PISTON||c.type==ConstraintType.WHEEL) {
+                    float perpendicularX=-c.axisY,perpendicularY=c.axisX;
+                    float perpendicular=(bx-ax)*perpendicularX+(by-ay)*perpendicularY;
+                    error=perpendicular;
+                    float along=(bx-ax)*c.axisX+(by-ay)*c.axisY;
+                    if(c.limitEnabled) {
+                        float limited=clamp(along,c.minTranslation,c.maxTranslation);
+                        if(Math.abs(along-limited)>EPSILON) {
+                            float correctionAlong=(along-limited)*c.stiffness/Math.max(EPSILON,total);
+                            if(invA>0f){a.x+=c.axisX*correctionAlong*invA;a.y+=c.axisY*correctionAlong*invA;}
+                            if(invB>0f){b.x-=c.axisX*correctionAlong*invB;b.y-=c.axisY*correctionAlong*invB;}
+                        }
+                    }
+                } else if (c.type == ConstraintType.ROPE) { if (distance <= c.length) continue; error = distance - c.length; }
                 else error = distance - c.length;
                 float invA = a.inverseMass(), invB = b.inverseMass(), total = invA + invB;
                 if (total <= 0f) continue;
                 float correction = error * c.stiffness / total;
                 if (invA > 0f) { a.x += nx * correction * invA; a.y += ny * correction * invA; }
                 if (invB > 0f) { b.x -= nx * correction * invB; b.y -= ny * correction * invB; }
-                if (c.type == ConstraintType.WELD) {
+                if (c.type == ConstraintType.WELD || c.type == ConstraintType.PISTON) {
                     float angleError = wrapAngle((b.angle - a.angle) - c.relativeAngle) * c.stiffness;
                     float ia = a.inverseInertia(), ib = b.inverseInertia(), it = ia + ib;
                     if (it > 0f) {
@@ -361,28 +554,57 @@ public final class MatterMotionEngine {
                 float dampImpulse = relative * c.damping / total;
                 if (invA > 0f) { a.vx += nx * dampImpulse * invA; a.vy += ny * dampImpulse * invA; }
                 if (invB > 0f) { b.vx -= nx * dampImpulse * invB; b.vy -= ny * dampImpulse * invB; }
+                if(c.motorEnabled&&(c.type==ConstraintType.PISTON||c.type==ConstraintType.WHEEL)) {
+                    float motorError=c.motorSpeed-((b.vx-a.vx)*c.axisX+(b.vy-a.vy)*c.axisY);
+                    float force=clamp(motorError,-c.maxMotorForce*dt,c.maxMotorForce*dt);
+                    if(invA>0f){a.vx-=c.axisX*force*invA;a.vy-=c.axisY*force*invA;}
+                    if(invB>0f){b.vx+=c.axisX*force*invB;b.vy+=c.axisY*force*invB;}
+                }
+                if(c.motorEnabled&&(c.type==ConstraintType.PIVOT||c.type==ConstraintType.WHEEL)&&c.maxMotorTorque>0f) {
+                    float angularError=c.motorSpeed-(b.angularVelocity-a.angularVelocity);
+                    float torque=clamp(angularError,-c.maxMotorTorque*dt,c.maxMotorTorque*dt);
+                    float ia=a.inverseInertia(),ib=b.inverseInertia(),it=ia+ib;
+                    if(it>EPSILON){if(ia>0f)a.angularVelocity-=torque*ia/it;if(ib>0f)b.angularVelocity+=torque*ib/it;}
+                }
             }
         }
 
         private void solveContacts(float dt) {
             for (int i = 0; i < bodies.size(); i++) {
                 Body a = bodies.get(i);
-                if (!a.enabled || a.mode == 4) continue;
+                if (!a.enabled || a.isDead()) continue;
                 for (int j = i + 1; j < bodies.size(); j++) {
                     Body b = bodies.get(j);
-                    if (!b.enabled || b.mode == 4 || !canCollide(a, b) || connectedWithoutCollision(a.id, b.id)) continue;
+                    if (!b.enabled || b.isDead() || !canCollide(a, b) || connectedWithoutCollision(a.id, b.id)) continue;
                     Contact contact = collide(a, b);
                     if (contact == null) continue;
                     a.collided = true; b.collided = true;
                     if (a.sensor || b.sensor) {
                         currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
+                        if(a.sensor)activateTriggerTargets(a.id,b);
+                        if(b.sensor)activateTriggerTargets(b.id,a);
                         continue;
                     }
+                    if(a.isDormant()){a.dormantAwake=true;a.wake();}
+                    if(b.isDormant()){b.dormantAwake=true;b.wake();}
                     if (a.sleeping && !b.sleeping && (b.inverseMass() > 0f || Math.abs(b.vx)+Math.abs(b.vy) > .001f)) a.wake();
                     if (b.sleeping && !a.sleeping && (a.inverseMass() > 0f || Math.abs(a.vx)+Math.abs(a.vy) > .001f)) b.wake();
                     resolveContact(a, b, contact);
                 }
             }
+        }
+
+        private void activateTriggerTargets(String sensorId,Body other) {
+            if(other==null||other.physicsType()!=NEWTON_TRIGGERMATIC)return;
+            if(other.triggerSensorId==null||other.triggerSensorId.isEmpty()||other.triggerSensorId.equals(sensorId)){
+                other.triggerActive=true;
+                other.dormantAwake=true;
+                other.wake();
+            }
+        }
+
+        private void canApplyPairForce(Body source,Body target) {
+            // Placeholder kept private to make body-pair force predicates explicit.
         }
 
         private boolean canCollide(Body a, Body b) {
@@ -401,7 +623,9 @@ public final class MatterMotionEngine {
         private void resolveContact(Body a, Body b, Contact c) {
             float invA = a.inverseMass(), invB = b.inverseMass(), total = invA + invB;
             if (total <= 0f) return;
-            float correction = Math.max(0f, c.depth - .02f) * .72f / total;
+            float slop=.05f-collisionTolerance*.0006f;
+            float correctionFactor=clamp(.48f+collisionTolerance*.0048f,.5f,.96f);
+            float correction = Math.max(0f, c.depth - slop) * correctionFactor / total;
             if (invA > 0f) { a.x -= c.nx * correction * invA; a.y -= c.ny * correction * invA; }
             if (invB > 0f) { b.x += c.nx * correction * invB; b.y += c.ny * correction * invB; }
             float rax = c.px - a.x, ray = c.py - a.y;
@@ -443,7 +667,8 @@ public final class MatterMotionEngine {
 
         private void solveBounds() {
             for (Body b : bodies) {
-                if (!b.enabled || b.mode == 1 || b.sleeping || b.mode == 4) continue;
+                if (!b.enabled || b.physicsType()==NEWTON_STATIC || b.physicsType()==NEWTON_KINEMATIC
+                        || b.isDead() || b.sleeping) continue;
                 float[][] parts = worldParts(b);
                 if(wallLeft)solveBoundary(b, parts,  1f,  0f, 0f);
                 if(wallRight)solveBoundary(b, parts, -1f,  0f, width);
@@ -535,7 +760,7 @@ public final class MatterMotionEngine {
                 float l = zone.x - zone.width * .5f, r = zone.x + zone.width * .5f;
                 float t = zone.y - zone.height * .5f, b = zone.y + zone.height * .5f;
                 for (Body body : bodies) {
-                    if (!body.enabled || body.mode == 4 || body.id.equals(zone.id)) continue;
+                    if (!body.enabled || body.isDead() || body.id.equals(zone.id)) continue;
                     float[] ext = rotatedExtents(body);
                     if (body.x + ext[0] < l || body.x - ext[0] > r || body.y + ext[1] < t || body.y - ext[1] > b) continue;
                     String pair = "zone:" + zone.id + "\u0000" + body.id;
@@ -552,7 +777,19 @@ public final class MatterMotionEngine {
                 String bodyId = pair.substring(split + 1);
                 if (type == SensorEventType.ENTER) {
                     Body target = byId.get(bodyId);
-                    if (target != null) target.wake();
+                    if (target != null) {
+                        if(target.isDormant()){target.dormantAwake=true;target.wake();}
+                        for(SensorEvent candidate:sensorEvents) {
+                            if(candidate.type==SensorEventType.ENTER&&candidate.sensorId.equals(sensorId)) {
+                                // A zone may be selected as a triggermatic sensor by its stable ID.
+                                if(target.physicsType()==NEWTON_TRIGGERMATIC
+                                        &&(target.triggerSensorId==null||target.triggerSensorId.isEmpty()
+                                        ||target.triggerSensorId.equals(sensorId))) {
+                                    target.triggerActive=true;target.dormantAwake=true;target.wake();
+                                }
+                            }
+                        }
+                    }
                 }
                 sensorEvents.add(new SensorEvent(type, sensorId, bodyId));
             }
@@ -650,6 +887,9 @@ public final class MatterMotionEngine {
             return new float[] { c * body.halfWidth + s * body.halfHeight, s * body.halfWidth + c * body.halfHeight };
         }
     }
+
+        public List<Body> bodyByIdSnapshot(){return Collections.unmodifiableList(new ArrayList<>(bodies));}
+        public void clearSensorEvents(){sensorEvents.clear();}
 
     private static final class Contact {
         final float nx, ny, depth, px, py;

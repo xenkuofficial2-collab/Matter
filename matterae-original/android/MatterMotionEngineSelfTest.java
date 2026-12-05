@@ -373,4 +373,82 @@ public final class MatterMotionEngineSelfTest {
 
         System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, kinematic push/release, joints, sensors, collision groups, sleep/wake)");
     }
+
+        // Newton-specific body modes: dormant bodies ignore gravity until contact,
+        // AEmatic bodies converge toward authored motion, and dead bodies don't
+        // participate in collision response.
+        MatterMotionEngine.World dormantWorld=new MatterMotionEngine.World(300f,220f)
+                .settings(0f,500f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body dormant=new MatterMotionEngine.Body("dormant",100f,60f,10f,10f);
+        dormant.newtonType=MatterMotionEngine.NEWTON_DORMANT;
+        MatterMotionEngine.Body pusher=new MatterMotionEngine.Body("dormant-pusher",75f,60f,10f,10f);
+        pusher.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;pusher.vx=400f;
+        dormantWorld.addBody(dormant).addBody(pusher);
+        for(int i=0;i<5;i++)dormantWorld.stepFrame(1f/60f);
+        check(dormant.dormantAwake,"dormant body did not activate on physical collision");
+        check(dormant.y>60f,"activated dormant body did not begin responding to gravity");
+
+        MatterMotionEngine.World aematicWorld=new MatterMotionEngine.World(400f,240f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body aematic=new MatterMotionEngine.Body("aematic",50f,100f,8f,8f);
+        aematic.newtonType=MatterMotionEngine.NEWTON_AEMATIC;
+        aematic.aematicTargetX=180f;aematic.aematicTargetY=100f;aematic.hasAematicTarget=true;
+        aematic.aematicTension=.8f;aematic.aematicDamping=.8f;
+        aematicWorld.addBody(aematic);
+        for(int i=0;i<120;i++)aematicWorld.stepFrame(1f/60f);
+        check(aematic.x>100f,"AEmatic body did not follow its authored target");
+        check(Math.abs(aematic.x-180f)<35f,"AEmatic spring did not converge toward its target");
+
+        MatterMotionEngine.World deadWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body dead=new MatterMotionEngine.Body("dead",100f,100f,12f,12f);
+        dead.newtonType=MatterMotionEngine.NEWTON_DEAD;dead.vx=80f;
+        MatterMotionEngine.Body hitter=new MatterMotionEngine.Body("hitter",55f,100f,10f,10f);
+        hitter.vx=300f;
+        deadWorld.addBody(dead).addBody(hitter);
+        for(int i=0;i<12;i++)deadWorld.stepFrame(1f/60f);
+        check(dead.x>100f,"dead body should retain authored velocity");
+        check(Math.abs(dead.vx-80f)<.01f,"dead body received collision response");
+
+        MatterMotionEngine.World triggerWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body sensor=new MatterMotionEngine.Body("tripwire",100f,100f,30f,30f);
+        sensor.sensor=true;
+        MatterMotionEngine.Body triggered=new MatterMotionEngine.Body("triggered",100f,100f,8f,8f);
+        triggered.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
+        triggered.triggerSensorId="tripwire";
+        triggered.vx=20f;
+        triggerWorld.addBody(sensor).addBody(triggered);
+        triggerWorld.stepFrame(1f/60f);
+        check(triggered.triggerActive,"triggermatic body did not activate from its designated sensor");
+
+        MatterMotionEngine.World solverWorld=new MatterMotionEngine.World(320f,220f)
+                .settings(0f,500f,1f,.4f,.2f,.3f,0f)
+                .solverControls(4,2f,75f);
+        check(solverWorld.solverSubsteps()==4&&Math.abs(solverWorld.timeDivider()-2f)<.001f
+                &&Math.abs(solverWorld.collisionTolerance()-75f)<.001f,
+                "Newton solver controls did not retain requested settings");
+
+        MatterMotionEngine.World pistonWorld=new MatterMotionEngine.World(400f,240f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pistonA=new MatterMotionEngine.Body("piston-a",100f,100f,10f,10f);
+        MatterMotionEngine.Body pistonB=new MatterMotionEngine.Body("piston-b",160f,100f,10f,10f);
+        pistonB.vy=120f;pistonB.vx=40f;
+        MatterMotionEngine.Constraint piston=MatterMotionEngine.Constraint.between(
+                "piston-joint",pistonA,pistonB,MatterMotionEngine.ConstraintType.PISTON);
+        pistonWorld.addBody(pistonA).addBody(pistonB).addConstraint(piston);
+        for(int i=0;i<90;i++)pistonWorld.stepFrame(1f/60f);
+        check(Math.abs(pistonB.y-pistonA.y)<5f,"piston joint failed to constrain perpendicular movement");
+
+        MatterMotionEngine.World pivotWorld=new MatterMotionEngine.World(320f,220f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pivotA=new MatterMotionEngine.Body("pivot-a",100f,100f,12f,12f);
+        MatterMotionEngine.Body pivotB=new MatterMotionEngine.Body("pivot-b",150f,100f,12f,12f);
+        pivotWorld.addBody(pivotA).addBody(pivotB).addConstraint(
+                MatterMotionEngine.Constraint.between("pivot",pivotA,pivotB,MatterMotionEngine.ConstraintType.PIVOT));
+        for(int i=0;i<60;i++)pivotWorld.stepFrame(1f/60f);
+        check(Math.abs(pivotA.x-pivotB.x)<2f&&Math.abs(pivotA.y-pivotB.y)<2f,
+                "pivot anchors did not remain coincident");
+
+
 }
