@@ -139,7 +139,7 @@ class EditorActivity : Activity() {
         val page = ScrollView(this).apply {
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            addView(root, ScrollView.LayoutParams(-1, -2))
+            addView(root, FrameLayout.LayoutParams(-1, -2))
         }
         setContentView(page)
         refreshPreview()
@@ -1066,8 +1066,12 @@ class EditorActivity : Activity() {
     private fun selectedLayer() = project.layers.firstOrNull { it.id == selectedId }
 
     private fun refreshEditor() {
+        val previousScrollY = (root.parent as? ScrollView)?.scrollY ?: 0
         root.removeAllViews()
         buildEditor()
+        root.post {
+            (root.parent as? ScrollView)?.scrollTo(0, previousScrollY)
+        }
     }
 
     private fun refreshPreview() {
