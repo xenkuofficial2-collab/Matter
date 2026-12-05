@@ -109,8 +109,8 @@ public final class MatterMotionBridge {
         if(keys==null||transforms==null)throw new IllegalStateException("The Keyflaw editor is no longer connected");
         if(layerIds==null||times==null||xPixels==null||yPixels==null)throw new IllegalArgumentException("Missing bake tracks");
         if(xPixels.length<layerIds.length||yPixels.length<layerIds.length)throw new IllegalArgumentException("Not enough body tracks");
-        Class<?> keyClass=Class.forName("LVUGjXn"), transformClass=Class.forName("LoCgoyQK");
-        Class<?> keyPropClass=Class.forName("rCEYVi"), transformPropClass=Class.forName("LoFFN83ek");
+        Class<?> keyClass=keys.getClass(), transformClass=transforms.getClass();
+        Class<?> keyPropClass=Class.forName("rCEYVi"), transformPropClass=Class.forName("oFFN83ek");
         Class<?> frameClass=Class.forName("fzZL6");
         java.lang.reflect.Constructor<?> frameCtor=frameClass.getConstructor(long.class,float.class,float.class,float.class,float.class,float.class,float.class);
         java.lang.reflect.Method getTrack=keyClass.getMethod("CndAFIXdM",String.class,keyPropClass);
@@ -163,8 +163,8 @@ public final class MatterMotionBridge {
         if(backup==null||backup.isEmpty())return 0;
         Object keys=keyframeStore.get(),transforms=transformStore.get();
         if(keys==null||transforms==null)throw new IllegalStateException("The Keyflaw editor is no longer connected");
-        Class<?> keyClass=Class.forName("LVUGjXn"),transformClass=Class.forName("LoCgoyQK");
-        restoreNative(backup,keys,transforms,keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("LoFFN83ek"),float.class));
+        Class<?> keyClass=keys.getClass(),transformClass=transforms.getClass();
+        restoreNative(backup,keys,transforms,keyClass.getMethod("l5z18uwsb",String.class,Class.forName("rCEYVi"),List.class),transformClass.getMethod("URJ8dKDdJ",String.class,Class.forName("oFFN83ek"),float.class));
         lastUndo=null;
         return backup.size();
     }
