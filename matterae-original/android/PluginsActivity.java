@@ -174,7 +174,7 @@ public final class PluginsActivity extends Activity {
         animatorRow.addView(action("Orbit",()->toggleAnimator(4)),new LinearLayout.LayoutParams(0,-2,1));
         modifiers.addView(animatorRow);
         LinearLayout options=new LinearLayout(this);options.setOrientation(0);
-        options.addView(action("+ Collider",()->world.add(false)),new LinearLayout.LayoutParams(0,-2,1));
+        options.addView(action("Toggle sensor",()->{world.toggleSelectedSensor();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
         options.addView(action("Link bodies",()->{world.toggleLink();status.setText(world.linkEnabled?"Link enabled":"Link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
         modifiers.addView(options);
         root.addView(modifiers);
@@ -413,25 +413,64 @@ public final class PluginsActivity extends Activity {
     @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
-        float x,y,vx,vy,r,sx,sy,animatorTime;boolean box,sensor,collided;int mode,group,animatorMask;String targetLayerId;
+        float x,y,vx,vy,r,sx,sy,animatorTime;boolean box,sensor,collided;int mode,group,animatorMask;String targetLayerId,targetLayerName;
         Body(float x,float y,float r,boolean box,int mode,int group){this.x=x;this.y=y;this.r=r;this.box=box;this.mode=mode;this.group=group;sx=x;sy=y;}
-        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;b.targetLayerId=targetLayerId;b.animatorMask=animatorMask;b.animatorTime=animatorTime;return b;}
+        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;b.targetLayerId=targetLayerId;b.targetLayerName=targetLayerName;b.animatorMask=animatorMask;b.animatorTime=animatorTime;return b;}
     }
     private final class PhysicsView extends View {
         final Paint p=new Paint(3);final List<Body> bodies=new ArrayList<>();
         boolean running=true,showMarkers=true,linkEnabled=false,dragging=false;
         float gravity=980,bounce=.65f,linkDistance,dragLastX,dragLastY;int mode=0,group=1,selected=-1;long last,dragLastTime;double acc,time;
-        PhysicsView(Context c){super(c);setBackgroundColor(0xff151e29);bodies.add(new Body(.28f,.25f,dp(18),false,0,1));bodies.add(new Body(.58f,.12f,dp(24),true,0,1));bodies.add(new Body(.72f,.38f,dp(15),false,0,2));}
+        PhysicsView(Context c){super(c);setBackgroundColor(0xff121a26);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+        void setProjectLayers(List<MatterMotionBridge.ProjectLayer> layers){
+            bodies.clear();selected=-1;time=0;acc=0;last=0;
+            int cw=Math.max(1,MatterMotionBridge.compositionWidth()),ch=Math.max(1,MatterMotionBridge.compositionHeight());
+            int index=0;
+            for(MatterMotionBridge.ProjectLayer layer:layers){
+                float x=layer.x>=0f&&layer.x<=1f?layer.x:layer.x/cw;
+                float y=layer.y>=0f&&layer.y<=1f?layer.y:layer.y/ch;
+                if(Math.abs(layer.x)<.001f&&Math.abs(layer.y)<.001f){x=.5f+(index%3)*.08f;y=.45f+(index/3)*.08f;}
+                x=Math.max(.08f,Math.min(.92f,x));y=Math.max(.10f,Math.min(.78f,y));
+                Body body=new Body(x,y,dp(19),false,0,1+(index%3));
+                body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.sx=x;body.sy=y;
+                bodies.add(body);index++;
+            }
+            running=true;invalidate();
+        }
+        List<String> targetLayerIds(){
+            List<String> ids=new ArrayList<>();
+            for(Body body:bodies)if(body.targetLayerId!=null&&!ids.contains(body.targetLayerId))ids.add(body.targetLayerId);
+            return ids;
+        }
         void add(boolean box){bodies.add(new Body(.2f+(bodies.size()%5)*.12f,.12f,dp(box?23:17),box,mode,group));invalidate();}
         void reset(){for(Body b:bodies){b.x=b.sx;b.y=b.sy;b.vx=0;b.vy=0;b.collided=false;}time=0;acc=0;last=0;invalidate();}
         void previewAtFrame(int frame){reset();running=false;int w=Math.max(1,getWidth()),h=Math.max(1,getHeight());float floor=h-dp(22);for(int i=0;i<frame;i++)simulateStep(bodies,1f/60f,w,h,floor,gravity,bounce,linkEnabled,linkDistance);time=frame/60.0;invalidate();}
         @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),floor=h-dp(22);p.setColor(0xff526174);p.setStrokeWidth(dp(2));c.drawLine(dp(8),floor,w-dp(8),floor,p);
             if(running){long now=System.nanoTime();if(last!=0)acc+=Math.min(.05,(now-last)/1e9);last=now;int n=0;while(acc>=1.0/60&&n++<5){step(1f/60,w,floor);acc-=1.0/60;}postInvalidateOnAnimation();}else last=0;
-            for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float x=b.x*w,y=b.y*h;p.setStyle(Paint.Style.FILL);p.setColor(b.sensor?0xffaa83e8:(b.mode==1?0xff8292a5:(b.group==1?0xff58b8ee:b.group==2?0xffd39a61:0xff9c8be8)));if(b.box)c.drawRoundRect(new RectF(x-b.r,y-b.r,x+b.r,y+b.r),dp(5),dp(5),p);else c.drawCircle(x,y,b.r,p);p.setTextSize(dp(9));p.setColor(0xff10202d);c.drawText("G"+b.group,x-b.r/2,y+dp(3),p);if(i==selected){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(0xffffffff);c.drawCircle(x,y,b.r+dp(5),p);p.setStyle(Paint.Style.FILL);}if(showMarkers&&b.collided){p.setColor(0xffffd166);p.setStrokeWidth(dp(2));c.drawLine(x-dp(7),y-dp(7),x+dp(7),y+dp(7),p);c.drawLine(x-dp(7),y+dp(7),x+dp(7),y-dp(7),p);}}
+            if(bodies.isEmpty()){
+                p.setColor(0xff9eabbc);p.setTextSize(dp(13));p.setTextAlign(Paint.Align.CENTER);
+                c.drawText("Select project layers below",w/2f,h/2f,p);p.setTextAlign(Paint.Align.LEFT);
+            }
+            for(int i=0;i<bodies.size();i++){
+                Body b=bodies.get(i);float x=b.x*w,y=b.y*h;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(b.sensor?0xffc28add:(b.group==1?0xffd5a18a:b.group==2?0xff9bb9cf:0xffb5a4d8));
+                if(b.box)c.drawRoundRect(new RectF(x-b.r,y-b.r,x+b.r,y+b.r),dp(10),dp(10),p);
+                else c.drawCircle(x,y,b.r,p);
+                p.setTextSize(dp(10));p.setTextAlign(Paint.Align.CENTER);p.setColor(0xff18202b);
+                c.drawText("L"+(i+1),x,y+dp(4),p);
+                if(b.targetLayerName!=null&&!b.targetLayerName.isEmpty()){
+                    p.setTextSize(dp(10));p.setColor(0xffe3e8ef);
+                    String display=b.targetLayerName.length()>18?b.targetLayerName.substring(0,17)+"…":b.targetLayerName;
+                    c.drawText(display,x,Math.min(h-dp(6),y+b.r+dp(16)),p);
+                }
+                p.setTextAlign(Paint.Align.LEFT);
+                if(i==selected){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(0xffffe3d5);c.drawCircle(x,y,b.r+dp(6),p);p.setStyle(Paint.Style.FILL);}
+                if(showMarkers&&b.collided){p.setColor(0xffffd166);p.setStrokeWidth(dp(2));c.drawLine(x-dp(7),y-dp(7),x+dp(7),y+dp(7),p);c.drawLine(x-dp(7),y+dp(7),x+dp(7),y-dp(7),p);}
+            }
             if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);p.setColor(0xff7ce0b2);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);c.drawLine(a.x*w,a.y*h,b.x*w,b.y*h,p);p.setStyle(Paint.Style.FILL);}
-            p.setColor(0xffb9c6d5);p.setTextSize(dp(10));c.drawText(String.format(java.util.Locale.US,"%.2f s · %d bodies",time,bodies.size()),dp(10),dp(18),p);
+            p.setColor(0xffb9c6d5);p.setTextSize(dp(10));c.drawText(String.format(java.util.Locale.US,"%.2f s · %d project layers",time,bodies.size()),dp(12),dp(20),p);
         }
-        int bindSelectedLayers(List<String> ids){int bound=0;for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);b.targetLayerId=i<ids.size()?ids.get(i):null;if(b.targetLayerId!=null)bound++;}invalidate();return bound;}
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=(b.x-a.x)*getWidth(),dy=(b.y-a.y)*getHeight();linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a body to select it":"Selected body "+(selected+1)+(bodies.get(selected).sensor?" · sensor":"");}
