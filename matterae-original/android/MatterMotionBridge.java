@@ -221,14 +221,19 @@ public final class MatterMotionBridge {
      * keeps separate weak references for its own sheet; using that sheet reference here
      * was the reason some editor projects returned stale/empty layer previews.
      */
-    public static List<ProjectLayer> projectLayers() {
+    private static List<Object> rootListSnapshot() {
         Object root=rootLayers.get();
-        if(!(root instanceof List)) {
-            return Collections.emptyList();
-        }
+        if(!(root instanceof List))return Collections.emptyList();
+        @SuppressWarnings("unchecked") List<Object> list=(List<Object>)root;
+        return list;
+    }
+
+    public static List<ProjectLayer> projectLayers() {
+        List<Object> root=rootListSnapshot();
+        if(root.isEmpty())return Collections.emptyList();
         List<ProjectLayer> out=new ArrayList<>();
         Set<String> seen=new HashSet<>();
-        appendNativeLayers((List<?>)root,out,seen,0);
+        appendNativeLayers(root,out,seen,0);
         return out;
     }
 
@@ -244,8 +249,20 @@ public final class MatterMotionBridge {
             // Keyflaw's own group factory creates a GROUP model whose visible label
             // defaults to "Scene N". Its children are the actual layers we preview.
             if("GROUP".equalsIgnoreCase(layerType)||"CWUidU".equals(sourceClass)) {
+                // Keyflaw stores group children as layer-ID strings in CWUidU.fzZ6OQ2f,
+                // not as nested model objects. Resolve those IDs against the live list.
                 Object nested=field(source,"fzZ6OQ2f");
-                if(nested instanceof List)appendNativeLayers((List<?>)nested,out,seen,depth+1);
+                if(nested instanceof List) {
+                    for(Object childRef:(List<?>)nested) {
+                        Object childModel=childRef;
+                        if(childRef instanceof String) {
+                            LayerLocation found=findLayerInTree((List<Object>)models,(String)childRef,depth+1);
+                            if(found==null)found=findLayerInTree(rootListSnapshot(),(String)childRef,depth+1);
+                            childModel=found==null?null:found.model;
+                        }
+                        if(childModel!=null)appendNativeLayers(Collections.singletonList(childModel),out,seen,depth+1);
+                    }
+                }
                 continue;
             }
 
@@ -266,15 +283,17 @@ public final class MatterMotionBridge {
             float syPercent=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f)*100f);
             float sx=sxPercent/100f,sy=syPercent/100f;
             float rotation=readTransform(id,"ROTATION",fieldFloat(transform,"l5z18uwsb",0f));
-            float anchorX=fieldFloat(transform,"URJ8dKDdJ",.5f);
-            float anchorY=fieldFloat(transform,"CndAFIXdM",.5f);
-            if(anchorX>1.5f)anchorX/=100f;
-            if(anchorY>1.5f)anchorY/=100f;
+            float fallbackAnchorX=fieldFloat(transform,"URJ8dKDdJ",.5f);
+            float fallbackAnchorY=fieldFloat(transform,"CndAFIXdM",.5f);
+            if(Math.abs(fallbackAnchorX)>1.5f)fallbackAnchorX/=100f;
+            if(Math.abs(fallbackAnchorY)>1.5f)fallbackAnchorY/=100f;
+            float anchorX=readTransform(id,"ANCHOR_X",fallbackAnchorX*100f)/100f;
+            float anchorY=readTransform(id,"ANCHOR_Y",fallbackAnchorY*100f)/100f;
 
             String path="",text="";
             float width=0f,height=0f;
             if(source!=null&&("lnLSu".equals(sourceClass)||"icoUM".equals(sourceClass))) {
-                // v1mQyGQ4 is the URI/path consumed by Keyflaw's media renderer.
+                // Both still and video models store the URI/path in v1mQyGQ4.
                 path=fieldString(source,"v1mQyGQ4");
                 width=fieldFloat(source,"cXGPd",0f);
                 height=fieldFloat(source,"JRlVn4f",0f);
@@ -283,16 +302,25 @@ public final class MatterMotionBridge {
                 float size=fieldFloat(source,"fzZ6OQ2f",28f);
                 width=Math.max(40f,text.length()*size*.55f);
                 height=Math.max(32f,size*1.35f);
+            } else if(source!=null&&"U1bO46f".equals(sourceClass)) {
+                // Parametric shapes (Circle, Rectangle, etc.) store their exact
+                // authored bounds in width=l5z18uwsb and height=vrK4gU.
+                width=fieldFloat(source,"l5z18uwsb",0f);
+                height=fieldFloat(source,"vrK4gU",0f);
+            } else if(source!=null&&"sqNQyj4".equals(sourceClass)) {
+                // Custom vector paths store native canvas dimensions in v1mQyGQ4/cXGPd.
+                width=fieldFloat(source,"v1mQyGQ4",0f);
+                height=fieldFloat(source,"cXGPd",0f);
             } else if(source!=null&&"iiIXfGJZC".equals(sourceClass)) {
-                // Native SOLID layer source stores dimensions and its real fill style.
-                width=fieldFloat(source,"cXGPd",0f);
-                height=fieldFloat(source,"v1mQyGQ4",0f);
+                // SOLID source uses width=v1mQyGQ4 and height=cXGPd.
+                width=fieldFloat(source,"v1mQyGQ4",0f);
+                height=fieldFloat(source,"cXGPd",0f);
             }
 
             try {
                 Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
-                if(width<=0)width=boundsValue(bounds,"v1mQyGQ4",width);
-                if(height<=0)height=boundsValue(bounds,"fzZ6OQ2f",height);
+                if(width<=0)width=boundsValue(bounds,"fzZ6OQ2f",width);
+                if(height<=0)height=boundsValue(bounds,"v1mQyGQ4",height);
             } catch(Throwable ignored) {}
 
             Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
