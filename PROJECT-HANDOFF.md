@@ -214,3 +214,11 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - APK artifact ID `15933148383`, downloaded as `/mnt/data/Keyflaw-Parallel-build80.apk`. SHA-256: `48fd265f6dc0119f685185b0aa139633b92dcee55fd1dea02adb056de6c35c39`.
 - Static artifact inspection: package `com.ryn.keyflaw.matterae`, versionCode 42 / versionName 1.6.0, minSdk 26, targetSdk 31; original native ABIs retained; ZIP integrity passes; `resources.arsc` is stored and aligned at offset 109783444; new adaptive icon resources are packaged and manifest icon/roundIcon reference `@mipmap/keyflaw_app_icon`.
 - This build has not been installed/launched on the user's Android 12 device. In particular, real project-layer discovery, layer selection, preview positions, adaptive icon appearance and reduced-key bake fidelity remain device-test items. The plugin preview represents each connected project layer as a labelled physics handle, not yet its full original artwork.
+
+
+## Build #81: unrestricted smart bake duration (2026-12-05)
+
+- Run #81 succeeded: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47523016323 (commit `b81dcaeda65d330c7ef5be334333ab434864736d`).
+- Removed the temporary 120-second validation cap from native baking. The user-entered duration is now constrained only by valid numeric/frame representation and the existing runtime-memory safety check, not an arbitrary fixed duration. Default UI duration remains 3 seconds as an editable starting value, not a cap.
+- APK artifact ID `15933314857`, file `/mnt/data/Keyflaw-Parallel-build81.apk`. SHA-256: `a44671b12c9770bbbe1721a9630f0e74f43d2170d39039ee3aee9fcebc220214`.
+- ZIP integrity, v2 signature verification, zipalign, and stored/aligned Android 12 resource-table checks passed. No emulator/device test was performed. Live layer discovery, visual quality, keyframe reduction smoothness, and icon appearance remain to be confirmed on the user's Android 12 phone.
