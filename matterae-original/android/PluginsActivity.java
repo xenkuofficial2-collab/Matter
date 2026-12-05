@@ -86,6 +86,22 @@ public final class PluginsActivity extends Activity {
             child.setLayoutParams(lp);
         }
     }
+    private interface SettingValue { void changed(int value); }
+    private LinearLayout settingSlider(String title,int max,int initial,SettingValue listener) {
+        LinearLayout column=new LinearLayout(this);column.setOrientation(1);
+        TextView caption=label(title,11,0xffdce4ed);column.addView(caption);
+        SeekBar seek=new SeekBar(this);seek.setMax(max);seek.setProgress(initial);
+        seek.setPadding(dp(1),0,dp(5),0);
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xfff0d1c2));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int n,boolean user){listener.changed(n);}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        });
+        column.addView(seek,new LinearLayout.LayoutParams(-1,dp(27)));
+        return column;
+    }
     private void page(String title, String subtitle) {
         root = new LinearLayout(this); root.setOrientation(1);
         root.setPadding(dp(18),dp(18),dp(18),dp(24)); root.setBackgroundColor(0xff0b0f16);
@@ -218,16 +234,26 @@ public final class PluginsActivity extends Activity {
         modifiers.addView(options);
         root.addView(modifiers);
 
-        section("PHYSICS");
+        section("WORLD SETTINGS");
         LinearLayout physics=panel();
-        SeekBar g=new SeekBar(this);g.setMax(200);g.setProgress(100);
-        g.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
-        g.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.gravity=n*9.8f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        physics.addView(label("Gravity",12,0xffdce4ed));physics.addView(g);
-        SeekBar e=new SeekBar(this);e.setMax(100);e.setProgress(65);
-        e.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffd6a38d));
-        e.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.bounce=n/100f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
-        physics.addView(label("Bounce",12,0xffdce4ed));physics.addView(e);
+        LinearLayout gravityRow=new LinearLayout(this);gravityRow.setOrientation(0);
+        gravityRow.addView(settingSlider("Gravity Y",200,100,n->{world.gravity=n*9.8f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        gravityRow.addView(settingSlider("Gravity X",200,100,n->{world.gravityX=(n-100)*9.8f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(gravityRow);physics.addView(gravityRow);
+        LinearLayout contactRow=new LinearLayout(this);contactRow.setOrientation(0);
+        contactRow.addView(settingSlider("Bounce",100,65,n->{world.bounce=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        contactRow.addView(settingSlider("Friction",100,30,n->{world.friction=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(contactRow);physics.addView(contactRow);
+        LinearLayout motionRow=new LinearLayout(this);motionRow.setOrientation(0);
+        motionRow.addView(settingSlider("Air resistance",100,10,n->{world.airFriction=n/1000f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        motionRow.addView(settingSlider("Time scale",200,100,n->{world.timeScale=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(motionRow);physics.addView(motionRow);
+        LinearLayout presets=new LinearLayout(this);presets.setOrientation(0);
+        presets.addView(action("Default",()->world.applyPreset("default")),new LinearLayout.LayoutParams(0,-2,1));
+        presets.addView(action("Bouncy",()->world.applyPreset("bouncy")),new LinearLayout.LayoutParams(0,-2,1));
+        presets.addView(action("Ice",()->world.applyPreset("ice")),new LinearLayout.LayoutParams(0,-2,1));
+        presets.addView(action("Moon",()->world.applyPreset("moon")),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(presets);LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
         LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
         Spinner modes=new Spinner(this);modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
         modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){world.mode=p;if(world.selected>=0)world.bodies.get(world.selected).mode=p;}});
@@ -526,7 +552,7 @@ public final class PluginsActivity extends Activity {
         final int compH=Math.max(1,MatterMotionBridge.compositionHeight());
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false;
-        float gravity=980f,bounce=.65f,linkDistance,dragLastX,dragLastY;
+        float gravity=980f,gravityX=0f,bounce=.65f,friction=.30f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
         int mode=0,group=1,selected=-1;
         long last,dragLastTime;
         double acc,time;
@@ -677,6 +703,13 @@ public final class PluginsActivity extends Activity {
             canvas.drawText(compW+" × "+compH+" · "+fps+" fps · "+String.format(java.util.Locale.US,"%.2f s",time),dp(10),dp(17),p);
         }
 
+        void applyPreset(String name) {
+            if("bouncy".equals(name)){gravity=980f;gravityX=0f;bounce=.95f;friction=.10f;airFriction=.005f;timeScale=1f;}
+            else if("ice".equals(name)){gravity=980f;gravityX=0f;bounce=.05f;friction=0f;airFriction=.002f;timeScale=1f;}
+            else if("moon".equals(name)){gravity=156.8f;gravityX=0f;bounce=.40f;friction=.30f;airFriction=.005f;timeScale=1f;}
+            else {gravity=980f;gravityX=0f;bounce=.65f;friction=.30f;airFriction=.01f;timeScale=1f;}
+            invalidate();status.setText("World preset: "+name);
+        }
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a real layer in the composition preview":"Selected: "+bodies.get(selected).targetLayerName+(bodies.get(selected).sensor?" · sensor":"");}
@@ -684,15 +717,19 @@ public final class PluginsActivity extends Activity {
         String animatorSummary(){if(selected<0)return "Select a layer first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
 
         void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance) {
+            float scaledDt=dt*Math.max(.05f,Math.min(3f,timeScale));
+            float drag=(float)Math.pow(Math.max(.001f,1f-airFriction),scaledDt*60f);
+            float gx=gravityX,gy=gravity;
             for(Body b:state) {
-                b.collided=false;b.animatorTime+=dt;
+                b.collided=false;b.animatorTime+=scaledDt;
                 if(b.mode==1||b.mode==2||b.mode==4)continue;
-                if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gravity*.20f*dt;
-                if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*gravity*.08f*dt;
-                if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*gravity*.12f*dt;b.vy+=(float)Math.sin(phase)*gravity*.12f*dt;}
-                if(b.mode==3){b.x+=b.vx*dt;b.y+=b.vy*dt;}
-                else {b.vy+=gravity*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;}
-                if(b.y+b.halfH>floor){b.y=floor-b.halfH;b.vy=-Math.abs(b.vy)*bounce;b.vx*=.992f;}
+                if((b.animatorMask&1)!=0)b.vy+=(float)Math.sin(b.animatorTime*2.4f)*gy*.20f*scaledDt;
+                if((b.animatorMask&2)!=0)b.vx+=(float)Math.sin(b.animatorTime*7.5f)*Math.max(Math.abs(gx),Math.abs(gy))*.08f*scaledDt;
+                if((b.animatorMask&4)!=0){float phase=b.animatorTime*1.6f;b.vx+=(float)Math.cos(phase)*Math.max(Math.abs(gx),Math.abs(gy))*.12f*scaledDt;b.vy+=(float)Math.sin(phase)*Math.max(Math.abs(gx),Math.abs(gy))*.12f*scaledDt;}
+                if(b.mode==3){b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
+                else {b.vx+=gx*scaledDt;b.vy+=gy*scaledDt;b.x+=b.vx*scaledDt;b.y+=b.vy*scaledDt;}
+                b.vx*=drag;b.vy*=drag;
+                if(b.y+b.halfH>floor){b.y=floor-b.halfH;b.vy=-Math.abs(b.vy)*bounce;b.vx*=Math.max(0f,1f-friction*scaledDt*6f);}
                 if(b.x-b.halfW<0){b.x=b.halfW;b.vx=Math.abs(b.vx)*bounce;}
                 if(b.x+b.halfW>width){b.x=width-b.halfW;b.vx=-Math.abs(b.vx)*bounce;}
             }
