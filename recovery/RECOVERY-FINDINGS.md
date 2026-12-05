@@ -1,6 +1,6 @@
 # Keyflaw 1.6.0 — APK recovery findings
 
-**Evidence source:** GitHub Actions run [47503774803](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47503774803), artifact `keyflaw-1.6.0-recovery-analysis` (artifact ID `15926166819`). The artifact contains JADX output, Apktool output, logs, the decoded manifest, and a reconstructed analysis ZIP. It expires on 2027-01-04 unless downloaded or regenerated.
+**Latest successful evidence source:** GitHub Actions run [47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557), artifact `keyflaw-1.6.0-recovery-analysis` (artifact ID `15926133418`). It contains JADX output, Apktool output, logs, the decoded manifest, and a reconstructed analysis ZIP. It expires on 2027-01-04 unless downloaded or regenerated.
 
 ## Verified package/build identity
 
@@ -41,11 +41,11 @@ Notable model assets:
 - `assets/depth/depth_model.tflite`
 - `assets/roto/magic_touch.tflite`
 
-It also includes MiDaS-related license/notice files, sample images, and baseline profile files. The two depth models and roto model are preserved in the analysis artifact and original extracted APK entries.
+It also includes MiDaS-related license/notice files, sample images, and baseline profile files. The two depth models and roto model are preserved in the analysis artifact and original extracted APK entries. See [NATIVE-AND-MODEL-ANALYSIS.md](NATIVE-AND-MODEL-ANALYSIS.md) for code paths, JNI exports, ELF metadata, model hashes, and remaining unknowns.
 
 ## Code recovery and architecture map
 
-The workflow reconstructed an analysis ZIP from the tracked APK entries and verified it with `unzip -t`. JADX 1.5.7 processed approximately 7,162 DEX classes and emitted a substantial partial Java project, but exited with code 3 after reporting **387 individual decompilation errors**. Its output includes 11,001 Java source files in total; 62 are in the app-owned `com.ryn.keyflaw` namespace. The rest are primarily Android/framework and third-party classes. The app's own namespace is partly obfuscated through a large `p000` namespace, so the 62 named classes are not the whole application.
+The workflow reconstructed an analysis ZIP from the tracked APK entries and verified it with `unzip -t`. JADX 1.5.7 processed approximately 7,162 DEX classes and emitted a substantial partial Java project, but exited with code 3 after reporting **387 individual decompilation errors**. Its output includes 11,001 Java source files in total; 62 are in the app-owned `com.ryn.keyflaw` namespace. The rest are primarily Android/framework and third-party classes. A large `p000` namespace is obfuscated app code, so the 62 named classes are not the whole application.
 
 Apktool 2.11.1 independently decoded all four DEX files to smali; the output contains 12,845 smali files across `smali` and `smali_classes2` through `smali_classes4`. This is a usable fallback for classes JADX could not reconstruct. Neither output is original source code.
 
@@ -55,10 +55,10 @@ App-owned class names and inspected code establish these functional areas:
 - Firebase authentication/profile, Firestore, remote config, gating, analytics, and crash reporting: `firebase/*`
 - Export/cache/codec/audio preparation: `export/*`
 - Playback timeline, frame stepping, scrubbing, motion blur, and pre-render cache: `playback/*`
-- Roto controls and helpers: `roto/*`, `RotoOpacitySlider*`
+- Roto controls and helpers: `roto/*`
 - Layer styling, fonts, orientation, clipboard/presets, and UI helpers
 
-Directly inspected `MainActivity.onCreate` initializes orientation, the Keyflaw gate, suite manager, incoming suite import, build metadata, and crash logging. `SuiteManager` scans installed suites and handles imported `.kfpack` / `.kfplug` archives. This is evidence of an effects/creative-editing application architecture; it is not yet a complete reconstruction of all screens or business logic.
+A separate native identity helper lives in `com.angkin.keyflow.nativeverify`, distinct from the manifest package. Inspected `MainActivity.onCreate` initializes orientation, the Keyflaw gate, suite manager, incoming suite import, build metadata, and crash logging. `SuiteManager` scans installed suites and handles imported `.kfpack` / `.kfplug` archives. This is evidence of a creative-editing/effects application architecture; it is not yet a complete reconstruction of all screens or business logic.
 
 ## Signing evidence
 
@@ -69,14 +69,15 @@ The decoded APK contains the original `META-INF/KEYFLAW.RSA` certificate contain
 - JADX: version 1.5.7; exit code 3; 387 decompilation errors retained in `analysis-output/jadx.log`.
 - Apktool: version 2.11.1; decode succeeded; decoded manifest exists.
 - Reconstructed analysis input: ZIP integrity test passed.
-- Artifact upload: succeeded; 310,714,835 bytes; SHA-256 `0680d58f2300606bbec68bc6e7b359e2a3abe98ed488ed12c6b0e79b65759dbe`.
-- Workflow run: successful because partial JADX output is intentionally retained and Apktool/inventory/artifact steps completed. This does **not** mean JADX had zero errors or that the app has been rebuilt/tested.
+- Artifact upload: succeeded; 310,702,550 bytes; SHA-256 `b41acfce1096bcdc68dd70fb6d48e454554ad1528e2468ca5f6d9ceea7345674`.
+- Workflow run: [47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557) completed successfully. The workflow's source-output check no longer emits the earlier broken-pipe warning.
+- A successful workflow means the pipeline and artifact upload completed; it does **not** mean JADX had zero errors or that the app has been rebuilt/tested.
 
 ## Next recovery work
 
 1. Triage the 387 JADX failures against Apktool smali and prioritize app-owned classes and classes referenced by `MainActivity`.
 2. Map the obfuscated `p000` classes back to call sites, Compose/UI entry points, storage, export, and plugin lifecycle.
-3. Recover resource/string usage and native JNI boundaries.
+3. Recover the exact Gradle dependency graph and native JNI boundaries.
 4. Replace the placeholder app implementation incrementally, preserving original assets and package identity.
 5. Establish a reproducible Gradle build from verified dependencies; then build, install, and test on a device/emulator.
 6. Keep the original APK and its extracted DEX/resources unchanged throughout.
