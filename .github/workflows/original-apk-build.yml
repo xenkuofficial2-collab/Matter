@@ -173,7 +173,7 @@ jobs:
           end = gs.find(".end method", start)
           if end < 0:
               raise SystemExit("First-launch Telegram dialog method end not found")
-          replacement = sig + "\\n    .locals 0\\n    return-void\\n.end method"
+          replacement = sig + chr(10) + "    .locals 0" + chr(10) + "    return-void" + chr(10) + ".end method"
           gs = gs[:start] + replacement + gs[end + len(".end method"):]
           gate.write_text(gs, encoding="utf-8")
 
@@ -181,12 +181,12 @@ jobs:
           # H.264 exporter while preserving its requested dimensions and FPS.
           encoder = Path("work/keyflaw-decoded/smali/QSn8Elr.smali")
           es = encoder.read_text(encoding="utf-8")
-          marker = ".method public static final v1mQyGQ4(IIII)Landroid/media/MediaFormat;\\n    .locals 1"
+          marker = ".method public static final v1mQyGQ4(IIII)Landroid/media/MediaFormat;" + chr(10) + "    .locals 1"
           if marker not in es:
               raise SystemExit("H.264 MediaFormat factory not found")
           es = es.replace(marker, marker.replace(".locals 1", ".locals 3"), 1)
-          create = "    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;\\n\\n    move-result-object p0"
-          inject = "    move v1, p1\\n    move v2, p0\\n    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;\\n\\n    move-result-object p0\\n\\n    invoke-static {v2, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I\\n    move-result p2"
+          create = "    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;" + chr(10) + chr(10) + "    move-result-object p0"
+          inject = "    move v1, p1" + chr(10) + "    move v2, p0" + chr(10) + create + chr(10) + chr(10) + "    invoke-static {v2, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I" + chr(10) + "    move-result p2"
           if create not in es:
               raise SystemExit("H.264 format creation point not found")
           es = es.replace(create, inject, 1)
