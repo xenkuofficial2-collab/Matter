@@ -3,6 +3,8 @@ package com.ryn.keyflaw.plugins;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -15,7 +17,9 @@ import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Narrow bridge from the native Keyflaw editor composition to built-in plugins.
@@ -160,18 +164,22 @@ public final class MatterMotionBridge {
         return w > 0 && h > 0 ? "Composition: " + w + " × " + h + " · " + fps + " fps" : "Composition details unavailable";
     }
 
-    /** Snapshot of a native Keyflaw layer, retaining its model for native group nesting. */
+    /** Snapshot of a real top-level Keyflaw layer. Coordinates are native layer-origin values. */
     public static final class ProjectLayer {
-        public final String id,name,sourcePath,sourceType,textContent;
-        public final float x,y,rotation,scaleX,scaleY,width,height;
+        public final String id,name,sourcePath,sourceType,layerType,textContent;
+        public final float x,y,rotation,scaleX,scaleY,anchorX,anchorY,width,height;
         public final long inPointMs,outPointMs;
         public final Object model;
-        ProjectLayer(Object model,String id,String name,String sourcePath,String sourceType,String textContent,
-                     float x,float y,float rotation,float scaleX,float scaleY,float width,float height,
-                     long inPointMs,long outPointMs) {
-            this.model=model;this.id=id;this.name=name;this.sourcePath=sourcePath;this.sourceType=sourceType;this.textContent=textContent;
-            this.x=x;this.y=y;this.rotation=rotation;this.scaleX=scaleX;this.scaleY=scaleY;
+        public final Path shapePath;
+        public final int fillColor;
+        public final boolean previewSupported;
+        ProjectLayer(Object model,String id,String name,String sourcePath,String sourceType,String layerType,String textContent,
+                     float x,float y,float rotation,float scaleX,float scaleY,float anchorX,float anchorY,
+                     float width,float height,long inPointMs,long outPointMs,Path shapePath,int fillColor,boolean previewSupported) {
+            this.model=model;this.id=id;this.name=name;this.sourcePath=sourcePath;this.sourceType=sourceType;this.layerType=layerType;this.textContent=textContent;
+            this.x=x;this.y=y;this.rotation=rotation;this.scaleX=scaleX;this.scaleY=scaleY;this.anchorX=anchorX;this.anchorY=anchorY;
             this.width=width;this.height=height;this.inPointMs=inPointMs;this.outPointMs=outPointMs;
+            this.shapePath=shapePath;this.fillColor=fillColor;this.previewSupported=previewSupported;
         }
     }
 
@@ -198,54 +206,128 @@ public final class MatterMotionBridge {
         catch(Throwable ignored){return fallback;}
     }
 
-    /** Real project layers come from Keyflaw's current layer model list, not guessed demo data. */
+    /**
+     * Read the exact mutable root list used by Keyflaw's timeline. The clipboard helper
+     * keeps separate weak references for its own sheet; using that sheet reference here
+     * was the reason some editor projects returned stale/empty layer previews.
+     */
     public static List<ProjectLayer> projectLayers() {
-        try {
-            Class<?> helper=Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
-            Object result=helper.getMethod("getSelectableProjectLayers").invoke(null);
-            if(!(result instanceof List))return Collections.emptyList();
-            List<ProjectLayer> out=new ArrayList<>();
-            for(Object model:(List<?>)result) {
-                if(model==null)continue;
-                String id=fieldString(model,"fzZ6OQ2f");
-                if(id.length()==0)continue;
-                String name=fieldString(model,"v1mQyGQ4");
-                if(name.length()==0)name="Layer";
-                Object transform=field(model,"l5z18uwsb");
-                float x=fieldFloat(transform,"fzZ6OQ2f",Float.NaN);
-                float y=fieldFloat(transform,"v1mQyGQ4",Float.NaN);
-                float sx=fieldFloat(transform,"cXGPd",1f);
-                float sy=fieldFloat(transform,"JRlVn4f",1f);
-                float rotation=fieldFloat(transform,"l5z18uwsb",0f);
-                if(Float.isNaN(x))x=readTransform(id,"POSITION_X",0f);
-                if(Float.isNaN(y))y=readTransform(id,"POSITION_Y",0f);
-                rotation=readTransform(id,"ROTATION",rotation);
+        Object root=rootLayers.get();
+        if(!(root instanceof List)) {
+            return Collections.emptyList();
+        }
+        List<ProjectLayer> out=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        appendNativeLayers((List<?>)root,out,seen,0);
+        return out;
+    }
 
-                Object source=field(model,"JRlVn4f");
-                String sourceType=source==null?"unknown":source.getClass().getSimpleName();
-                String path="",text="";
-                float width=0f,height=0f;
-                if(source!=null&&("lnLSu".equals(sourceType)||"icoUM".equals(sourceType))) {
-                    path=fieldString(source,"v1mQyGQ4");
-                    width=fieldFloat(source,"cXGPd",0f);
-                    height=fieldFloat(source,"JRlVn4f",0f);
-                } else if(source!=null&&"GSwVX".equals(sourceType)) {
-                    text=fieldString(source,"v1mQyGQ4");
-                    float size=fieldFloat(source,"fzZ6OQ2f",28f);
-                    width=Math.max(40f,text.length()*size*.55f);
-                    height=Math.max(32f,size*1.35f);
-                }
-                try {
-                    Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
-                    if(width<=0)width=boundsValue(bounds,"v1mQyGQ4",width);
-                    if(height<=0)height=boundsValue(bounds,"fzZ6OQ2f",height);
-                } catch(Throwable ignored) {}
-                long in=fieldLong(model,"CndAFIXdM",0L);
-                long outTime=fieldLong(model,"KUafst",0L);
-                out.add(new ProjectLayer(model,id,name,path,sourceType,text,x,y,rotation,sx,sy,width,height,in,outTime));
+    private static void appendNativeLayers(List<?> models,List<ProjectLayer> out,Set<String> seen,int depth) {
+        if(models==null||depth>8)return;
+        for(Object model:models) {
+            if(model==null)continue;
+            Object source=field(model,"JRlVn4f");
+            String sourceClass=source==null?"unknown":source.getClass().getSimpleName();
+            String layerType=fieldString(model,"cXGPd");
+            if("AUDIO".equalsIgnoreCase(layerType))continue;
+
+            // A Keyflaw group is a real timeline container. Keep it as one top-level
+            // layer; do not mistake its children for separate root timeline rows.
+            if("GROUP".equalsIgnoreCase(layerType)||"CWUidU".equals(sourceClass))continue;
+
+            String id=fieldString(model,"fzZ6OQ2f");
+            if(id.length()==0||!seen.add(id))continue;
+            String name=fieldString(model,"v1mQyGQ4");
+            if(name.length()==0)name=layerType.length()==0?"Layer":layerType;
+
+            Object transform=field(model,"l5z18uwsb");
+            float baseX=fieldFloat(transform,"fzZ6OQ2f",0f);
+            float baseY=fieldFloat(transform,"v1mQyGQ4",0f);
+            float x=readTransform(id,"POSITION_X",baseX);
+            float y=readTransform(id,"POSITION_Y",baseY);
+            float sx=readTransform(id,"SCALE_X",fieldFloat(transform,"cXGPd",1f));
+            float sy=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f));
+            float rotation=readTransform(id,"ROTATION",fieldFloat(transform,"l5z18uwsb",0f));
+            float anchorX=fieldFloat(transform,"URJ8dKDdJ",.5f);
+            float anchorY=fieldFloat(transform,"CndAFIXdM",.5f);
+
+            String path="",text="";
+            float width=0f,height=0f;
+            if(source!=null&&("lnLSu".equals(sourceClass)||"icoUM".equals(sourceClass))) {
+                path=fieldString(source,"v1mQyGQ4");
+                width=fieldFloat(source,"cXGPd",0f);
+                height=fieldFloat(source,"JRlVn4f",0f);
+            } else if(source!=null&&"GSwVX".equals(sourceClass)) {
+                text=fieldString(source,"v1mQyGQ4");
+                float size=fieldFloat(source,"fzZ6OQ2f",28f);
+                width=Math.max(40f,text.length()*size*.55f);
+                height=Math.max(32f,size*1.35f);
             }
-            return out;
-        } catch(Throwable ignored) { return Collections.emptyList(); }
+            try {
+                Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
+                if(width<=0)width=boundsValue(bounds,"v1mQyGQ4",width);
+                if(height<=0)height=boundsValue(bounds,"fzZ6OQ2f",height);
+            } catch(Throwable ignored) {}
+
+            Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
+            if(shapePath!=null) {
+                RectF pathBounds=new RectF();
+                shapePath.computeBounds(pathBounds,true);
+                if(width<=0)width=pathBounds.width();
+                if(height<=0)height=pathBounds.height();
+            }
+            int fillColor=readNativeFillColor(source);
+            boolean supported=!path.isEmpty()||!text.isEmpty()||shapePath!=null
+                    ||"SOLID".equalsIgnoreCase(layerType)||"IMAGE".equalsIgnoreCase(layerType)
+                    ||"VIDEO".equalsIgnoreCase(layerType);
+            long in=fieldLong(model,"CndAFIXdM",0L);
+            long outTime=fieldLong(model,"KUafst",0L);
+            out.add(new ProjectLayer(model,id,name,path,sourceClass,layerType,text,x,y,rotation,sx,sy,
+                    anchorX,anchorY,width,height,in,outTime,shapePath,fillColor,supported));
+        }
+    }
+
+    private static Path buildNativeShapePath(Object source,String sourceClass,float width,float height) {
+        if(source==null)return null;
+        try {
+            Object wrapper=null;
+            if("sqNQyj4".equals(sourceClass)) {
+                Class<?> util=Class.forName("IX6a3BN");
+                Class<?> sourceClassType=Class.forName("sqNQyj4");
+                Object paths=util.getMethod("vrK4gU",sourceClassType).invoke(null,source);
+                Object fillRule=field(source,"vrK4gU");
+                if(paths instanceof List&&fillRule!=null) {
+                    wrapper=util.getMethod("HIaYuaO",List.class,fillRule.getClass()).invoke(null,paths,fillRule);
+                }
+            } else if("LU1bO46f".equals(sourceClass)) {
+                wrapper=Class.forName("RWPvQzx")
+                        .getMethod("vrK4gU",Class.forName("U1bO46f"),float.class,float.class)
+                        .invoke(null,source,width,height);
+            }
+            Object nativePath=field(wrapper,"fzZ6OQ2f");
+            if(nativePath instanceof Path) {
+                Path copy=new Path();
+                copy.set((Path)nativePath);
+                return copy;
+            }
+        } catch(Throwable ignored) {}
+        return null;
+    }
+
+    private static int readNativeFillColor(Object source) {
+        try {
+            if(source==null)return 0xffa46bca;
+            Object style=Class.forName("YLwnP")
+                    .getMethod("fzZ6OQ2f",Class.forName("LYyDSzU9d"))
+                    .invoke(null,source);
+            Object packed=field(style,"cXGPd");
+            if(packed instanceof Number) {
+                int color=(int)((Number)packed).longValue();
+                if((color>>>24)==0)color|=0xff000000;
+                if(color!=0)return color;
+            }
+        } catch(Throwable ignored) {}
+        return 0xffa46bca;
     }
 
     private static float readTransform(String id,String propertyName,float fallback) {
