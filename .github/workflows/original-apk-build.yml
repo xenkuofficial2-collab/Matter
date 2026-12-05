@@ -26,7 +26,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Install Android build tools and Apktool
         shell: bash
@@ -36,8 +36,10 @@ jobs:
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "build-tools;36.0.0"
-          sudo apt-get update
-          sudo apt-get install -y apktool
+          curl -fL --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            -o "$RUNNER_TEMP/apktool.jar"
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
 
       - name: Reassemble recovered APK entries for decoding
         shell: bash
@@ -64,7 +66,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apktool d -f -o work/keyflaw-decoded dist/recovered-input.apk
+          java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
 
           # Keep component class names bound to the original DEX namespace while
           # changing only the Android application ID and provider authorities.
@@ -91,7 +93,7 @@ jobs:
           PY
 
           grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
-          apktool b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           test -s dist/Keyflaw-parallel-unsigned.apk
           for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
