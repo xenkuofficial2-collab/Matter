@@ -143,3 +143,16 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - The emulator test is install-only; the APK contains ARM native libraries, so this does not validate app runtime on x86_64.
 - Build #61 passed ZIP integrity, aapt package/SDK checks, and apksigner verification, but no device installation was performed. Its parsing failure is therefore still unresolved pending the API 31 emulator result.
 - Follow-up to the first emulator attempt: its ADB boot wait repeatedly reported `emulator-5554` missing, so that attempt did not reach APK installation and provides no package diagnosis. The workflow now explicitly requests the API-31 `google_apis` x86_64 image, software rendering, bounded emulator resources, and a boot-completion check before `adb install`.
+
+
+## Android 12 editor VerifyError fix (2026-12-05)
+
+- User reported a crash when opening or creating a project on Android 12: ART rejected `WHNQv.v1mQyGQ4` with a register type mismatch (`yg4GTD` versus `U7YTqA`).
+- Root cause identified in the workflow's injected MatterMotion bridge hook: it reused local register `v13`, which is live in the original obfuscated editor method and is subsequently consumed as an object register. The injection overwrote its original type and made the entire class fail verification before project UI could open.
+- Fix: increase that method's `.locals` from 280 to 284 and place bridge arguments in newly allocated locals `v280-v283`; use those isolated locals for both bridge calls. Parameter aliases remain stable. No project/editor logic is intentionally changed.
+- Build is required to validate the revised DEX. Do not claim runtime fixed until the user confirms opening and creating projects on-device.
+
+## Export quality scope clarification
+
+- Current "High-quality video export" preference is stored in plugin-registry SharedPreferences and is read by one hooked H.264 MediaFormat factory. It raises the requested bitrate floor; it is not yet a global app-wide export policy and cannot restore detail lost before encoding or guarantee preview/export parity.
+- Keep this scoped as a follow-up after the project-open/create crash is verified. A true app-wide setting must be applied consistently to every video export path, with the same preference and clear resolution/FPS/bitrate behavior.
