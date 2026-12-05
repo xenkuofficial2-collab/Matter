@@ -36,7 +36,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "build-tools;36.0.0"
+          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36"
           curl -fL --retry 3 \
             https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
             -o "$RUNNER_TEMP/apktool.jar"
@@ -48,7 +48,7 @@ jobs:
           set -euo pipefail
           test -s recovered-apk/AndroidManifest.xml
           test -s recovered-apk/resources.arsc
-          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
             test -s "recovered-apk/$dex"
           done
           test -d recovered-apk/lib/arm64-v8a
@@ -90,11 +90,78 @@ jobs:
               r'\1com.ryn.keyflaw.',
               s,
           )
+          # The app ID changes, but implementation class names remain in the
+          # original namespace. Keep signature permission and activity wiring valid.
+          s = s.replace(
+              "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+              "com.ryn.keyflaw.matterae.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          )
+          activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
+                      'android:exported="false" android:theme="@style/Theme.Keyflaw" '
+                      'android:screenOrientation="unspecified"/>\\n')
+          if "com.ryn.keyflaw.plugins.PluginsActivity" not in s:
+              marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
+              if marker not in s:
+                  raise SystemExit("Could not find FileProvider insertion point")
+              s = s.replace(marker, activity + marker, 1)
           p.write_text(s, encoding="utf-8")
           PY
 
+          # Route the existing More Tools row into the native plugin host. Keep
+          # the separate Official Telegram row and Effect Suites subsystem intact.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/MoreToolsOnClick.smali")
+          s = p.read_text(encoding="utf-8")
+          replacement = """.method public final fzZ6OQ2f()Ljava/lang/Object;
+              .locals 1
+              invoke-static {}, Lcom/ryn/keyflaw/firebase/UserScreenHelper;->getContext()Landroid/content/Context;
+              move-result-object v0
+              if-nez v0, :cond_0
+              invoke-static {}, Landroid/app/ActivityThread;->currentApplication()Landroid/app/Application;
+              move-result-object v0
+              :cond_0
+              if-eqz v0, :cond_1
+              invoke-static {v0}, Lcom/ryn/keyflaw/plugins/PluginsActivity;->launch(Landroid/content/Context;)V
+              :cond_1
+              sget-object v0, LVwVEEfjrp;->fzZ6OQ2f:LVwVEEfjrp;
+              return-object v0
+          .end method"""
+          s, n = re.subn(
+              r"(?ms)^\\.method public final fzZ6OQ2f\\(\\)Ljava/lang/Object;\\n.*?^\\.end method",
+              replacement,
+              s,
+          )
+          if n != 1:
+              raise SystemExit(f"Expected one MoreToolsOnClick callback, found {n}")
+          p.write_text(s, encoding="utf-8")
+
+          menu = Path("work/keyflaw-decoded/smali/Xh2HLAC5V.smali")
+          m = menu.read_text(encoding="utf-8")
+          if "More tools by Ryn" not in m or "Open @depthmapmobile on Telegram" not in m:
+              raise SystemExit("Expected More Tools menu row text not found")
+          m = m.replace("More tools by Ryn", "Plugins", 1)
+          m = m.replace("Open @depthmapmobile on Telegram", "Open the native plugin hub", 1)
+          menu.write_text(m, encoding="utf-8")
+          PY
+
+          # Compile the plugin host against the Android SDK and append it as a
+          # fifth DEX without altering the original four DEX partitions.
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$ANDROID_JAR"
+          mkdir -p work/plugin-classes dist/plugin-dex
+          javac -Xlint:-options -source 8 -target 8 -bootclasspath "$ANDROID_JAR" \\
+            -d work/plugin-classes matterae-original/android/PluginsActivity.java
+          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
+          cp dist/plugin-dex/classes.dex dist/classes5.dex
+
           grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           test -s dist/Keyflaw-parallel-unsigned.apk
           for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
@@ -119,6 +186,9 @@ jobs:
             work/keyflaw-decoded/smali_classes4/**
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
+            matterae-original/android/PluginsActivity.java
+            matterae-original/android/KEYFLAW-ARCHITECTURE.md
+            dist/classes5.dex
           if-no-files-found: warn
           compression-level: 6
           retention-days: 14
