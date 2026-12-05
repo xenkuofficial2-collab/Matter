@@ -657,11 +657,11 @@ public final class PluginsActivity extends Activity {
                 float dx=(.5f-anchorX)*sourceW*sx,dy=(.5f-anchorY)*sourceH*sy;
                 double rad=Math.toRadians(layer.rotation);
                 float cos=(float)Math.cos(rad),sin=(float)Math.sin(rad);
-                // MatterAE/Keyflaw convention: layer.position is the anchor's
-                // composition coordinate. The visual centre is only the rotated,
-                // scaled offset from that anchor; do not add anchor*sourceSize.
-                float offsetX=cos*dx-sin*dy;
-                float offsetY=sin*dx+cos*dy;
+                // Match Keyflaw's native klpKJ.EXi3D placement:
+                // centre = position + anchorPoint + R * S * (centre - anchorPoint).
+                // The position field is the layer's top-left origin, not its anchor.
+                float offsetX=anchorX*sourceW+cos*dx-sin*dy;
+                float offsetY=anchorY*sourceH+sin*dx+cos*dy;
                 float originX=Float.isNaN(layer.x)?compW*.5f:layer.x;
                 float originY=Float.isNaN(layer.y)?compH*.5f:layer.y;
                 float centerX=originX+offsetX,centerY=originY+offsetY;
