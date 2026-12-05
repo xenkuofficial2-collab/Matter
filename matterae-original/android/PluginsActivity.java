@@ -1243,18 +1243,6 @@ public final class PluginsActivity extends Activity {
             synchronized(sensorPairs){sensorPairs.clear();sensorPairs.addAll(liveSession.sensorMemory);}
         }
 
-        private MatterMotionEngine.Body engineBody(Body b){
-            String id=b.targetLayerId==null?"layer-"+System.identityHashCode(b):b.targetLayerId;
-            MatterMotionEngine.Body e=new MatterMotionEngine.Body(id,b.x,b.y,b.halfW,b.halfH);
-            e.vx=b.vx;e.vy=b.vy;e.angle=(float)Math.toRadians(b.rotation);e.angularVelocity=b.angularVelocity;
-            e.mode=b.mode;e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
-            e.sleeping=b.sleeping;e.flipX=b.flipX;e.flipY=b.flipY;e.gravityScale=gravityScale;
-            e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
-            e.restitution=bounce;e.friction=friction;e.staticFriction=staticFriction;e.airFriction=0f;
-            e.mass=Math.max(.05f,(b.halfW*b.halfH*4f)/10000f);
-            e.setPolygon(b.localPolygon,b.localConvexParts);
-            return e;
-        }
 
         void armConstraint(MatterMotionEngine.ConstraintType type){
             pendingConstraintType=type;pendingConstraintFirst=null;
