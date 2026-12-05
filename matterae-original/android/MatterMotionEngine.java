@@ -505,7 +505,6 @@ public final class MatterMotionEngine {
             float normalImpulse = -(1f + e) * vn / denominator;
             applyImpulse(body, inwardX * normalImpulse, inwardY * normalImpulse, rx, ry);
 
-            float tangentX = -inwardY, tangentY = inwardX;
             contactVx = body.vx - body.angularVelocity * ry;
             contactVy = body.vy + body.angularVelocity * rx;
             float vt = contactVx * tangentX + contactVy * tangentY;
