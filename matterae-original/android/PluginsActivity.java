@@ -992,6 +992,8 @@ public final class PluginsActivity extends Activity {
     private static final class Body {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,angularVelocity,animatorTime,animatorAmplitude=1f,animatorFrequency=1f;
         float weight=1f,bounciness=1f,frictionFactor=1f,airResistance=0f;
+        boolean alphaSilhouette;
+        int alphaPieceCount;
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
@@ -1012,6 +1014,7 @@ public final class PluginsActivity extends Activity {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.angularVelocity=angularVelocity;b.mode=mode;b.sleeping=sleeping;
             b.weight=weight;b.bounciness=bounciness;b.frictionFactor=frictionFactor;b.airResistance=airResistance;
+            b.alphaSilhouette=alphaSilhouette;b.alphaPieceCount=alphaPieceCount;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
             b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
             b.nativeScaleX=nativeScaleX;b.nativeScaleY=nativeScaleY;b.nativeAnchorX=nativeAnchorX;b.nativeAnchorY=nativeAnchorY;
@@ -1098,7 +1101,7 @@ public final class PluginsActivity extends Activity {
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
-                body.hitboxType=body.shapePath==null?1:0;
+                body.hitboxType=(body.shapePath!=null||"IMAGE".equalsIgnoreCase(layer.layerType))?0:1;
                 body.localPolygon=buildLocalCollisionPolygon(body.shapePath,width,height);
                 body.localConvexParts=buildLocalCollisionParts(body.shapePath,width,height);
                 body.outlineOnly=!layer.previewSupported;
@@ -1147,8 +1150,7 @@ public final class PluginsActivity extends Activity {
                 body.halfW=Math.max(.5f,body.halfW*ratioX);
                 body.halfH=Math.max(.5f,body.halfH*ratioY);
                 body.r=Math.max(body.halfW,body.halfH);
-                target.halfWidth=body.halfW;target.halfHeight=body.halfH;
-                target.setPolygon(body.localPolygon,body.localConvexParts);
+                syncEngineGeometry(body,target);
             }
             body.flipX=scaleX<0f;body.flipY=scaleY<0f;
             body.nativeScaleX=scaleX;body.nativeScaleY=scaleY;
@@ -1241,66 +1243,47 @@ public final class PluginsActivity extends Activity {
          * runs are merged vertically, preserving transparent gaps and disconnected
          * artwork instead of using the entire image rectangle as a collider.
          */
-        private float[][] buildAlphaCollisionParts(Bitmap bitmap,float targetWidth,float targetHeight) {
-            if(bitmap==null||bitmap.isRecycled()||bitmap.getWidth()<1||bitmap.getHeight()<1)
-                return new float[][]{new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
-                        targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f}};
+        private float[][] buildAlphaCollisionParts(Body body,Bitmap bitmap,float targetWidth,float targetHeight) {
+            float[] rectangle=new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
+                    targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f};
+            if(bitmap==null||bitmap.isRecycled()||bitmap.getWidth()<1||bitmap.getHeight()<1){
+                body.alphaSilhouette=false;body.alphaPieceCount=0;
+                return new float[][]{rectangle};
+            }
             int gridW=Math.max(1,Math.min(64,bitmap.getWidth()));
             int gridH=Math.max(1,Math.min(64,bitmap.getHeight()));
-            Map<Long,int[]> active=new HashMap<>();
-            List<int[]> completed=new ArrayList<>();
+            boolean[] mask=new boolean[gridW*gridH];
+            boolean anyOpaque=false,anyTransparent=false;
+            int[] row=new int[bitmap.getWidth()];
             for(int gy=0;gy<gridH;gy++){
-                Set<Long> present=new HashSet<>();
-                int runStart=-1;
-                for(int gx=0;gx<=gridW;gx++){
-                    boolean opaque=false;
-                    if(gx<gridW){
-                        int px=Math.min(bitmap.getWidth()-1,(int)((gx+.5f)*bitmap.getWidth()/gridW));
-                        int py=Math.min(bitmap.getHeight()-1,(int)((gy+.5f)*bitmap.getHeight()/gridH));
-                        opaque=((bitmap.getPixel(px,py)>>>24)&0xff)>=32;
-                    }
-                    if(opaque&&runStart<0)runStart=gx;
-                    if((!opaque||gx==gridW)&&runStart>=0){
-                        int runEnd=gx-1;
-                        long key=(((long)runStart)<<32)|(runEnd&0xffffffffL);
-                        present.add(key);
-                        int[] rect=active.get(key);
-                        if(rect==null)active.put(key,new int[]{runStart,runEnd,gy,gy});
-                        else rect[3]=gy;
-                        runStart=-1;
-                    }
-                }
-                java.util.Iterator<Map.Entry<Long,int[]>> it=active.entrySet().iterator();
-                while(it.hasNext()){
-                    Map.Entry<Long,int[]> entry=it.next();
-                    if(!present.contains(entry.getKey())){completed.add(entry.getValue());it.remove();}
+                int py=Math.min(bitmap.getHeight()-1,(int)((gy+.5f)*bitmap.getHeight()/gridH));
+                bitmap.getPixels(row,0,bitmap.getWidth(),0,py,bitmap.getWidth(),1);
+                for(int gx=0;gx<gridW;gx++){
+                    int px=Math.min(bitmap.getWidth()-1,(int)((gx+.5f)*bitmap.getWidth()/gridW));
+                    boolean opaque=((row[px]>>>24)&0xff)>=32;
+                    mask[gy*gridW+gx]=opaque;
+                    anyOpaque|=opaque;anyTransparent|=!opaque;
                 }
             }
-            completed.addAll(active.values());
-            if(completed.isEmpty())
-                return new float[][]{new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
-                        targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f}};
-            List<float[]> parts=new ArrayList<>();
-            List<Float> hullPoints=new ArrayList<>();
-            for(int[] rect:completed){
-                float left=(rect[0]/(float)gridW-.5f)*targetWidth;
-                float right=((rect[1]+1)/(float)gridW-.5f)*targetWidth;
-                float top=(rect[2]/(float)gridH-.5f)*targetHeight;
-                float bottom=((rect[3]+1)/(float)gridH-.5f)*targetHeight;
-                float[] polygon={left,top,right,top,right,bottom,left,bottom};
-                parts.add(polygon);
-                for(float value:polygon)hullPoints.add(value);
+            if(!anyOpaque||!anyTransparent){
+                body.alphaSilhouette=false;body.alphaPieceCount=0;
+                return new float[][]{rectangle};
             }
-            float[] points=new float[hullPoints.size()];
-            for(int i=0;i<points.length;i++)points[i]=hullPoints.get(i);
-            float[] outline=convexHull(points);
-            if(outline==null||outline.length<6)outline=parts.get(0);
-            // Keep each alpha run as an independent convex piece. The broad outline
-            // is only the Body's fallback polygon; contacts use the pieces array.
-            bAlphaLastPieceCount=parts.size();
-            return parts.toArray(new float[0][]);
+            float[][] parts=MatterMotionEngine.decomposeAlphaMask(mask,gridW,gridH,targetWidth,targetHeight,160);
+            if(parts==null||parts.length==0){
+                body.alphaSilhouette=false;body.alphaPieceCount=0;
+                return new float[][]{rectangle};
+            }
+            List<Float> points=new ArrayList<>();
+            for(float[] part:parts)if(part!=null&&part.length>=6)for(float value:part)points.add(value);
+            if(points.size()<6){
+                body.alphaSilhouette=false;body.alphaPieceCount=0;
+                return new float[][]{rectangle};
+            }
+            body.alphaSilhouette=true;
+            body.alphaPieceCount=parts.length;
+            return parts;
         }
-        private int bAlphaLastPieceCount;
 
         private float[] transformPolygon(Body body,float[] local) {
             float[] out=new float[local.length];
@@ -1510,15 +1493,19 @@ public final class PluginsActivity extends Activity {
         }
 
         void setLayerBitmap(String id,Bitmap bitmap) {
-            if(bitmap==null)return;
+            if(bitmap==null||bitmap.isRecycled())return;
             for(Body b:bodies)if(id.equals(b.targetLayerId)){
                 b.bitmap=bitmap;
                 if(b.hitboxType==0&&b.shapePath==null){
                     applyHitboxGeometry(b);
                     liveSession=null;
-                    if(selected>=0&&selected<bodies.size()&&bodies.get(selected)==b&&status!=null)
-                        status.setText("Alpha-silhouette collider · "+b.targetLayerName);
+                    if(selected>=0&&selected<bodies.size()&&bodies.get(selected)==b&&status!=null){
+                        status.setText(b.alphaSilhouette
+                                ?"Alpha silhouette · "+b.alphaPieceCount+" convex pieces · "+b.targetLayerName
+                                :"Opaque/unsupported alpha · rectangular fallback · "+b.targetLayerName);
+                    }
                 }
+                invalidate();
                 break;
             }
         }
@@ -1728,17 +1715,56 @@ public final class PluginsActivity extends Activity {
             return (float)Math.max(1d,area);
         }
 
+        private float[] localCenterOfMass(Body body){
+            return MatterMotionEngine.compoundCentroid(body.localPolygon,body.localConvexParts);
+        }
+
+        private float[] rotateLocal(float x,float y,float radians){
+            float c=(float)Math.cos(radians),sn=(float)Math.sin(radians);
+            return new float[]{x*c-y*sn,x*sn+y*c};
+        }
+
+        private float[] shiftPolygon(float[] polygon,float cx,float cy){
+            if(polygon==null)return null;
+            float[] shifted=polygon.clone();
+            for(int i=0;i<shifted.length;i+=2){shifted[i]-=cx;shifted[i+1]-=cy;}
+            return shifted;
+        }
+
+        private float[][] shiftParts(float[][] parts,float cx,float cy){
+            if(parts==null)return null;
+            float[][] shifted=new float[parts.length][];
+            for(int i=0;i<parts.length;i++)shifted[i]=shiftPolygon(parts[i],cx,cy);
+            return shifted;
+        }
+
+        /**
+         * The artwork stays centred on its visual bounds; the solver rotates around
+         * the filled shape's area centroid. This prevents asymmetric silhouettes
+         * from balancing on an arbitrary bounding-box centre.
+         */
+        private void syncEngineGeometry(Body source,MatterMotionEngine.Body target){
+            float[] centroid=localCenterOfMass(source);
+            float[] rotated=rotateLocal(centroid[0],centroid[1],target.angle);
+            target.x=source.x+rotated[0];target.y=source.y+rotated[1];
+            target.halfWidth=source.halfW;target.halfHeight=source.halfH;
+            target.flipX=source.flipX;target.flipY=source.flipY;
+            target.setPolygon(shiftPolygon(source.localPolygon,centroid[0],centroid[1]),
+                    shiftParts(source.localConvexParts,centroid[0],centroid[1]));
+        }
+
         private MatterMotionEngine.Body engineBody(Body b){
             String id=b.targetLayerId==null?"layer-"+System.identityHashCode(b):b.targetLayerId;
             MatterMotionEngine.Body e=new MatterMotionEngine.Body(id,b.x,b.y,b.halfW,b.halfH);
-            e.vx=b.vx;e.vy=b.vy;e.angle=(float)Math.toRadians(b.rotation);e.angularVelocity=b.angularVelocity;
+            e.angle=(float)Math.toRadians(b.rotation);
+            syncEngineGeometry(b,e);
+            e.vx=b.vx;e.vy=b.vy;e.angularVelocity=b.angularVelocity;
             e.mode=b.mode;e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
-            e.sleeping=b.sleeping;e.flipX=b.flipX;e.flipY=b.flipY;e.gravityScale=gravityScale;
+            e.sleeping=b.sleeping;e.gravityScale=gravityScale;
             e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
             e.restitution=b.bounciness;e.friction=b.frictionFactor;e.staticFriction=b.frictionFactor;e.airFriction=b.airResistance;
             float shapeArea=collisionArea(b);
             e.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,b.weight));
-            e.setPolygon(b.localPolygon,b.localConvexParts);
             return e;
         }
 
@@ -1821,8 +1847,10 @@ public final class PluginsActivity extends Activity {
                                 source.targetLayerId,"dZoFh",sampleTime,source.nativeAnchorY*100f)/100f;
                         source.nativeAnchorX=nextAnchorX;source.nativeAnchorY=nextAnchorY;
                         updateNativeAnchorOffset(source,nextRotation);
-                        float destinationX=compW*.5f+nextNativeX+source.nativeOffsetX;
-                        float destinationY=compH*.5f+nextNativeY+source.nativeOffsetY;
+                        float[] nextCentroid=localCenterOfMass(source);
+                        float[] nextCentroidOffset=rotateLocal(nextCentroid[0],nextCentroid[1],(float)Math.toRadians(nextRotation));
+                        float destinationX=compW*.5f+nextNativeX+source.nativeOffsetX+nextCentroidOffset[0];
+                        float destinationY=compH*.5f+nextNativeY+source.nativeOffsetY+nextCentroidOffset[1];
                         target.mode=3;target.sleeping=false;
                         target.vx=(destinationX-target.x)/integrationSeconds;
                         target.vy=(destinationY-target.y)/integrationSeconds;
@@ -1843,7 +1871,10 @@ public final class PluginsActivity extends Activity {
                 for(Body source:sourceBodies){
                     MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
                     if(target==null)continue;
-                    source.x=target.x;source.y=target.y;source.vx=target.vx;source.vy=target.vy;
+                    float[] centroid=localCenterOfMass(source);
+                    float[] centroidOffset=rotateLocal(centroid[0],centroid[1],target.angle);
+                    source.x=target.x-centroidOffset[0];source.y=target.y-centroidOffset[1];
+                    source.vx=target.vx;source.vy=target.vy;
                     source.angularVelocity=target.angularVelocity;source.rotation=(float)Math.toDegrees(target.angle);
                     source.animatorTime=target.animatorTime;source.collided=target.collided;source.sleeping=target.sleeping;
                     if(releaseAfterStep.contains(source)) {
@@ -1908,12 +1939,13 @@ public final class PluginsActivity extends Activity {
         private void applyHitboxGeometry(Body b) {
             if(b==null)return;
             float width=b.halfW*2f,height=b.halfH*2f;
+            b.alphaSilhouette=false;b.alphaPieceCount=0;
             if(b.hitboxType==0){
                 if(b.shapePath!=null){
                     b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
                     b.localConvexParts=buildLocalCollisionParts(b.shapePath,width,height);
                 } else if(b.bitmap!=null) {
-                    b.localConvexParts=buildAlphaCollisionParts(b.bitmap,width,height);
+                    b.localConvexParts=buildAlphaCollisionParts(b,b.bitmap,width,height);
                     List<Float> points=new ArrayList<>();
                     for(float[] part:b.localConvexParts)for(float value:part)points.add(value);
                     float[] all=new float[points.size()];
@@ -1934,6 +1966,10 @@ public final class PluginsActivity extends Activity {
                 if(b.hitboxType==4)b.localPolygon=convexHull(b.localPolygon);
                 b.localConvexParts=new float[][]{b.localPolygon};
             }
+            if(b.localPolygon==null||b.localPolygon.length<6)
+                b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,b.halfW,b.halfH,-b.halfW,b.halfH};
+            if(b.localConvexParts==null||b.localConvexParts.length==0)
+                b.localConvexParts=new float[][]{b.localPolygon};
         }
         private void rebuildSelectedHitbox(){
             if(selected<0||selected>=bodies.size())return;
