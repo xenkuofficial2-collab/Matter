@@ -444,7 +444,11 @@ public final class MatterMotionEngineSelfTest {
         pivotWorld.addBody(pivotA).addBody(pivotB).addConstraint(
                 MatterMotionEngine.Constraint.between("pivot",pivotA,pivotB,MatterMotionEngine.ConstraintType.PIVOT));
         for(int i=0;i<60;i++)pivotWorld.stepFrame(1f/60f);
-        check(Math.abs(pivotA.x-pivotB.x)<2f&&Math.abs(pivotA.y-pivotB.y)<2f,
+        float pivotAx=pivotA.x+pivot.ax*(float)Math.cos(pivotA.angle)-pivot.ay*(float)Math.sin(pivotA.angle);
+        float pivotAy=pivotA.y+pivot.ax*(float)Math.sin(pivotA.angle)+pivot.ay*(float)Math.cos(pivotA.angle);
+        float pivotBx=pivotB.x+pivot.bx*(float)Math.cos(pivotB.angle)-pivot.by*(float)Math.sin(pivotB.angle);
+        float pivotBy=pivotB.y+pivot.bx*(float)Math.sin(pivotB.angle)+pivot.by*(float)Math.cos(pivotB.angle);
+        check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
                 "pivot anchors did not remain coincident");
 
         System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints, forces, contacts, sensors and bounds)");
