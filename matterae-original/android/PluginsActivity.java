@@ -64,22 +64,34 @@ public final class PluginsActivity extends Activity {
     }
     private LinearLayout panel() {
         LinearLayout p = new LinearLayout(this); p.setOrientation(1);
-        p.setPadding(dp(15), dp(13), dp(15), dp(13));
-        p.setBackground(rounded(0xff171f2b, 22, 0xff273448));
+        p.setPadding(dp(13), dp(11), dp(13), dp(11));
+        p.setBackground(rounded(0xff171f2b, 18, 0xff273448));
         return p;
     }
     private Button action(String s, Runnable r) {
         Button b = new Button(this); b.setText(s); b.setAllCaps(false);
-        b.setTextColor(0xfff7f4f1); b.setTextSize(13); b.setPadding(dp(16), dp(7), dp(16), dp(7));
-        b.setMinHeight(dp(44)); b.setBackground(rounded(0xff34445c, 28, 0xff536681));
+        b.setTextColor(0xfff7f4f1); b.setTextSize(12); b.setPadding(dp(10), dp(4), dp(10), dp(4));
+        b.setMinHeight(dp(38)); b.setBackground(rounded(0xff34445c, 13, 0xff536681));
+        b.setGravity(android.view.Gravity.CENTER);
         b.setStateListAnimator(null); b.setOnClickListener(v -> r.run()); return b;
+    }
+    private void spaceButtons(LinearLayout row) {
+        for(int i=0;i<row.getChildCount();i++) {
+            View child=row.getChildAt(i);
+            ViewGroup.LayoutParams raw=child.getLayoutParams();
+            LinearLayout.LayoutParams lp=raw instanceof LinearLayout.LayoutParams
+                    ?(LinearLayout.LayoutParams)raw:new LinearLayout.LayoutParams(0,-2,1);
+            lp.leftMargin=i==0?0:dp(4);
+            lp.rightMargin=i==row.getChildCount()-1?0:dp(4);
+            child.setLayoutParams(lp);
+        }
     }
     private void page(String title, String subtitle) {
         root = new LinearLayout(this); root.setOrientation(1);
         root.setPadding(dp(18),dp(18),dp(18),dp(24)); root.setBackgroundColor(0xff0b0f16);
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true);
         scroll.setClipToPadding(false); scroll.addView(root,new ScrollView.LayoutParams(-1,-2)); setContentView(scroll);
-        TextView h=label(title,27,0xfff7e8de); h.setTypeface(null,1); root.addView(h);
+        TextView h=label(title,24,0xfff7e8de); h.setTypeface(null,1); root.addView(h);
         TextView sub=label(subtitle,13,0xffaeb9c8);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(13);root.addView(sub,p);
     }
@@ -138,7 +150,7 @@ public final class PluginsActivity extends Activity {
         // If it doesn't map to the actual timeline models, show the composition's layers.
         if(activeLayerIds.isEmpty()) for(MatterMotionBridge.ProjectLayer layer:projectLayers) activeLayerIds.add(layer.id);
 
-        page("Matter Motion","Select real project layers. The preview starts empty when no project layers are connected.");
+        page("Matter Motion","Live composition preview · select the layers you want to simulate.");
         LinearLayout stage=panel();
         TextView stageTitle=label("LIVE MOTION PREVIEW",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
         world=new PhysicsView(this);
@@ -153,7 +165,13 @@ public final class PluginsActivity extends Activity {
 
         section("YOUR PROJECT LAYERS");
         LinearLayout layersPanel=panel();
-        layerCountLabel=label("",12,0xffbec8d5);layersPanel.addView(layerCountLabel);
+        LinearLayout layerHeader=new LinearLayout(this);layerHeader.setOrientation(0);
+        layerHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        layerCountLabel=label("",12,0xffbec8d5);
+        layerHeader.addView(layerCountLabel,new LinearLayout.LayoutParams(0,-2,1));
+        Button refreshLayers=action("Refresh",this::refreshFromEditor);
+        layerHeader.addView(refreshLayers,new LinearLayout.LayoutParams(-2,dp(34)));
+        layersPanel.addView(layerHeader);
         layerRows=new LinearLayout(this);layerRows.setOrientation(1);
         LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.topMargin=dp(8);layersPanel.addView(layerRows,rp);
         if(projectLayers.isEmpty()) {
@@ -178,6 +196,7 @@ public final class PluginsActivity extends Activity {
         LinearLayout playRow=new LinearLayout(this);playRow.setOrientation(0);
         playRow.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Playing":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         playRow.addView(action("Reset",()->{world.reset();status.setText("Preview reset");}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(playRow);
         playback.addView(playRow);
         status=label("Ready · select one or more project layers",12,0xffb8c3d1);
         LinearLayout.LayoutParams st=new LinearLayout.LayoutParams(-1,-2);st.topMargin=dp(7);playback.addView(status,st);
@@ -190,10 +209,12 @@ public final class PluginsActivity extends Activity {
         animatorRow.addView(action("Float",()->toggleAnimator(1)),new LinearLayout.LayoutParams(0,-2,1));
         animatorRow.addView(action("Wiggle",()->toggleAnimator(2)),new LinearLayout.LayoutParams(0,-2,1));
         animatorRow.addView(action("Orbit",()->toggleAnimator(4)),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(animatorRow);
         modifiers.addView(animatorRow);
         LinearLayout options=new LinearLayout(this);options.setOrientation(0);
         options.addView(action("Toggle sensor",()->{world.toggleSelectedSensor();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
         options.addView(action("Link bodies",()->{world.toggleLink();status.setText(world.linkEnabled?"Link enabled":"Link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(options);
         modifiers.addView(options);
         root.addView(modifiers);
 
@@ -217,9 +238,9 @@ public final class PluginsActivity extends Activity {
         selectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));physics.addView(selectors);
         root.addView(physics);
 
-        section("BAKE TO GROUP");
+        section("PRE-COMPOSE");
         LinearLayout bake=panel();
-        bake.addView(label("Every composition frame is preserved as a native keyframe. Baked layers are placed inside one collapsed group; open the group to inspect the original layers and their full tracks.",12,0xffb8c3d1));
+        bake.addView(label("Pre-compose the selected layers into one collapsed Keyflaw group. Every composition-frame key is kept inside the group.",12,0xffb8c3d1));
         duration=new EditText(this);duration.setSingleLine(true);
         duration.setText(String.format(java.util.Locale.US,"%.2f",MatterMotionBridge.compositionDurationSeconds()));
         duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds");duration.setInputType(8194);
@@ -227,12 +248,32 @@ public final class PluginsActivity extends Activity {
         LinearLayout.LayoutParams dpParams=new LinearLayout.LayoutParams(-1,dp(48));dpParams.topMargin=dp(10);bake.addView(duration,dpParams);
         undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
         LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
-        bakeRow.addView(action("Bake to selected layers",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
+        bakeRow.addView(action("Pre-compose",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
         bakeRow.addView(action("Cancel",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));
-        bake.addView(bakeRow);bake.addView(undoNativeButton);
+        spaceButtons(bakeRow);
+        bake.addView(bakeRow);
+        LinearLayout.LayoutParams undoP=new LinearLayout.LayoutParams(-1,-2);undoP.topMargin=dp(7);
+        bake.addView(undoNativeButton,undoP);
         root.addView(bake);
-        root.addView(action("Back to plugins",this::home));
-        root.addView(action("Return to Keyflaw editor",this::finish));
+        LinearLayout.LayoutParams backP=new LinearLayout.LayoutParams(-1,-2);backP.topMargin=dp(8);
+        root.addView(action("Back to plugins",this::home),backP);
+        LinearLayout.LayoutParams editorP=new LinearLayout.LayoutParams(-1,-2);editorP.topMargin=dp(6);
+        root.addView(action("Return to Keyflaw editor",this::finish),editorP);
+    }
+
+    private void refreshFromEditor() {
+        if(nativeBakeThread!=null&&nativeBakeThread.isAlive()) {
+            status.setText("Wait for the current pre-compose to finish before refreshing layers");return;
+        }
+        projectLayers=MatterMotionBridge.projectLayers();
+        activeLayerIds.clear();
+        Set<String> valid=new HashSet<>();
+        for(MatterMotionBridge.ProjectLayer layer:projectLayers)valid.add(layer.id);
+        for(String id:MatterMotionBridge.selectedLayerIds())if(valid.contains(id))activeLayerIds.add(id);
+        if(activeLayerIds.isEmpty())for(MatterMotionBridge.ProjectLayer layer:projectLayers)activeLayerIds.add(layer.id);
+        refreshProjectLayerRows();
+        loadProjectArtwork(projectLayers);
+        status.setText("Refreshed · "+projectLayers.size()+" real composition layer(s)");
     }
 
     private List<MatterMotionBridge.ProjectLayer> activeProjectLayers() {
@@ -426,9 +467,9 @@ public final class PluginsActivity extends Activity {
                         if(cancelExport){status.setText("Bake cancelled");return;}
                         try {
                             int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys);
-                            status.setText("Baked all "+samples+" frame samples at "+fps+" fps into one collapsed group");
+                            status.setText("Pre-composed "+baked+" layer(s) · "+samples+" keys per layer at "+fps+" fps");
                             if(undoNativeButton!=null)undoNativeButton.setEnabled(true);
-                            Toast.makeText(this,"Pre-compose created. Open the group in the Keyflaw timeline to see the original layers and every frame key.",Toast.LENGTH_LONG).show();
+                            Toast.makeText(this,"Matter Motion group created. Open it in the timeline to inspect every original layer and frame key.",Toast.LENGTH_LONG).show();
                         } catch(Exception ex) { status.setText("Bake/pre-compose failed: "+ex.getMessage()); }
                     });
                 } catch(Exception ex) {
@@ -562,7 +603,8 @@ public final class PluginsActivity extends Activity {
             super.onDraw(canvas);fitComposition();
             p.setStyle(Paint.Style.FILL);p.setColor(0xff080c12);canvas.drawRect(0,0,getWidth(),getHeight(),p);
             RectF compRect=new RectF(fitLeft,fitTop,fitLeft+fitWidth,fitTop+fitHeight);
-            p.setColor(0xff1b2533);canvas.drawRoundRect(compRect,dp(8),dp(8),p);
+            // Match Keyflaw's default composition canvas instead of showing a made-up navy fill.
+            p.setColor(0xff000000);canvas.drawRect(compRect,p);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(1));p.setColor(0xff66778c);canvas.drawRoundRect(compRect,dp(8),dp(8),p);p.setStyle(Paint.Style.FILL);
             float groundY=fitTop+compH*fitScale;
             p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
