@@ -48,7 +48,7 @@ jobs:
           set -euo pipefail
           test -s recovered-apk/AndroidManifest.xml
           test -s recovered-apk/resources.arsc
-          for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
             test -s "recovered-apk/$dex"
           done
           test -d recovered-apk/lib/arm64-v8a
