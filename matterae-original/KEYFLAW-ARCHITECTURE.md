@@ -83,3 +83,8 @@ This is materially better than guessing at project serialization: there is a rea
 - The user confirmed Android 12 / API 31. Build #53's decoded manifest was verified to contain package `com.ryn.keyflaw.matterae`, minSdk 26 and targetSdk 36; its APK ZIP passed integrity checks and it contains arm64-v8a and armeabi-v7a native libraries. This does not establish PackageManager acceptance.
 - Build #54 lowers targetSdk to 31 and restricts APK signing to v1+v2 (v3/v3.1/v4 disabled) to test the Android 12 installation path with fewer newer-platform variables.
 - CI's aapt/apksigner checks remain static. Do not mark installation fixed until an Android 12 PackageManager install succeeds. Per-run generated keystores also mean builds cannot update each other; stable updates need a persistent protected signing key.
+
+
+## Matter Motion procedural animator foundation (2026-12-05)
+
+The plugin body model now supports a deterministic animator bitmask and phase accumulator. Float, Wiggle and Orbit modifiers can be toggled independently on the selected body and combined. They are evaluated in the shared fixed-step simulation used by preview, scrub and bake; body copies preserve animator state, and JSON metadata records the bitmask. This is an initial foundation only: per-animator parameter editing, keyframed parameters, complete MatterAE animator coverage and physical-device parity checks remain outstanding.
