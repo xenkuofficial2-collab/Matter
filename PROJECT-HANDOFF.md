@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (run #31 succeeded; parser metadata fix and expanded native Matter Motion batch)
+Last updated: 2026-12-05 (run #46 succeeded; native Keyflaw keyframe bake path implemented)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -32,37 +32,39 @@ Workflow: `.github/workflows/original-apk-build.yml`
 
 ## Build status
 
-- Latest successful run #31: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47512383145
-- APK artifact ID: `15929586065`; artifact name: `keyflaw-parallel-install-apk`.
-- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,901,008 bytes, SHA-256 `8561095b28f64baaf6c8efb20de5faeb8a755baf9533c6daf585c40fe2af161f`.
-- ZIP integrity passed. It contains the original four DEX files plus `classes5.dex`, original resources/assets/native libraries, and package metadata `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42.
-- GitHub Actions `apksigner verify` passed: APK Signature Scheme v2 and v3 valid, one signer. This new signing certificate cannot update-install over the original app; install in parallel.
-- **Parsing fix:** the recovered decoded manifest omitted the `<uses-sdk>` element even though `apktool.yml` carried minSdk 26 / targetSdk 36. The rebuilt APK now explicitly includes `<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>`. Both `aapt dump badging` and `aapt dump xmltree` now report the SDK declaration. This is the concrete manifest defect corrected after the user's package-parse report. Device installation is still not tested, so do not claim the parse issue is conclusively fixed on their phone until they install this build.
-- Plugin host DEX includes `PluginsActivity`, `MatterMotionBridge`, selection discovery and streaming bake code. The main editor composition in `WHNQv.smali` now binds its live layer list, transform store, keyframe store and selected-layer state to the bridge. The bridge uses weakly scoped app-owned references and resolves selected layers through the existing Keyflaw helper.
-- Run #30 failed at smali assembly because the first bridge call used high register v28 in a non-range invoke. Run #31 fixes this by moving references into safe low registers; run #31 completed successfully.
-- Device installation, launch, and in-device UI behavior have **not** been tested. The user must confirm whether the new APK installs; if Android still reports a parse problem, request the exact screenshot and Android version and inspect that specific failure.
+- Latest successful run #46: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47513725000
+- APK artifact ID: `15930321662`; artifact name: `keyflaw-parallel-install-apk`.
+- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,901,008 bytes, SHA-256 `a7b4d5debe57022a81ca56768dc3a09a8835247bc3bf9f4c3def5a239dbaf25d`.
+- ZIP integrity passed. It contains original four DEX files plus `classes5.dex`, original resources/assets/native libraries, and package metadata `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42.
+- GitHub Actions `apksigner verify` passed: APK Signature Scheme v2 and v3 valid, one signer. New signing key means parallel installation only; it cannot update the original signed app.
+- **Package parsing correction:** the recovered decoded manifest omitted `<uses-sdk>` even though `apktool.yml` carried minSdk 26 / targetSdk 36. The workflow now explicitly inserts `<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>` and asserts it with `aapt dump badging` and `aapt dump xmltree`. This is the concrete manifest defect fixed after the package-parse report. Android PackageManager installation on the user's phone is still untested.
+- New DEX contains `PluginsActivity`, `MatterMotionBridge`, live composition/layer binding, streamed JSON export and native keyframe bake/undo code. Main editor Compose path in `WHNQv.smali` binds actual layer list, transform store, keyframe store, selected IDs and composition model.
+- Run #30 failed due high-register smali invoke; run #31 fixed it. Run #43/#44 included native bake code and passed CI. Run #46 includes memory-safety and UI polish and passed.
+- Device installation, launch, plugin interaction, native bake persistence and undo behavior have **not** been tested on a physical Android device. CI currently verifies compile, APK structure, manifest metadata, ZIP integrity and signature only.
 
-## Expanded in-place plugin batch (run #31)
+## Expanded in-place plugin batch (run #46)
 
-- Existing More Tools menu now routes its Plugins row to native `PluginsActivity`; Telegram and Effect Suites remain separate.
-- Plugins screen has a Matter Motion enable/disable control stored in app preferences, version/capability description, and live selected-layer status from the original editor.
-- Matter Motion currently supports circles/boxes, gravity, bounce, five body modes, collision groups 1–8, kinematic touch-drag/release, sensors, collision markers, and a simple distance constraint between the first two bodies.
-- Preview and export use the same fixed-step simulation routine at 60 Hz. Bake starts from a reset frame-zero state.
-- Export is now frame-major JSON streamed to a temporary file and atomically renamed on success. This avoids retaining every keyframe in memory, reports progress, supports cancellation, and checks available storage. There is no artificial 3-second/75-frame limit.
-- Export records the current selected Keyflaw layer labels as targets, but **it still writes an app-private `.kfphysics.json` interchange file; it does not yet mutate the native Keyflaw timeline/project.** Do not describe this as a native bake.
-- Physics collision solver is still a first-party lightweight implementation, not a full Matter.js-equivalent solver. Box/box collisions use axis-aligned overlap; mixed circle/box pairs still use a simplified radial collision approximation.
-- Remaining MatterAE-inspired work: robust native keyframe transactions/undo/save, composition coordinate mapping, actual selected-layer binding for each physics body, polygon/silhouette hitboxes, collision filters beyond same-group matching, more complete constraints, animator stack, shape studio, full timeline UI, sensor event outputs, and regression/performance testing.
-- Plugin enable/disable is implemented for the built-in plugin. A general installable plugin registry, migrations and public versioned host API remain incomplete.
+- Existing Keyflaw More Tools sheet routes its Plugins row to native `PluginsActivity`; Telegram and Effect Suites remain separate.
+- Plugin hub has a persistent Matter Motion enable/disable control, plugin ID/version/host API metadata, and live selected-layer/composition information.
+- Matter Motion supports circles/boxes, gravity, bounce, five body modes, collision groups 1–8, kinematic touch-drag/release, sensors, collision markers, a simple two-body distance constraint, and a 60fps timeline scrubber.
+- Physics preview, timeline seek and baking use the same fixed-step 60Hz simulation routine. Baking always resets to frame zero first.
+- Streaming interchange export writes frame-major `.kfphysics.json` to a temporary file and renames on success; it reports progress, supports cancellation, checks free disk space, and has no artificial 3-second/75-frame cap.
+- **Native Keyflaw bake is now implemented in code:** physics bodies map in order to selected native layer IDs; the export captures active composition width/height/FPS; normalized positions are converted to composition pixels. The bridge uses Keyflaw's existing `WHNQv.c03f0n(LVUGjXn, LoCgoyQK, String, List<FzZL6>)` importer, which writes native position X/Y plus preserved Z/rotation tracks and updates the native transform store.
+- Before native bake, the bridge snapshots the six affected keyframe tracks and transform values. It restores them if an exception occurs and exposes a **plugin-level undo** for the most recent bake. This is not integrated into Keyflaw's own undo stack, and the undo snapshot is in-memory only.
+- Native bake is resource-guarded based on available heap because Keyflaw stores native keyframes in memory. The streaming JSON interchange export remains available for longer exports. No fixed duration limit is imposed.
+- **Important runtime caveat:** although the native importer path and bridge compile successfully, native timeline visibility, project save persistence, and plugin-level undo must be verified on-device before calling native bake production-ready.
+- The physics solver remains a first-party lightweight implementation, not full Matter.js. Box/box collisions are axis-aligned; mixed circle/box collisions are simplified. Remaining MatterAE features include polygon/silhouette hitboxes, robust collision filtering, richer constraints, animator stack, shape studio, full timeline UI, sensor event outputs and generalized plugin lifecycle/install support.
 
-## Native Keyflaw project model findings
+## Native Keyflaw project model and bridge findings
 
-- `KR2XxHdAY` is the layer model; `LtHyXZiAF` is its transform object (position, scale, rotation, opacity, anchor and 3D values).
-- `Nydd6` is a copied-layer snapshot carrying layer data, transforms, keyframes, expressions, effects, blend/mask/visibility/motion-blur state and related properties.
-- `LVUGjXn` is the keyframe store, with property keys such as `kfPosX`, `kfPosY`, `kfScale`, `kfScaleY`, `kfRotate`, `kfOpacity` and anchor/3D variants.
-- `LC9ptsmgBM` is the keyframe record (timestamp in milliseconds, value, interpolation/easing metadata, optional controls).
-- `LoCgoyQK` holds current transforms keyed by layer ID/property.
-- `KeyflawPresetEffectsHelper` binds live editor references to layer lists, selected layers, transform/keyframe stores, effects/expressions, and a native apply callback. It also has a native snapshot paste path.
-- The new bridge captures the live `Lv61bO` layer list, `LoCgoyQK` transform store, `LVUGjXn` keyframe store, and selected-ID state from the main editor Compose function. It calls the existing helper's selected-layer resolver to report selection in the plugin UI. It intentionally does not write native tracks yet: composition dimensions, transaction/undo integration, and save/persistence behavior must be verified before mutating project state.
+- `KR2XxHdAY` is the layer model; `LtHyXZiAF` is its transform object.
+- `LVUGjXn` is the native keyframe store. Property enum `rCEYVi` contains position X/Y/Z, scale, rotation and opacity keys.
+- `LC9ptsmgBM` is the native keyframe record (timestamp in milliseconds, value, interpolation/easing metadata and optional controls).
+- `LoCgoyQK` is the current transform store; enum `oFFN83ek` contains POSITION_X/Y/Z, ROTATION_X/Y/ROTATION, SCALE_X/Y, OPACITY and anchors.
+- `fzZL6` is the native six-transform frame DTO used by Keyflaw's own keyframe import helper. `WHNQv.c03f0n` converts a list of these frames into six native keyframe tracks and updates current transforms.
+- The bridge captures the active `Lv61bO` layer list, `oCgoyQK` transform store, `VUGjXn` keyframe store, selected-ID state, and `LlqMEPc2X` composition dimensions/FPS using weak references.
+- The bridge resolves selected layers through `KeyflawPresetEffectsHelper.getSelectedSheetLayers()`. It calls the app's existing `WHNQv.c03f0n` importer for native bake, preserving current Z and rotation values while writing X/Y animation. A plugin-level rollback restores prior tracks/transforms; it is not Keyflaw's native undo stack.
+- Composition coordinates are now grounded in the actual model rather than guessed device dimensions. The preview viewport still needs aspect-ratio refinement and device validation.
 
 ## User-provided MatterAE inputs
 - The original MatterAE 2.1.2 package `MatterAE_v2.1.2(1)(6).zxp` is in the user's Library (493,933 bytes; SHA-256 `f422f1776b8461c3414c85e5abfb00041ffca5086e42ceb684f7f386059fbb85`). ZIP integrity passed. It contains 53 entries: panel HTML/CSS/JS, physics-engine.js, animators.js, ae-bridge.js, app.js, Matter.js, CSInterface.js, CEP manifest, SVG assets, and compiled `jsx/hostscript.jsxbin`.
@@ -91,15 +93,13 @@ Workflow: `.github/workflows/original-apk-build.yml`
 
 ## Next actions
 
-1. Have the user install run #31 alongside original Keyflaw. Confirm whether the explicit SDK declaration resolves the package-parse error; if not, obtain the exact installer error and Android version.
-2. Test opening the Plugins entry from the original editor and confirm the live selected-layer status resolves without crashing.
-3. Add a physics timeline scrubber and deterministic seek-from-frame-zero preview; ensure bake always starts from frame zero even after manual preview/dragging.
-4. Map composition width/height/aspect ratio and layer transform coordinate units from the real project model.
-5. Implement native keyframe transaction using `LVUGjXn` / `LC9ptsmgBM`, preserving existing property tracks, app-native undo/redo, save persistence and rollback. Do not guess coordinates or mutate maps without a verified transaction.
-6. Bind physics bodies to explicit selected layers and write X/Y tracks to actual layers only after native transaction tests pass.
-7. Improve solver accuracy and add tests for deterministic preview/bake, collision modes/groups, sensors, constraints, long durations, storage failure and cancellation.
-8. Add polygon/silhouette hitboxes, more complete constraints, animator stack, shape studio, collision event output and a full timeline.
-9. Complete the general plugin registry/versioned host API and plugin lifecycle.
-10. Test installation, launch, export and native bake on a physical Android device; CI currently verifies build/package/signature only.
-11. Add the original MatterAE ZXP to GitHub only through an authorized binary upload path; it remains in the user's Library.
+1. Have the user install run #46 alongside original Keyflaw. Confirm whether the explicit SDK declaration resolves the package-parse error; if not, obtain the exact installer screenshot and Android version.
+2. Open Plugins from the original editor and verify the selected-layer/composition summary.
+3. Run a short native bake on a disposable project with one selected layer. Confirm the generated X/Y tracks appear in Keyflaw's timeline, survive project save/reopen, and plugin-level undo restores the exact prior tracks/transforms.
+4. Verify that switching projects clears the prior plugin undo snapshot and that long native bakes fail gracefully before exhausting memory.
+5. Refine the physics viewport to match composition aspect ratio and validate coordinate alignment against visible layer transforms.
+6. Improve collision accuracy, polygon/silhouette hitboxes, collision filters, kinematic release, constraints, animator stack, shape studio, sensor events and full physics timeline.
+7. Complete the general plugin registry/lifecycle and versioned capability API; external plugin packages are not currently installed or executed.
+8. Test the entire flow on a physical Android device. CI verifies build/package/signature only.
+9. Add the original MatterAE ZXP to GitHub only through an authorized binary upload path; it remains in the user's Library.
 
