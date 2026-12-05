@@ -21,11 +21,70 @@ public final class MatterMotionEngineSelfTest {
         return new float[] { ball.x, ball.y, ball.vx, ball.vy };
     }
 
+
+    private static boolean contains(float[] polygon,float x,float y) {
+        boolean inside=false;
+        int count=polygon.length/2;
+        for(int i=0,j=count-1;i<count;j=i++) {
+            float xi=polygon[i*2],yi=polygon[i*2+1],xj=polygon[j*2],yj=polygon[j*2+1];
+            if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi+1e-7f)+xi)inside=!inside;
+        }
+        return inside;
+    }
+    private static double polygonArea(float[] polygon) {
+        double area=0d;
+        for(int i=0,count=polygon.length/2;i<count;i++) {
+            int j=(i+1)%count;
+            area+=(double)polygon[i*2]*polygon[j*2+1]-(double)polygon[j*2]*polygon[i*2+1];
+        }
+        return area*.5d;
+    }
+
     public static void main(String[] args) {
         float[] first = replay(), second = replay();
         for (int i = 0; i < first.length; i++)
             check(Math.abs(first[i] - second[i]) < .0001f, "non-deterministic frame replay");
         check(first[1] <= 360f - 18f + .1f, "dynamic body escaped composition bounds");
+        float[] triangle = new float[]{-20f,-20f,20f,-20f,8f,20f};
+        float[] triangleCentroid = MatterMotionEngine.compoundCentroid(triangle,new float[][]{triangle});
+        check(Math.abs(triangleCentroid[0] - 8f/3f) < .001f
+                && Math.abs(triangleCentroid[1] + 20f/3f) < .001f,
+                "asymmetric polygon centre of mass was not calculated correctly");
+
+        // A transparent ring with a detached island must preserve the hole and island.
+        int maskW=9,maskH=9;
+        boolean[] alphaMask=new boolean[maskW*maskH];
+        for(int y=1;y<=5;y++)for(int x=1;x<=5;x++)alphaMask[y*maskW+x]=true;
+        for(int y=2;y<=4;y++)for(int x=2;x<=4;x++)alphaMask[y*maskW+x]=false;
+        alphaMask[7*maskW+7]=true;
+        float[][] alphaParts=MatterMotionEngine.decomposeAlphaMask(alphaMask,maskW,maskH,90f,90f,64);
+        check(alphaParts.length>1 && alphaParts.length<=64,
+                "alpha silhouette was not decomposed into a bounded compound collider");
+        double alphaArea=0d;
+        boolean holeCovered=false,islandCovered=false;
+        for(float[] part:alphaParts) {
+            alphaArea+=Math.abs(polygonArea(part));
+            if(contains(part,0f,0f))holeCovered=true;
+            if(contains(part,25f,25f))islandCovered=true;
+        }
+        check(Math.abs(alphaArea-2200d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
+        check(!holeCovered,"transparent hole was incorrectly treated as solid");
+        check(islandCovered,"disconnected opaque island was lost");
+
+        // An asymmetric triangle's centre of mass is not its visual bounding-box centre.
+        // Re-centering the collider makes an off-centre floor hit create angular motion.
+        float[] centeredTriangle=triangle.clone();
+        for(int i=0;i<centeredTriangle.length;i+=2){centeredTriangle[i]-=triangleCentroid[0];centeredTriangle[i+1]-=triangleCentroid[1];}
+        MatterMotionEngine.World tipping=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.2f,.25f,.45f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body wedge=body("wedge",150f,160f,20f,20f,0);
+        wedge.vy=500f;
+        wedge.setPolygon(centeredTriangle,new float[][]{centeredTriangle});
+        tipping.addBody(wedge);
+        for(int i=0;i<8;i++)tipping.stepFrame(1f/60f);
+        check(Math.abs(wedge.angularVelocity)>.01f,
+                "off-centre polygon floor impact did not produce rotational response");
+
         check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(0f, 1920f) - 960f) < .001f,
                 "Keyflaw centre-origin X=0 did not map to the composition centre");
         check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(-100f, 1920f) - 860f) < .001f,
