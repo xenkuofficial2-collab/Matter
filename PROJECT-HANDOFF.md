@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (run #7 succeeded; scope clarified)
+Last updated: 2026-12-05 (run #21 succeeded; first native plugin batch integrated)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -28,16 +28,39 @@ Workflow: `.github/workflows/original-apk-build.yml`
 - Changes manifest application ID to `com.ryn.keyflaw.matterae` while retaining original DEX implementation class names.
 - Signs with a generated key for parallel installation; this cannot update-install over the original signature.
 - Checks ZIP integrity, DEX/resource/native/assets presence, signature and package metadata.
-- This is only baseline packaging, **not completion of the requested in-place app modifications**.
+- The workflow now also patches the existing More Tools row, adds the native PluginsActivity, compiles it as classes5.dex, and verifies the plugin entry point. This is the first in-place feature batch, not completion of the full MatterAE-equivalent feature set.
 
 ## Build status
-- Run #7 succeeded: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47509378103
-- APK artifact ID: `15928445800`; artifact name `keyflaw-parallel-install-apk`.
-- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,877,357 bytes, SHA-256 `e1cf7e50d70e17e030b3a7a2155a7ced01534dd23108426c59d9289e47492982`.
-- APK ZIP integrity passed; contains all four DEX files, resources table, 14 asset entries, arm64-v8a and armeabi-v7a native libraries. Package metadata reports `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42. GitHub Actions `apksigner verify` passed.
-- Device installation/launch has NOT been tested. Audit the leftover custom permission string `com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` and other package-bound authorities/permissions before production use.
-- Workflow commit `dd1e7d74476ed8e59b240586621c036b83f3b0ab` fixed the Apktool 2.7.0 resource filename failure by using pinned Apktool 3.0.3 and Java 21.
-- Workflow commit `b5a0480ca9339a6f8440bca1dce1e59a6d2ade20` adds a decoded workbench artifact (smali, manifest and selected resources) for actual in-place feature integration.
+
+- Latest successful run #21: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47510894257
+- APK artifact ID: `15928687872`; artifact name: `keyflaw-parallel-install-apk`.
+- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,885,631 bytes, SHA-256 `bcb5403da108685cb888f90438f48d4d7c0d18057bec0bd338b7757cb15db51e`.
+- ZIP integrity passed. It contains the original four DEX files plus `classes5.dex`, original resources/assets/native libraries, and package metadata `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42.
+- GitHub Actions `apksigner verify` passed: APK Signature Scheme v2 and v3 are valid, one signer. This new signing certificate is not the original app certificate, so install as a parallel app; it cannot update the original Keyflaw install.
+- The new DEX contains `com/ryn/keyflaw/plugins/PluginsActivity` and the `keyflaw.physics.keyframes` export format. Decoded manifest parses as XML and contains the non-exported plugin activity.
+- Package audit fixes in the build: dynamic receiver permission and FileProvider authority use `com.ryn.keyflaw.matterae`; the FileProvider helper uses the same authority; suite discovery and export display paths use the parallel package ID. DEX implementation class names remain under `com.ryn.keyflaw`.
+- Device installation, app launch, and in-device UI behavior have **not** been tested. Do not claim they have.
+- Run #18 was the first successful plugin-host build. Run #19 failed because the XML validation import was missing; run #21 includes the fix and is the latest verified artifact. Earlier javac/D8 workflow issues are resolved.
+
+## First in-place plugin batch (implemented in run #21)
+
+- The original app's More Tools Compose sheet is in `Xh2HLAC5V.smali`. Its “More tools by Ryn” row now displays “Plugins” and opens the new native `PluginsActivity`. The separate Official Telegram row and existing Effect Suites subsystem are preserved.
+- `matterae-original/android/PluginsActivity.java` adds a native plugin hub with a built-in Matter Motion card and a working 2D physics playground.
+- Current editor controls: add circle/box bodies, play/pause/reset, gravity, bounce, five body modes (Dynamic, Static, Sleeping, Kinematic, Inactive), collision groups 1–8, touch impulse, duration input, and 60 Hz fixed-step sampled keyframe export.
+- Preview and export use the same fixed-step simulation routine and export starts from reset frame zero. No artificial 3-second/75-frame limit is imposed.
+- Export currently writes `.kfphysics.json` into the app-private plugin folder. **This is an intermediate interchange export, not a native editable Keyflaw project bake yet.** The current solver is a lightweight first implementation, not full MatterAE parity: constraints, true polygon hitboxes, sensors, collision markers, animators, shape studio, and project timeline UI remain outstanding.
+- Plugin hub currently registers one built-in plugin in code. A general installable plugin registry/lifecycle and versioned public host API are not complete.
+- `matterae-original/KEYFLAW-ARCHITECTURE.md` records the decoded host structure and native model discoveries.
+
+## Native Keyflaw project model findings
+
+- `KR2XxHdAY` is the layer model; `LtHyXZiAF` is its transform object (position, scale, rotation, opacity, anchor, and 3D values).
+- `Nydd6` is a copied-layer snapshot carrying layer data, transforms, keyframes, expressions, effects, blend/mask/visibility/motion-blur state, and related properties.
+- `LVUGjXn` is the keyframe store, with property keys such as `kfPosX`, `kfPosY`, `kfScale`, `kfScaleY`, `kfRotate`, `kfOpacity`, and anchor/3D variants.
+- `LC9ptsmgBM` is the keyframe record (timestamp in milliseconds, value, interpolation/easing metadata, optional controls).
+- `LoCgoyQK` holds current transforms keyed by layer ID/property.
+- `KeyflawPresetEffectsHelper` binds live editor references to layer lists, selected layers, transform/keyframe stores, effects/expressions, and a native apply callback. It also has a native snapshot paste path.
+- Remaining blocker for safe native bake: map the active composition coordinate system/dimensions and the editor's transaction/undo path, then write to the native keyframe store through the app's own apply mechanism. Do not guess project dimensions or mutate internal maps without undo/redo and persistence tests.
 
 ## User-provided MatterAE inputs
 - The original MatterAE 2.1.2 package `MatterAE_v2.1.2(1)(6).zxp` is in the user's Library (493,933 bytes; SHA-256 `f422f1776b8461c3414c85e5abfb00041ffca5086e42ceb684f7f386059fbb85`). ZIP integrity passed. It contains 53 entries: panel HTML/CSS/JS, physics-engine.js, animators.js, ae-bridge.js, app.js, Matter.js, CSInterface.js, CEP manifest, SVG assets, and compiled `jsx/hostscript.jsxbin`.
@@ -55,22 +78,23 @@ Workflow: `.github/workflows/original-apk-build.yml`
 - Preview and bake must use the same deterministic simulation step and start from the same frame-zero state; MatterAE 2.1.2 specifically highlights this as a correctness requirement.
 - The supplied ZXP is a reference input, not an AE-compatible plugin target. Matter.js is included in the package; inspect licenses before reuse. Do not bundle CEP/CSInterface or ExtendScript dependencies into Android.
 
-## Plugin architecture direction (proposed, not yet implemented)
-- Host-owned plugin registry with stable plugin IDs and metadata.
-- Plugin lifecycle: install/register, enable/disable, initialize, open, settings, dispose.
-- Versioned host capability API; plugins request only supported capabilities.
-- Isolated plugin UI entry point and per-plugin state/storage.
-- Explicit permissions/capability declarations; no arbitrary code loading from untrusted sources.
-- Plugin Manager screen lists installed plugins, details, enabled toggle, settings, and an “Add plugin” path for future first-party modules.
+## Plugin architecture direction
+
+- Implemented: native in-app Plugins entry point and one built-in Matter Motion card.
+- Still planned: stable plugin IDs/metadata, versioned host API, lifecycle (register/enable/initialize/open/settings/dispose), per-plugin storage/migrations, and explicit capabilities.
+- Do not load arbitrary third-party code packages. Start with first-party built-in plugins and a safe capability-based API.
 
 ## Issue tracking
 - Previous open issues were closed at user's request. Create new issues only for concrete tasks that need independent tracking, not as a substitute for implementation.
 
 ## Next actions
-1. Inspect the decoded workbench artifact from the successful run and map the actual Keyflaw activity/navigation/UI/runtime.
-2. Audit package-bound manifest permissions, authorities and hardcoded package references; preserve DEX class names and test installation/launch on a device.
-3. Inspect the user-supplied MatterAE files and map features to Keyflaw-native equivalents. Do not assume After Effects APIs exist on Android.
-4. Implement Plugin Manager inside the existing Keyflaw UI, with a stable versioned plugin API and future first-party plugin registration.
-5. Implement the MatterAE-inspired physics editor/preview and unlimited native bake as the first real plugin; no license check or time cap.
-6. Add tests for deterministic preview/bake equivalence, collision/animation cases, and regressions in existing Keyflaw behavior.
-7. Produce a parallel-install APK only after actual in-place code changes, inspect it, and report exactly what has and has not been device-tested.
+
+1. Map composition dimensions/aspect ratio and the existing editor's undo/transaction/apply path.
+2. Implement a native keyframe bridge that maps Matter Motion tracks onto selected Keyflaw layers using `LVUGjXn` / `LC9ptsmgBM` and the app's own apply mechanism; preserve undo/redo and saved-project persistence.
+3. Add a selected-layer workflow so physics bodies can be assigned to real Keyflaw layers and initialized from their current transforms.
+4. Improve the solver and add regression tests for collision groups, modes, deterministic preview/bake, repeatable output, and longer durations.
+5. Add the remaining MatterAE-inspired features in stages: polygon/silhouette hitboxes, constraints, kinematic release, collision markers, animators, sensors, and a physics timeline.
+6. Implement the general plugin registry/versioned host API after the native bridge is stable.
+7. Test installation and launch on a physical Android device; CI currently verifies build/package/signature only.
+8. Add the original MatterAE ZXP to the repository only through an authorized binary upload path; it remains in the user's Library, not in GitHub.
+
