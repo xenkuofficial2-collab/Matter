@@ -197,17 +197,31 @@ jobs:
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           hs = host.read_text(encoding="utf-8")
           bind_call = "invoke-static/range {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+          method_sig = ".method public static final v1mQyGQ4(LiTw0afA8;Ljava/lang/String;Ljava/lang/String;LAkmZSXMh;LpMq06i;LlqMEPc2X;LpMq06i;LpMq06i;LAkmZSXMh;Ljava/lang/String;ZZZZZZLPmaJrp;Ly2ZsNFm;II)V"
+          if method_sig not in hs:
+              raise SystemExit("Main editor method signature not found in WHNQv")
+          method_start = hs.find(method_sig)
+          locals_marker = "    .locals 280"
+          locals_pos = hs.find(locals_marker, method_start)
+          if locals_pos < 0:
+              raise SystemExit("Expected WHNQv editor method register layout changed")
+          hs = hs[:locals_pos] + hs[locals_pos:].replace(locals_marker, "    .locals 284", 1)
           bridge_code = chr(10).join([
-              "    move-object/from16 v0, v4",
-              "    move-object/from16 v1, v7",
-              "    move-object/from16 v6, v8",
-              "    move-object/from16 v13, v28",
-              "    invoke-static {v0, v1, v6, v13}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
-              "    move-object/from16 v0, v19",
-              "    invoke-static {v0}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
+              "    move-object/from16 v280, v4",
+              "    move-object/from16 v281, v7",
+              "    move-object/from16 v282, v8",
+              "    move-object/from16 v283, v28",
+              "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+              "    move-object/from16 v280, v19",
+              "    invoke-static {v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
           ])
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
+          # Use four newly allocated local registers. The prior injection reused v13,
+          # which is live as a boolean in this large obfuscated method and later feeds
+          # an object-typed register. ART rejected WHNQv with VerifyError on project
+          # open/create. Growing .locals preserves p-register aliases and prevents
+          # plugin binding from corrupting the original editor register types.
           if "MatterMotionBridge;->bind" not in hs:
               hs = hs.replace(bind_call, bind_call + chr(10) + bridge_code, 1)
           host.write_text(hs, encoding="utf-8")
