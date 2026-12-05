@@ -39,6 +39,7 @@ public final class MatterMotionEngine {
         public float airFriction = 0f, gravityScale = 1f;
         private float unitInertia;
         public float animatorTime, animatorAmplitude = 1f, animatorFrequency = 1f;
+        public float sleepTime;
         public float[] polygon;
         public float[][] convexParts;
         private float[][] worldPartsCache;
@@ -74,7 +75,7 @@ public final class MatterMotionEngine {
 
         float inverseMass() {
             if (!enabled || mode == 1 || mode == 3 || mode == 4) return 0f;
-            if (mode == 2 && sleeping) return 0f;
+            if (sleeping) return 0f;
             return 1f / Math.max(.001f, mass);
         }
 
@@ -86,7 +87,7 @@ public final class MatterMotionEngine {
             return 1f / Math.max(.001f, inertia);
         }
 
-        void wake() { if (mode == 2) sleeping = false; }
+        void wake() { sleeping = false; sleepTime = 0f; }
     }
 
     public enum ConstraintType { DISTANCE, SPRING, ROPE, PIN, WELD }
@@ -163,6 +164,7 @@ public final class MatterMotionEngine {
         private float width, height, gravityX, gravityY;
         private float timeScale = 1f, airFriction = .01f, restitution = .65f;
         private float friction = .30f, staticFriction = .50f;
+        private float sleepThreshold = .8f, sleepSpeedThreshold = 5f, sleepAngularThreshold = .08f;
         private int solverIterations = 6;
 
         public World(float width, float height) {
@@ -180,6 +182,12 @@ public final class MatterMotionEngine {
             this.friction = clamp(friction, 0f, 1f);
             this.staticFriction = clamp(staticFriction, 0f, 1f);
             this.airFriction = clamp(airFriction, 0f, .25f);
+            return this;
+        }
+
+        /** Seconds a nearly motionless dynamic body must remain below the sleep speeds. Zero disables automatic sleep. */
+        public World sleepThreshold(float seconds) {
+            sleepThreshold = clamp(seconds, 0f, 10f);
             return this;
         }
 
@@ -228,7 +236,7 @@ public final class MatterMotionEngine {
             float damping = (float)Math.pow(Math.max(.001f, 1f - airFriction), dt * 60f);
             for (Body b : bodies) {
                 if (!b.enabled || b.mode == 4) continue;
-                boolean dynamic = b.mode == 0 || (b.mode == 2 && !b.sleeping);
+                boolean dynamic = (b.mode == 0 || b.mode == 2) && !b.sleeping;
                 boolean kinematic = b.mode == 3;
                 if (!dynamic && !kinematic) continue;
                 b.animatorTime += dt;
@@ -260,6 +268,26 @@ public final class MatterMotionEngine {
                 solveContacts(dt);
             }
             solveBounds();
+            updateSleeping(dt);
+        }
+
+        private void updateSleeping(float dt) {
+            if (sleepThreshold <= 0f) return;
+            float speedLimit2 = sleepSpeedThreshold * sleepSpeedThreshold;
+            for (Body body : bodies) {
+                if (!body.enabled || (body.mode != 0 && body.mode != 2) || body.mode == 4) continue;
+                if (body.sleeping) continue;
+                float speed2 = body.vx * body.vx + body.vy * body.vy;
+                if (speed2 <= speedLimit2 && Math.abs(body.angularVelocity) <= sleepAngularThreshold) {
+                    body.sleepTime += dt;
+                    if (body.sleepTime >= sleepThreshold) {
+                        body.sleeping = true;
+                        body.vx = 0f; body.vy = 0f; body.angularVelocity = 0f;
+                    }
+                } else {
+                    body.sleepTime = 0f;
+                }
+            }
         }
 
         private void solveConstraints(float dt) {
@@ -314,8 +342,8 @@ public final class MatterMotionEngine {
                         currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
                         continue;
                     }
-                    if (a.mode == 2 && a.sleeping && (b.inverseMass() > 0f || Math.abs(b.vx)+Math.abs(b.vy) > .001f)) a.wake();
-                    if (b.mode == 2 && b.sleeping && (a.inverseMass() > 0f || Math.abs(a.vx)+Math.abs(a.vy) > .001f)) b.wake();
+                    if (a.sleeping && !b.sleeping && (b.inverseMass() > 0f || Math.abs(b.vx)+Math.abs(b.vy) > .001f)) a.wake();
+                    if (b.sleeping && !a.sleeping && (a.inverseMass() > 0f || Math.abs(a.vx)+Math.abs(a.vy) > .001f)) b.wake();
                     resolveContact(a, b, contact);
                 }
             }
@@ -472,7 +500,12 @@ public final class MatterMotionEngine {
                 String sensorId = sensor.startsWith("body:") ? sensor.substring(5)
                         : sensor.startsWith("zone:") ? sensor.substring(5) : sensor;
                 SensorEventType type = previousZonePairs.contains(pair) ? SensorEventType.STAY : SensorEventType.ENTER;
-                sensorEvents.add(new SensorEvent(type, sensorId, pair.substring(split + 1)));
+                String bodyId = pair.substring(split + 1);
+                if (type == SensorEventType.ENTER) {
+                    Body target = byId.get(bodyId);
+                    if (target != null) target.wake();
+                }
+                sensorEvents.add(new SensorEvent(type, sensorId, bodyId));
             }
             for (String pair : previousZonePairs) if (!now.contains(pair)) {
                 int split = pair.indexOf('\u0000');
