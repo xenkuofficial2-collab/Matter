@@ -171,6 +171,41 @@ public final class MatterMotionEngineSelfTest {
         }
         check(ungroupedContact, "ungrouped objects should collide with assigned collision groups");
 
+        // Compound collider inertia must include every disjoint outline piece.
+        MatterMotionEngine.Body filled = body("filled", 100f, 80f, 15f, 5f, 0);
+        MatterMotionEngine.Body separated = body("separated", 100f, 80f, 15f, 5f, 0);
+        float[] leftPart = {-15f,-5f,-5f,-5f,-5f,5f,-15f,5f};
+        float[] rightPart = {5f,-5f,15f,-5f,15f,5f,5f,5f};
+        float[] compoundBounds = {-15f,-5f,15f,-5f,15f,5f,-15f,5f};
+        separated.setPolygon(compoundBounds,new float[][]{leftPart,rightPart});
+        check(Math.abs(filled.inverseInertia()-separated.inverseInertia())>.0001f,
+                "compound collider inertia ignored its separated collision pieces");
+
+        // A still dynamic body automatically sleeps after the user threshold,
+        // then wakes and receives an impulse when another dynamic body hits it.
+        MatterMotionEngine.World sleepWorld = new MatterMotionEngine.World(320, 200)
+                .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f).sleepThreshold(.12f);
+        MatterMotionEngine.Body sleeper = body("sleeper", 150f, 100f, 10f, 10f, 0);
+        sleepWorld.addBody(sleeper);
+        for (int i = 0; i < 12; i++) sleepWorld.stepFrame(1f / 60f);
+        check(sleeper.sleeping, "dynamic body did not sleep after the configured rest threshold");
+        MatterMotionEngine.Body pusher = body("pusher", 100f, 100f, 10f, 10f, 0);
+        pusher.vx = 600f;
+        sleepWorld.addBody(pusher);
+        for (int i = 0; i < 8; i++) sleepWorld.stepFrame(1f / 60f);
+        check(!sleeper.sleeping && sleeper.x > 150f,
+                "collision did not wake and move an automatically sleeping body");
+
+        // A sensor-zone ENTER wakes a sleeping object but contributes no collision impulse.
+        MatterMotionEngine.World sensorWake = new MatterMotionEngine.World(240, 160)
+                .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
+        MatterMotionEngine.Body sensorSleeper = body("sensor-sleeper", 120f, 80f, 10f, 10f, 2);
+        sensorSleeper.sleeping = true;
+        sensorWake.addBody(sensorSleeper)
+                .addSensorZone(new MatterMotionEngine.SensorZone("wake-zone", 120f, 80f, 50f, 50f));
+        sensorWake.stepFrame(1f / 60f);
+        check(!sensorSleeper.sleeping, "sensor ENTER did not wake sleeping body");
+
         MatterMotionEngine.World kinematic = new MatterMotionEngine.World(300, 200)
                 .settings(0f, 100f, 1f, .4f, .2f, .3f, .01f);
         MatterMotionEngine.Body dragged = body("dragged", 80, 80, 8, 8, 3);
@@ -183,6 +218,6 @@ public final class MatterMotionEngineSelfTest {
         kinematic.stepFrame(1f / 60f);
         check(dragged.y > before, "released kinematic body did not re-enter dynamic simulation");
 
-        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, collisions, angular response, joints, body/zone sensors, collision groups, kinematic release)");
+        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, joints, sensors, collision groups, sleep/wake, kinematic release)");
     }
 }
