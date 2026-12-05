@@ -98,13 +98,14 @@ jobs:
           )
           activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
                       'android:exported="false" android:theme="@style/Theme.Keyflaw" '
-                      'android:screenOrientation="unspecified"/>\\n')
+                      'android:screenOrientation="unspecified"/>\n')
           if "com.ryn.keyflaw.plugins.PluginsActivity" not in s:
               marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
               if marker not in s:
                   raise SystemExit("Could not find FileProvider insertion point")
               s = s.replace(marker, activity + marker, 1)
           p.write_text(s, encoding="utf-8")
+          ET.parse(p)
           PY
 
           # Route the existing More Tools row into the native plugin host. Keep
@@ -122,7 +123,7 @@ jobs:
               invoke-static {}, Lcom/ryn/keyflaw/firebase/UserScreenHelper;->getContext()Landroid/content/Context;
               move-result-object v0
               if-nez v0, :cond_0
-              invoke-static {}, Landroid/app/ActivityThread;->currentApplication()Landroid/app/Application;
+              invoke-static {}, Lcom/ryn/keyflaw/effects/loader/SuiteManager;->getContext()Landroid/content/Context;
               move-result-object v0
               :cond_0
               if-eqz v0, :cond_1
@@ -184,6 +185,8 @@ jobs:
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
+          strings dist/classes5.dex | grep -F 'keyflaw.physics.keyframes'
           test -s dist/Keyflaw-parallel-unsigned.apk
           for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
