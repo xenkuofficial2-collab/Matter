@@ -423,3 +423,41 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+
+      - name: Package Claude review source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/claude-matter-motion
+          cp matterae-original/android/MatterMotionBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
+          cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
+          cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
+          cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
+          cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
+          git rev-parse HEAD > dist/claude-matter-motion/REPOSITORY-COMMIT.txt
+          cat > dist/claude-matter-motion/README.txt <<'EOF'
+          Matter Motion / Keyflaw source-review bundle
+
+          Contents:
+          - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/bake bridge.
+          - PluginsActivity.java: Matter Motion Android plugin UI, preview and physics implementation.
+          - ExportQualityBridge.java: H.264 export-quality hook.
+          - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
+          - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
+          - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
+
+          This bundle is for independent code review. Distinguish verified behavior from hypotheses.
+          Do not assume compilation proves correct on-device project rendering or pre-compose behavior.
+          EOF
+          (cd dist && zip -q -9 -r MatterMotion-Claude-Source.zip claude-matter-motion)
+          sha256sum dist/MatterMotion-Claude-Source.zip
+
+      - name: Upload Claude review source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: matter-motion-claude-source
+          path: dist/MatterMotion-Claude-Source.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
