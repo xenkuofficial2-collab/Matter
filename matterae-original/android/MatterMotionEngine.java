@@ -35,13 +35,14 @@ public final class MatterMotionEngine {
         public final String id;
         public float x, y, vx, vy, angle, angularVelocity;
         public float halfWidth, halfHeight, mass = 1f;
-        public float restitution = .65f, friction = .30f, staticFriction = .50f;
-        public float airFriction = .01f, gravityScale = 1f;
+        public float restitution = 1f, friction = 1f, staticFriction = 1f;
+        public float airFriction = 0f, gravityScale = 1f;
+        private float unitInertia;
         public float animatorTime, animatorAmplitude = 1f, animatorFrequency = 1f;
         public float[] polygon;
         public float[][] convexParts;
         private float[][] worldPartsCache;
-        public int mode, group = 1, animatorMask, collisionCategory = 1, collisionMask = -1;
+        public int mode, group = 0, animatorMask, collisionCategory = 1, collisionMask = -1;
         public boolean enabled = true, sensor, sleeping, flipX, flipY, collided;
         public boolean fixedRotation;
 
@@ -55,11 +56,13 @@ public final class MatterMotionEngine {
             this.convexParts = new float[][] { this.polygon };
             float area = Math.max(1f, this.halfWidth * this.halfHeight * 4f);
             this.mass = Math.max(.05f, area / 10000f);
+            this.unitInertia = (this.halfWidth * this.halfWidth + this.halfHeight * this.halfHeight) / 3f;
         }
 
         public void setPolygon(float[] vertices, float[][] parts) {
             if (vertices == null || vertices.length < 6) return;
             polygon = vertices.clone();
+            unitInertia = polygonUnitInertia(polygon);
             if (parts == null || parts.length == 0) convexParts = new float[][] { polygon };
             else {
                 convexParts = new float[parts.length][];
@@ -79,7 +82,7 @@ public final class MatterMotionEngine {
             if (fixedRotation) return 0f;
             float inv = inverseMass();
             if (inv == 0f) return 0f;
-            float inertia = mass * (halfWidth * halfWidth + halfHeight * halfHeight) / 3f;
+            float inertia = mass * Math.max(.001f, unitInertia);
             return 1f / Math.max(.001f, inertia);
         }
 
@@ -319,7 +322,7 @@ public final class MatterMotionEngine {
         }
 
         private boolean canCollide(Body a, Body b) {
-            if (a.group != b.group) return false;
+            if (a.group > 0 && b.group > 0 && a.group == b.group) return false;
             int ca = a.collisionCategory;
             int cb = b.collisionCategory;
             return (a.collisionMask & cb) != 0 && (b.collisionMask & ca) != 0;
@@ -347,7 +350,7 @@ public final class MatterMotionEngine {
             float ran = cross(rax, ray, c.nx, c.ny), rbn = cross(rbx, rby, c.nx, c.ny);
             float denominator = total + ran * ran * a.inverseInertia() + rbn * rbn * b.inverseInertia();
             if (denominator <= EPSILON) return;
-            float e = Math.min(restitution, Math.min(a.restitution, b.restitution));
+            float e = clamp(restitution * (float)Math.sqrt(Math.max(0f, a.restitution * b.restitution)), 0f, 1f);
             float impulse = -(1f + e) * vn / denominator;
             applyImpulse(a, -c.nx * impulse, -c.ny * impulse, rax, ray);
             applyImpulse(b, c.nx * impulse, c.ny * impulse, rbx, rby);
@@ -359,8 +362,8 @@ public final class MatterMotionEngine {
             float td = total + rat * rat * a.inverseInertia() + rbt * rbt * b.inverseInertia();
             if (td <= EPSILON) return;
             float jt = -(rvx * tx + rvy * ty) / td;
-            float sf = (float)Math.sqrt(Math.max(0f, a.staticFriction * b.staticFriction));
-            float df = (float)Math.sqrt(Math.max(0f, a.friction * b.friction));
+            float sf = (float)Math.sqrt(Math.max(0f, staticFriction * a.staticFriction * b.staticFriction));
+            float df = (float)Math.sqrt(Math.max(0f, friction * a.friction * b.friction));
             float maxStatic = impulse * sf;
             if (Math.abs(jt) > maxStatic) jt = clamp(jt, -impulse * df, impulse * df);
             applyImpulse(a, -tx * jt, -ty * jt, rax, ray);
@@ -376,16 +379,77 @@ public final class MatterMotionEngine {
 
         private void solveBounds() {
             for (Body b : bodies) {
-                if (!b.enabled || b.mode == 1 || b.mode == 2 && b.sleeping || b.mode == 4) continue;
-                float[] ext = rotatedExtents(b);
-                float minX = Math.min(ext[0], width * .5f), maxX = Math.max(width - ext[0], width * .5f);
-                float minY = Math.min(ext[1], height * .5f), maxY = Math.max(height - ext[1], height * .5f);
-                float e = Math.min(restitution, b.restitution);
-                if (b.x < minX) { b.x = minX; if (b.vx < 0f) b.vx = -b.vx * e; }
-                if (b.x > maxX) { b.x = maxX; if (b.vx > 0f) b.vx = -b.vx * e; }
-                if (b.y < minY) { b.y = minY; if (b.vy < 0f) b.vy = -b.vy * e; }
-                if (b.y > maxY) { b.y = maxY; if (b.vy > 0f) b.vy = -b.vy * e; }
+                if (!b.enabled || b.mode == 1 || (b.mode == 2 && b.sleeping) || b.mode == 4) continue;
+                float[][] parts = worldParts(b);
+                solveBoundary(b, parts,  1f,  0f, 0f);
+                solveBoundary(b, parts, -1f,  0f, width);
+                solveBoundary(b, parts,  0f,  1f, 0f);
+                solveBoundary(b, parts,  0f, -1f, height);
             }
+        }
+
+        /**
+         * A composition edge behaves like a static rigid wall. Resolve at the
+         * polygon support feature so an off-centre hit transfers angular momentum.
+         */
+        private void solveBoundary(Body body, float[][] parts,
+                                   float inwardX, float inwardY, float boundaryProjection) {
+            float outwardX = -inwardX, outwardY = -inwardY;
+            float extreme = Float.NEGATIVE_INFINITY;
+            for (float[] part : parts)
+                for (int i = 0; i < part.length; i += 2)
+                    extreme = Math.max(extreme, part[i] * outwardX + part[i + 1] * outwardY);
+            float penetration = extreme - boundaryProjection;
+            if (penetration <= 0f) return;
+
+            float supportX = 0f, supportY = 0f;
+            int supportCount = 0;
+            for (float[] part : parts) {
+                for (int i = 0; i < part.length; i += 2) {
+                    float projection = part[i] * outwardX + part[i + 1] * outwardY;
+                    if (Math.abs(projection - extreme) <= .05f) {
+                        supportX += part[i]; supportY += part[i + 1]; supportCount++;
+                    }
+                }
+            }
+            if (supportCount == 0) return;
+
+            body.x += inwardX * penetration;
+            body.y += inwardY * penetration;
+            float px = supportX / supportCount + inwardX * penetration;
+            float py = supportY / supportCount + inwardY * penetration;
+            float rx = px - body.x, ry = py - body.y;
+
+            float invMass = body.inverseMass();
+            if (invMass <= 0f) return;
+            float invInertia = body.inverseInertia();
+            float contactVx = body.vx - body.angularVelocity * ry;
+            float contactVy = body.vy + body.angularVelocity * rx;
+            float vn = contactVx * inwardX + contactVy * inwardY;
+            if (vn >= 0f) return;
+
+            float rn = cross(rx, ry, inwardX, inwardY);
+            float denominator = invMass + rn * rn * invInertia;
+            if (denominator <= EPSILON) return;
+            float e = clamp(restitution * body.restitution, 0f, 1f);
+            if (Math.abs(vn) < 1f) e = 0f;
+            float normalImpulse = -(1f + e) * vn / denominator;
+            applyImpulse(body, inwardX * normalImpulse, inwardY * normalImpulse, rx, ry);
+
+            float tangentX = -inwardY, tangentY = inwardX;
+            contactVx = body.vx - body.angularVelocity * ry;
+            contactVy = body.vy + body.angularVelocity * rx;
+            float vt = contactVx * tangentX + contactVy * tangentY;
+            float rt = cross(rx, ry, tangentX, tangentY);
+            float tangentDenominator = invMass + rt * rt * invInertia;
+            if (tangentDenominator <= EPSILON) return;
+            float jt = -vt / tangentDenominator;
+            float staticMu = (float)Math.sqrt(Math.max(0f, staticFriction * body.staticFriction));
+            float dynamicMu = (float)Math.sqrt(Math.max(0f, friction * body.friction));
+            float staticLimit = normalImpulse * staticMu;
+            if (Math.abs(jt) > staticLimit)
+                jt = clamp(jt, -normalImpulse * dynamicMu, normalImpulse * dynamicMu);
+            applyImpulse(body, tangentX * jt, tangentY * jt, rx, ry);
         }
 
         private void updateZones() {
@@ -431,19 +495,32 @@ public final class MatterMotionEngine {
             return best;
         }
 
+        private float[] supportPoint(float[] vertices, float nx, float ny, boolean maximum) {
+            float extreme = maximum ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
+            for (int i = 0; i < vertices.length; i += 2) {
+                float projection = vertices[i] * nx + vertices[i + 1] * ny;
+                extreme = maximum ? Math.max(extreme, projection) : Math.min(extreme, projection);
+            }
+            float sx = 0f, sy = 0f;
+            int count = 0;
+            for (int i = 0; i < vertices.length; i += 2) {
+                float projection = vertices[i] * nx + vertices[i + 1] * ny;
+                if (Math.abs(projection - extreme) <= .05f) {
+                    sx += vertices[i]; sy += vertices[i + 1]; count++;
+                }
+            }
+            return count == 0 ? new float[] {0f, 0f} : new float[] {sx / count, sy / count};
+        }
+
         private Contact sat(float[] a, float[] b, Body ba, Body bb) {
             float[] result = {0f, 0f, Float.POSITIVE_INFINITY};
             if (!axes(a, a, b, result) || !axes(b, a, b, result) || !Float.isFinite(result[2])) return null;
             float dx = bb.x - ba.x, dy = bb.y - ba.y;
             if (dx * result[0] + dy * result[1] < 0f) { result[0] = -result[0]; result[1] = -result[1]; }
-            float minA=Float.POSITIVE_INFINITY,maxA=Float.NEGATIVE_INFINITY;
-            float minB=Float.POSITIVE_INFINITY,maxB=Float.NEGATIVE_INFINITY;
-            for(int i=0;i<a.length;i+=2){float v=a[i]*result[0]+a[i+1]*result[1];minA=Math.min(minA,v);maxA=Math.max(maxA,v);}
-            for(int i=0;i<b.length;i+=2){float v=b[i]*result[0]+b[i+1]*result[1];minB=Math.min(minB,v);maxB=Math.max(maxB,v);}
-            float pa = (minA + maxA) * .5f, pb = (minB + maxB) * .5f;
-            float px = ba.x + dx * .5f + result[0] * (pb - pa) * .5f;
-            float py = ba.y + dy * .5f + result[1] * (pb - pa) * .5f;
-            return new Contact(result[0], result[1], result[2], px, py);
+            float[] onA = supportPoint(a, result[0], result[1], true);
+            float[] onB = supportPoint(b, result[0], result[1], false);
+            return new Contact(result[0], result[1], result[2],
+                    (onA[0] + onB[0]) * .5f, (onA[1] + onB[1]) * .5f);
         }
 
         private boolean axes(float[] source, float[] a, float[] b, float[] best) {
@@ -497,6 +574,25 @@ public final class MatterMotionEngine {
         Contact(float nx, float ny, float depth, float px, float py) {
             this.nx = nx; this.ny = ny; this.depth = depth; this.px = px; this.py = py;
         }
+    }
+
+
+    private static float polygonUnitInertia(float[] vertices) {
+        if (vertices == null || vertices.length < 6) return .001f;
+        double twiceArea = 0d, inertiaNumerator = 0d;
+        int count = vertices.length / 2;
+        for (int i = 0; i < count; i++) {
+            int j = (i + 1) % count;
+            double x0 = vertices[i * 2], y0 = vertices[i * 2 + 1];
+            double x1 = vertices[j * 2], y1 = vertices[j * 2 + 1];
+            double cross = x0 * y1 - x1 * y0;
+            twiceArea += cross;
+            inertiaNumerator += cross * (x0*x0 + x0*x1 + x1*x1 + y0*y0 + y0*y1 + y1*y1);
+        }
+        if (Math.abs(twiceArea) < 1e-6d) return .001f;
+        double value = inertiaNumerator / (6d * twiceArea);
+        if (Double.isNaN(value) || Double.isInfinite(value)) return .001f;
+        return (float)Math.max(.001d, Math.abs(value));
     }
 
     private static float[] rectangle(float hw, float hh) {
