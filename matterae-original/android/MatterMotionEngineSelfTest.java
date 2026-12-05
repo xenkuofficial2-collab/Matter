@@ -31,20 +31,33 @@ public final class MatterMotionEngineSelfTest {
         check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(-100f, 1920f) - 860f) < .001f,
                 "Keyflaw negative X did not map to the correct composition pixel");
 
-        // High-speed, rotated body must hit the actual composition bottom edge,
-        // remain entirely inside it, and rebound upward rather than tunnelling out.
+        // A four-point star arrives slightly off-axis at the composition floor.
+        // The real outline support point is off-centre, so the wall impulse must
+        // create angular velocity instead of merely clamping the bounding box.
         MatterMotionEngine.World floor = new MatterMotionEngine.World(300, 200)
-                .settings(0f, 0f, 1f, .85f, .2f, .3f, 0f);
-        MatterMotionEngine.Body falling = body("floor-ball", 150f, 170f, 20f, 20f, 0);
-        falling.angle = (float)Math.toRadians(45d);
-        falling.vy = 6000f;
+                .settings(0f, 0f, 1f, .85f, .45f, .65f, 0f);
+        MatterMotionEngine.Body falling = body("floor-star", 150f, 165f, 28f, 28f, 0);
+        float[] star = new float[16];
+        for (int i = 0; i < 8; i++) {
+            double angle = -Math.PI * .5d + .08d + i * Math.PI / 4d;
+            float radius = (i & 1) == 0 ? 28f : 11f;
+            star[i * 2] = (float)Math.cos(angle) * radius;
+            star[i * 2 + 1] = (float)Math.sin(angle) * radius;
+        }
+        falling.setPolygon(star, null);
+        falling.vy = 2600f;
         floor.addBody(falling);
         floor.stepFrame(1f / 60f);
-        float floorExtent = (float)(Math.abs(Math.cos(falling.angle)) * falling.halfWidth
-                + Math.abs(Math.sin(falling.angle)) * falling.halfHeight);
-        check(falling.y + floorExtent <= 200f + .01f,
-                "rotated body crossed the composition floor");
-        check(falling.vy < 0f, "body did not rebound upward after hitting the composition floor");
+        float maxY = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < star.length; i += 2) {
+            float x = star[i], y = star[i + 1];
+            float c = (float)Math.cos(falling.angle), sn = (float)Math.sin(falling.angle);
+            maxY = Math.max(maxY, falling.y + x * sn + y * c);
+        }
+        check(maxY <= 200f + .05f, "star outline crossed the composition floor");
+        check(falling.vy < 0f, "star did not rebound upward after hitting the composition floor");
+        check(Math.abs(falling.angularVelocity) > .01f,
+                "off-centre star floor impact did not create angular response");
 
 
         MatterMotionEngine.World contacts = new MatterMotionEngine.World(400, 240)
@@ -122,14 +135,41 @@ public final class MatterMotionEngineSelfTest {
         for (int i = 0; i < 30; i++) movingSensor.stepFrame(1f / 60f);
         check(trigger.y > 40f, "sensor bodies should remain dynamic while ignoring collision response");
 
-        MatterMotionEngine.World filtered = new MatterMotionEngine.World(400, 240)
+        MatterMotionEngine.World sameGroup = new MatterMotionEngine.World(400, 240)
                 .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
-        MatterMotionEngine.Body groupA = body("group-a", 170, 120, 24, 24, 0);
-        MatterMotionEngine.Body groupB = body("group-b", 210, 120, 24, 24, 0);
-        groupA.group = 1; groupB.group = 2; groupA.vx = 90f;
-        filtered.addBody(groupA).addBody(groupB);
-        for (int i = 0; i < 30; i++) filtered.stepFrame(1f / 60f);
-        check(!groupA.collided && !groupB.collided, "different collision groups should not interact");
+        MatterMotionEngine.Body sameA = body("same-a", 170, 120, 24, 24, 0);
+        MatterMotionEngine.Body sameB = body("same-b", 210, 120, 24, 24, 0);
+        sameA.group = 3; sameB.group = 3; sameA.vx = 90f;
+        sameGroup.addBody(sameA).addBody(sameB);
+        for (int i = 0; i < 30; i++) sameGroup.stepFrame(1f / 60f);
+        check(!sameA.collided && !sameB.collided,
+                "objects in the same non-zero collision group should pass through each other");
+
+        MatterMotionEngine.World differentGroups = new MatterMotionEngine.World(400, 240)
+                .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
+        MatterMotionEngine.Body differentA = body("different-a", 170, 120, 24, 24, 0);
+        MatterMotionEngine.Body differentB = body("different-b", 210, 120, 24, 24, 0);
+        differentA.group = 1; differentB.group = 2; differentA.vx = 90f;
+        differentGroups.addBody(differentA).addBody(differentB);
+        boolean differentContact = false;
+        for (int i = 0; i < 30; i++) {
+            differentGroups.stepFrame(1f / 60f);
+            differentContact |= differentA.collided || differentB.collided;
+        }
+        check(differentContact, "different collision groups should still collide");
+
+        MatterMotionEngine.World noGroup = new MatterMotionEngine.World(400, 240)
+                .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
+        MatterMotionEngine.Body ungrouped = body("ungrouped", 170, 120, 24, 24, 0);
+        MatterMotionEngine.Body assigned = body("assigned", 210, 120, 24, 24, 0);
+        ungrouped.group = 0; assigned.group = 8; ungrouped.vx = 90f;
+        noGroup.addBody(ungrouped).addBody(assigned);
+        boolean ungroupedContact = false;
+        for (int i = 0; i < 30; i++) {
+            noGroup.stepFrame(1f / 60f);
+            ungroupedContact |= ungrouped.collided || assigned.collided;
+        }
+        check(ungroupedContact, "ungrouped objects should collide with assigned collision groups");
 
         MatterMotionEngine.World kinematic = new MatterMotionEngine.World(300, 200)
                 .settings(0f, 100f, 1f, .4f, .2f, .3f, .01f);
