@@ -183,3 +183,14 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - Tapping More opens a native popup with **Plugins** as the first entry, launching the built-in Matter Motion plugin hub. Future editor utilities can be added to this same menu.
 - Removed the Plugins row from the Settings card so the primary entry point is the editor's More menu. Official Telegram, Effect Suites, and tablet-orientation settings remain unchanged.
 - This is a first implementation using a small native overlay rather than altering the obfuscated Compose toolbar. Build and on-device placement/visibility must be verified; do not claim it is visible until the next APK has been built and the user confirms it on-device.
+
+
+## Build #71: editor More menu implementation (2026-12-05)
+
+- Run #71 succeeded: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47521324576 (commit `fb0dc8d565e248f9a2244a563ced1c10bdbf6370`).
+- Added `MatterMotionBridge.installEditorMoreEntry(Context)`, injected at the live editor Compose method. It unwraps the Activity context, attaches one guarded native **More** pill to `android.R.id.content` in the strip below the editor toolbar, and opens a popup containing **Plugins**. The Plugins item launches Matter Motion.
+- Removed the Settings > Keyflaw Pro > Plugins row. Official Telegram, Effect Suites, and tablet options remain.
+- Workbench inspection confirms the editor injection exists and the Settings composable no longer contains the Plugins row. Compiled DEX contains `installEditorMoreEntry`, `More`, and `Plugins` strings.
+- Artifact `keyflaw-parallel-install-apk`, ID `15933576308`; downloaded APK at `/mnt/data/keyflaw-build71/Keyflaw-Parallel.apk`. SHA-256: `bfae04236bf0c390a9ab18eb31f6674960db5ae28b115dbc136f6f11baec64e5`. ZIP integrity passed. Package `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42, minSdk 26, targetSdk 31, ABIs arm64-v8a and armeabi-v7a. Workflow also passed APK signature verification and zipalign/resource-table checks.
+- This is static verification only. The More pill's actual on-device position, visibility, persistence, and popup interaction still require Android 12 device confirmation. The bridge intentionally avoids Compose toolbar rewrites and adds no new editor activity crash path other than the guarded optional overlay.
+- Signing key remains ephemeral per build. Installing Build #71 over an earlier parallel build signed by a different generated key will require backing up app data and uninstalling the older parallel package first; the original `com.ryn.keyflaw` app is separate.
