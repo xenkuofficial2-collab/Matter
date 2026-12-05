@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -154,13 +155,17 @@ class EditorActivity : Activity() {
         addView(smallButton("Save") { saveProject() })
     }
 
-    private fun layerToolbar() = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        addView(smallButton("+ Shape") { addLayer(LayerKind.SHAPE) })
-        addView(smallButton("+ Text") { addLayer(LayerKind.TEXT) })
-        addView(smallButton("Duplicate") { duplicateSelected() })
-        addView(smallButton("Edit Text") { editSelectedText() })
-        addView(smallButton("Delete") { deleteSelected() })
+    private fun layerToolbar() = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        addView(LinearLayout(this@EditorActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(smallButton("+ Shape") { addLayer(LayerKind.SHAPE) })
+            addView(smallButton("+ Text") { addLayer(LayerKind.TEXT) })
+            addView(smallButton("Duplicate") { duplicateSelected() })
+            addView(smallButton("Edit Text") { editSelectedText() })
+            addView(smallButton("Delete") { deleteSelected() })
+        })
     }
 
     private fun layerList(): LinearLayout = LinearLayout(this).apply {
@@ -233,7 +238,7 @@ class EditorActivity : Activity() {
             setPadding(dp(6), dp(2), dp(6), dp(2))
         }
         rowsScroll.addView(keyframeTracksContainer)
-        addView(rowsScroll, LinearLayout.LayoutParams(-1, dp(116)))
+        addView(rowsScroll, LinearLayout.LayoutParams(-1, dp(180)))
         refreshKeyframeTrackRows()
         addView(LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -242,13 +247,16 @@ class EditorActivity : Activity() {
             addView(smallButton("＋ Transform Keys") { addTransformKeyframes() })
             addView(smallButton("＋ Property") { addCustomPropertyTrack() })
         })
-        addView(LinearLayout(this@EditorActivity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(smallButton("＋ Key") { addKeyframeToActiveProperty() })
-            addView(smallButton("Delete keys") { deleteSelectedKeyframes() })
-            addView(label("Tap marker to select/seek; tap name to edit value", 9f, muted, false).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), 0, 0, 0)
+        addView(HorizontalScrollView(this@EditorActivity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(this@EditorActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(smallButton("＋ Key") { addKeyframeToActiveProperty() })
+                addView(smallButton("Delete keys") { deleteSelectedKeyframes() })
+                addView(label("Tap marker to select/seek; tap name to edit value", 9f, muted, false).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(4), 0, 0, 0)
+                })
             })
         })
     }
