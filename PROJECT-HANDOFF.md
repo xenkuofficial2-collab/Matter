@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05
+Last updated: 2026-12-05 (after run #6 failure)
 
 ## Non-negotiable project rules
 - Work on the recovered original Keyflaw APK, not the separate reconstructed editor shell.
@@ -30,12 +30,17 @@ Workflow: `.github/workflows/original-apk-build.yml`
 - Checks ZIP integrity, DEX/resource/native/assets presence, signature and package metadata.
 - No arbitrary file-size threshold.
 
-## Latest known failure and fix
-- Failed run: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47508532382
-- Failure occurred at decode step because Ubuntu's packaged Apktool 2.7.0 does not support `--rename-manifest-package`.
-- Corrected workflow to decode first, then edit decoded AndroidManifest.xml using Python: fully qualify relative component class names to original DEX namespace, change manifest package and authorities, then rebuild.
-- This correction has been committed; its next Actions run still needs inspection.
-- Important risk: Apktool 2.7.0 may fail rebuilding newer resources/manifest structures. Inspect logs before changing strategy. If Apktool rebuilds but package/runtime verification fails, do not ship.
+## Latest known failure and correction
+- Latest failed run #6: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47509022892
+- The manifest rewrite now succeeds. The actual failure is the rebuild step: Ubuntu's packaged Apktool 2.7.0 decodes resource filenames such as `$avd_hide_password__0.xml`, then its bundled/available aapt rejects those filenames as invalid. The failure occurs during `apktool b`, not during manifest editing.
+- Workflow commit `dd1e7d74476ed8e59b240586621c036b83f3b0ab` replaces the old apt Apktool with the official Apktool 3.0.3 JAR, pinned by SHA-256 `dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423`, and uses Java 21. This is a new attempt, not yet verified.
+- Preserve the manifest class namespace and validate all four DEX files, resources, assets, both ABIs, package ID, ZIP integrity, alignment and signature. If Apktool 3.0.3 still rejects the resource names, inspect its exact log and choose a targeted resource-preserving rebuild path; do not blindly rename resources or patch resource IDs.
+
+## User-provided MatterAE inputs
+- The original MatterAE 2.1.2 package was previously supplied as `MatterAE_v2.1.2(1)(3).zxp` and duplicate ZIP `baby(3).zip`; the latest identical-size upload is `MatterAE_v2.1.2(1)(6).zxp` (493,933 bytes). It contains 53 archive entries including `panel/index.html`, panel CSS/JS, Matter.js, CSInterface.js, `CSXS/manifest.xml`, and compiled `jsx/hostscript.jsxbin`.
+- Readable host script supplied separately as `hostscript(5).jsx`; latest duplicate is `hostscript(7).jsx` (142,746 bytes). It has now been added to this repository at `matterae-original/hostscript-readable.jsx` (commit `a1016b62b26925608eb38e43c1e96b19510fadc9`).
+- The ZXP binary itself is still in the user's ChatGPT Library; it has not yet been committed into GitHub. Do not claim otherwise. Need add it as a binary Git blob or obtain it through an authorized user-controlled repository upload. Do not substitute the small reconstructed APK or a placeholder UI.
+- `recovery/MATTERAE-API-MAP.md` documents the extension identity and host function categories. The ZXP package and readable JSX must be treated as user-provided MatterAE inputs for actual integration, not just a feature reference.
 
 ## Plugin system request
 User wants a persistent Plugins section in the app UI (placement can be top-right or another sensible location), with a clean native GUI rather than full compatibility with third-party AE plugin formats.
