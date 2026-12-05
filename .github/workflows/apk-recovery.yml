@@ -49,10 +49,27 @@ jobs:
           JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
           chmod +x "$JADX"
           "$JADX" --version
+          set +e
           "$JADX" --deobf --show-bad-code --export-gradle \
             -d analysis-output/jadx recovered-input.apk \
             2>&1 | tee analysis-output/jadx.log
+          JADX_EXIT=${PIPESTATUS[0]}
+          set -e
+          echo "$JADX_EXIT" > analysis-output/jadx.exit-code
+          test -d analysis-output/jadx
+          test -n "$(find analysis-output/jadx -type f -name '*.java' -o -name '*.kt' | head -1)"
+          echo "JADX produced source output; exit=$JADX_EXIT (nonzero indicates individual decompilation errors, which are retained in jadx.log)."
         shell: bash
+
+      - name: Decode manifest and resources with Apktool
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar \
+            --output /tmp/apktool.jar
+          java -jar /tmp/apktool.jar --version
+          java -jar /tmp/apktool.jar d -f -o analysis-output/apktool recovered-input.apk \
+            2>&1 | tee analysis-output/apktool.log
+          test -f analysis-output/apktool/AndroidManifest.xml
 
       - name: Create recovery inventory
         if: always()
