@@ -286,6 +286,70 @@ jobs:
               hs = hs.replace(bind_call, bind_call + chr(10) + bridge_code, 1)
           host.write_text(hs, encoding="utf-8")
 
+          # Feed the plugin from the real Keyflaw GLES renderer. This hook runs on
+          # sDnRi's own EGL thread, after the host has drawn its normal composition.
+          renderer_path = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          rs = renderer_path.read_text(encoding="utf-8")
+          draw_call = "    invoke-virtual {v1, v9, v15}, LsDnRi;->rdC00KvZj(I[I)V"
+          draw_hook = "    invoke-static {v1, v9}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->onNativeRendererFrame(Ljava/lang/Object;I)V"
+          if rs.count(draw_call) != 1:
+              raise SystemExit("Expected the native sDnRi composition draw call exactly once")
+          if draw_hook not in rs:
+              rs = rs.replace(draw_call, draw_call + chr(10) + draw_hook, 1)
+
+          # HmBcV8tc renders a real native frame into an FBO. The old implementation
+          # always rebound framebuffer 0 and left the capture viewport active, which
+          # leaked GL state into Keyflaw's live editor and caused visible first-frame
+          # glitches. Save and restore both pieces of state around the offscreen pass.
+          capture_sig = ".method public final HmBcV8tc(II)Landroid/graphics/Bitmap;"
+          cap_start = rs.find(capture_sig)
+          cap_end = rs.find(".end method", cap_start)
+          if cap_start < 0 or cap_end < 0:
+              raise SystemExit("Native offscreen capture method HmBcV8tc not found")
+          cap = rs[cap_start:cap_end]
+          if "    .locals 20" not in cap:
+              raise SystemExit("Unexpected HmBcV8tc local register layout")
+          cap = cap.replace("    .locals 20", "    .locals 24", 1)
+          save_marker = "    move-object/from16 v0, p0"
+          save_state = chr(10).join([
+              "    const v21, 0x8ca6",
+              "    const/4 v23, 0x1",
+              "    new-array v22, v23, [I",
+              "    const/4 v23, 0x0",
+              "    invoke-static/range {v21 .. v23}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
+              "    move-object/from16 v20, v22",
+              "    const v21, 0xba2",
+              "    const/4 v23, 0x4",
+              "    new-array v22, v23, [I",
+              "    const/4 v23, 0x0",
+              "    invoke-static/range {v21 .. v23}, Landroid/opengl/GLES20;->glGetIntegerv(I[II)V",
+              "    move-object/from16 v21, v22",
+          ])
+          if save_state not in cap:
+              if cap.count(save_marker) != 1:
+                  raise SystemExit("HmBcV8tc entry marker changed")
+              cap = cap.replace(save_marker, save_marker + chr(10) + save_state, 1)
+          restore_marker = "    move-object/from16 v3, v17" + chr(10) + chr(10) + "    invoke-static {v1, v2}, Landroid/opengl/GLES20;->glBindFramebuffer(II)V"
+          restore_state = chr(10).join([
+              "    move-object/from16 v3, v17",
+              "    aget v2, v20, v12",
+              "    invoke-static {v1, v2}, Landroid/opengl/GLES20;->glBindFramebuffer(II)V",
+              "    aget v1, v21, v12",
+              "    const/4 v2, 0x1",
+              "    aget v2, v21, v2",
+              "    const/4 v4, 0x2",
+              "    aget v4, v21, v4",
+              "    const/4 v5, 0x3",
+              "    aget v5, v21, v5",
+              "    invoke-static {v1, v2, v4, v5}, Landroid/opengl/GLES20;->glViewport(IIII)V",
+          ])
+          if "    invoke-static {v1, v2}, Landroid/opengl/GLES20;->glBindFramebuffer(II)V" in cap:
+              if cap.count(restore_marker) != 1:
+                  raise SystemExit("HmBcV8tc framebuffer restore marker changed")
+              cap = cap.replace(restore_marker, restore_state, 1)
+          rs = rs[:cap_start] + cap + rs[cap_end:]
+          renderer_path.write_text(rs, encoding="utf-8")
+
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
           gh_files = list(Path("work/keyflaw-decoded").glob("smali*/**/GH54Yq.smali"))
