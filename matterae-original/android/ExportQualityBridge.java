@@ -9,7 +9,7 @@ public final class ExportQualityBridge {
 
     public static int applyBitrate(int width, int height, int requested) {
         try {
-            Context context = com.ryn.keyflaw.firebase.UserScreenHelper.getContext();
+            Context context = (Context) Class.forName("com.ryn.keyflaw.firebase.UserScreenHelper").getMethod("getContext").invoke(null);
             if (context == null) return requested;
             SharedPreferences prefs = context.getSharedPreferences("plugin-registry", Context.MODE_PRIVATE);
             if (!prefs.getBoolean("export.high_quality", false)) return requested;
