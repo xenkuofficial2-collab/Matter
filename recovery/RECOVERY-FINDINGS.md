@@ -18,7 +18,7 @@ The scaffold was previously wrong on compile SDK (35), target SDK (35), and vers
 
 ## Parallel-install identity change
 
-The recovery scaffold now targets application ID `com.ryn.keyflaw.matterae` while retaining namespace `com.ryn.keyflaw` so recovered class and resource package references remain stable. Its launcher label is `Keyflaw (Matter AE)`. This allows Android to install the rebuilt package beside the original `com.ryn.keyflaw` without replacing the original app or its private data. The new installation will not automatically read the original app's private internal project directory; a user-driven SAF export/import path is needed for project transfer. See [PARALLEL-INSTALL.md](PARALLEL-INSTALL.md). A clean debug build and actual side-by-side device install are still pending. The full restored manifest must also use unique provider authorities, and Firebase/native signer telemetry needs separate validation.
+The recovery scaffold now targets application ID `com.ryn.keyflaw.matterae` while retaining namespace `com.ryn.keyflaw` so recovered class and resource package references remain stable. Its launcher label is `Keyflaw (Matter AE)`. This allows Android to install the rebuilt package beside the original `com.ryn.keyflaw` without replacing the original app or its private data. The new installation will not automatically read the original app's private internal project directory; a user-driven SAF export/import path is needed for project transfer. See [PARALLEL-INSTALL.md](PARALLEL-INSTALL.md). A clean parallel-package debug APK now builds successfully in GitHub Actions (run [47507165378](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47507165378)); actual side-by-side device installation remains untested. The full restored manifest must also use unique provider authorities, and Firebase/native signer telemetry needs separate validation.
 
 ## Manifest and Android integration
 
@@ -92,4 +92,4 @@ See [CACHE-AND-EXPORT-ARCHITECTURE.md](CACHE-AND-EXPORT-ARCHITECTURE.md) for exp
 5. Establish a reproducible Gradle build from verified dependencies; then build, install, and test on a device/emulator.
 6. Keep the original APK and its extracted DEX/resources unchanged throughout.
 
-No successful rebuild or runtime test has been performed yet.
+The recovery scaffold now has a successful CI debug build and a first native editor foundation. This is not a rebuild of the original app: original feature parity, SAF `.kf` transfer, and physical-device/emulator runtime tests remain outstanding.
