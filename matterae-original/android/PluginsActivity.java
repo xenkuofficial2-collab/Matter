@@ -367,7 +367,7 @@ public final class PluginsActivity extends Activity {
         // Selected layers are dynamic candidates. All other visible layers remain
         // in the world as static blockers; only explicit Inactive mode removes them.
 
-        page("Matter Motion","2D physics workspace · layers, motion, world settings and native bake.");
+        page("Matter Motion","Live 2D scene · select a layer to edit its physics.");
         final LinearLayout workspaceShell=root;
         final String[] workspaceNames={"VIEW","LAYERS","MOTION","WORLD","BAKE"};
         final LinearLayout[] workspacePages=new LinearLayout[workspaceNames.length];
@@ -412,7 +412,7 @@ public final class PluginsActivity extends Activity {
         root=workspacePages[0];
         LinearLayout stage=panel();
         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
-        TextView viewportNote=label("Independent Matter Motion viewport · physics, hitboxes and joints run inside this plugin. Source artwork is drawn from decoded layer assets, text and vector paths; unsupported source types are shown honestly as collider outlines.",10,0xffaeb9c8);
+        TextView viewportNote=label("COMPOSITION PREVIEW  ·  tap a layer to inspect it · green lines show collision pieces",10,0xffaeb9c8);
         LinearLayout.LayoutParams viewportNoteP=new LinearLayout.LayoutParams(-1,-2);viewportNoteP.topMargin=dp(4);stage.addView(viewportNote,viewportNoteP);
         world=new PhysicsView(this);
         restoreWorldSettings();
@@ -427,6 +427,18 @@ public final class PluginsActivity extends Activity {
         int previewHeight=Math.max(dp(220),Math.min(dp(430),(int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,previewHeight);wp.topMargin=dp(10);
         stage.addView(world,wp);
+        LinearLayout viewportTools=new LinearLayout(this);viewportTools.setOrientation(0);
+        viewportTools.setPadding(0,dp(6),0,0);
+        viewportTools.addView(action("Hitboxes",()->{
+            world.toggleHitboxOverlay();
+            status.setText(world.showHitboxes?"Collider overlay enabled":"Collider overlay hidden");
+        }),new LinearLayout.LayoutParams(0,dp(34),1));
+        viewportTools.addView(action("Hand tool",()->{
+            world.handToolEnabled=!world.handToolEnabled;
+            status.setText(world.handToolEnabled?"Drag selected objects":"Tap objects to select");
+        }),new LinearLayout.LayoutParams(0,dp(34),1));
+        viewportTools.addView(action("Fit view",()->{world.fitComposition();world.invalidate();}),new LinearLayout.LayoutParams(0,dp(34),1));
+        spaceButtons(viewportTools);stage.addView(viewportTools);
         root.addView(stage);
 
         root=workspacePages[1];
@@ -449,7 +461,7 @@ public final class PluginsActivity extends Activity {
         layerHeader.addView(layerCountLabel,new LinearLayout.LayoutParams(0,-2,1));
         layersPanel.addView(layerHeader);
         LinearLayout layerToolbar=new LinearLayout(this);layerToolbar.setOrientation(0);
-        layerToolbar.addView(action("Sel",this::useKeyflawSelection),new LinearLayout.LayoutParams(0,dp(32),1));
+        layerToolbar.addView(action("Selected",this::useKeyflawSelection),new LinearLayout.LayoutParams(0,dp(32),1));
         layerToolbar.addView(action("All",this::enableAllProjectLayers),new LinearLayout.LayoutParams(0,dp(32),1));
         layerToolbar.addView(action("None",this::disableAllProjectLayers),new LinearLayout.LayoutParams(0,dp(32),1));
         layerToolbar.addView(action("Refresh",this::refreshFromEditor),new LinearLayout.LayoutParams(0,dp(32),1));
@@ -480,7 +492,6 @@ public final class PluginsActivity extends Activity {
         LinearLayout playRow=new LinearLayout(this);playRow.setOrientation(0);
         playRow.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Playing":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
         playRow.addView(action("Reset",()->{world.reset();status.setText("Physics reset");}),new LinearLayout.LayoutParams(0,-2,1));
-        playRow.addView(action("Hand tool: off",()->{world.handToolEnabled=!world.handToolEnabled;status.setText(world.handToolEnabled?"Hand tool on · drag selected objects":"Hand tool off · tap to select layers");}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(playRow);
         playback.addView(playRow);
         status.setText("Ready · selected layers move; unselected layers block");
@@ -816,7 +827,7 @@ public final class PluginsActivity extends Activity {
             int mode=layerBody==null?4:MatterMotionEngine.effectiveLayerMode(active,layerBody.mode);
             int modeColor=layerModeColor(mode);
             LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(8),dp(5),dp(7),dp(5));
+            row.setPadding(dp(8),dp(4),dp(7),dp(4));
             boolean selectedRow=world!=null&&world.isSelectedLayer(layer.id);
             row.setBackground(rounded(selectedRow?0xff303b4d:(active?0xff171f2a:0xff101721),8,
                     selectedRow?0xffd6a38d:(active?0xff35475c:0xff222d3b)));
@@ -840,9 +851,14 @@ public final class PluginsActivity extends Activity {
             TextView subtitle=label(meta,9,0xff9eacbd);
             textCol.addView(title);textCol.addView(subtitle);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
-            TextView mark=label(active?"✓":"+",15,active?0xffffe7dc:0xffaab8c8);mark.setGravity(android.view.Gravity.CENTER);
-            mark.setBackground(rounded(active?0xff945f51:0xff263448,18,active?0xffbd8976:0xff43556c));
-            LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(dp(27),dp(27));row.addView(mark,markP);
+            String roleTag=mode==4?"OFF":(active?"DYN":"FIX");
+            int roleFill=mode==4?0xff202a37:(active?0xff945f51:0xff263448);
+            int roleStroke=mode==4?0xff39485b:(active?0xffbd8976:0xff43556c);
+            int roleText=mode==4?0xff8492a5:(active?0xffffe7dc:0xffc6d5e5);
+            TextView mark=label(roleTag,9,roleText);mark.setTypeface(null,1);
+            mark.setGravity(android.view.Gravity.CENTER);
+            mark.setBackground(rounded(roleFill,7,roleStroke));
+            LinearLayout.LayoutParams markP=new LinearLayout.LayoutParams(dp(42),dp(25));row.addView(mark,markP);
             row.setOnClickListener(v->{world.selectBodyById(layer.id);syncLayerSettings();refreshProjectLayerRows();});
             mark.setOnClickListener(v->{if(activeLayerIds.contains(layer.id))activeLayerIds.remove(layer.id);else activeLayerIds.add(layer.id);refreshProjectLayerRows();});
             LinearLayout.LayoutParams rowP=new LinearLayout.LayoutParams(-1,-2);rowP.bottomMargin=dp(3);layerRows.addView(row,rowP);
