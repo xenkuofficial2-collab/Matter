@@ -3,6 +3,9 @@ package com.ryn.keyflaw.editor
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -273,12 +276,16 @@ object ProjectFileStore {
         if (!parent.exists() && !parent.mkdirs()) throw IllegalStateException("Cannot create project directory")
         val temp = File(parent, destination.name + ".tmp")
         try {
-            temp.outputStream().buffered().use { stream ->
-                stream.write(ProjectCodec.encode(project).toByteArray(Charsets.UTF_8))
-                stream.flush()
+            FileOutputStream(temp).use { fileStream ->
+                fileStream.write(ProjectCodec.encode(project).toByteArray(Charsets.UTF_8))
+                fileStream.flush()
+                fileStream.fd.sync()
             }
-            if (destination.exists() && !destination.delete()) throw IllegalStateException("Cannot replace previous project")
-            if (!temp.renameTo(destination)) throw IllegalStateException("Cannot finalize project save")
+            try {
+                Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
         } finally {
             if (temp.exists()) temp.delete()
         }
