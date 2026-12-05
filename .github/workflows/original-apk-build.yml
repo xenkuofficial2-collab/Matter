@@ -312,13 +312,25 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 31
-          target: default
+          target: google_apis
           arch: x86_64
           profile: pixel_2
+          cores: 2
+          heap-size: 2048
+          sdcard-path-or-size: 512M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             set -euxo pipefail
-            adb devices
+            adb devices -l
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$booted" = "1" ]; then break; fi
+              sleep 5
+            done
+            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            adb shell getprop ro.build.version.sdk
             adb install -r dist/Keyflaw-Parallel.apk
             adb shell pm path com.ryn.keyflaw.matterae
 
