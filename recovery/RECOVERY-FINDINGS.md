@@ -75,7 +75,7 @@ The decoded APK contains the original `META-INF/KEYFLAW.RSA` certificate contain
 - Workflow run: [47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557) completed successfully. The workflow's source-output check no longer emits the earlier broken-pipe warning.
 - A successful workflow means the pipeline and artifact upload completed; it does **not** mean JADX had zero errors or that the app has been rebuilt/tested.
 
-See [DEPENDENCY-INVENTORY.md](DEPENDENCY-INVENTORY.md) for 20 exact version strings recovered from packaged metadata and the candidate-only JADX Gradle configuration.
+See [DEPENDENCY-INVENTORY.md](DEPENDENCY-INVENTORY.md) and [SUITE-PACKAGE-FORMAT.md](SUITE-PACKAGE-FORMAT.md) for dependency version evidence and the effect-suite archive schema/import lifecycle for 20 exact version strings recovered from packaged metadata and the candidate-only JADX Gradle configuration.
 
 ## Next recovery work
 
