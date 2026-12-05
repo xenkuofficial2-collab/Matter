@@ -31,6 +31,16 @@ public final class MatterMotionEngine {
         return compositionExtent * 0.5f + centeredPosition;
     }
 
+    /**
+     * A layer that is not selected for dynamic simulation remains a solid static
+     * collider. Explicit Inactive mode (4) is the only mode that removes it.
+     */
+    public static int effectiveLayerMode(boolean selectedForSimulation,int configuredMode) {
+        int mode=Math.max(0,Math.min(4,configuredMode));
+        if(mode==4)return 4;
+        return selectedForSimulation?mode:1;
+    }
+
     public static final class Body {
         public final String id;
         public float x, y, vx, vy, angle, angularVelocity;
@@ -167,6 +177,7 @@ public final class MatterMotionEngine {
         private float timeScale = 1f, airFriction = .01f, restitution = .65f;
         private float friction = .30f, staticFriction = .50f;
         private float sleepThreshold = .8f, sleepSpeedThreshold = 5f, sleepAngularThreshold = .08f;
+        private float boundaryRoughness = .0025f;
         private boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true;
         private int solverIterations = 6;
 
@@ -191,6 +202,16 @@ public final class MatterMotionEngine {
         /** Number of constraint/contact passes per fixed simulation frame. */
         public World solverIterations(int iterations) {
             solverIterations=Math.max(1,Math.min(24,iterations));
+            return this;
+        }
+
+        /**
+         * Models microscopic unevenness in a real composition floor. This only
+         * nudges an otherwise unstable, centred point contact; it is deterministic
+         * (derived from body ID), so preview and bake remain reproducible.
+         */
+        public World boundaryRoughness(float amount) {
+            boundaryRoughness=clamp(amount,0f,.02f);
             return this;
         }
 
@@ -446,12 +467,17 @@ public final class MatterMotionEngine {
             if (penetration <= 0f) return;
 
             float supportX = 0f, supportY = 0f;
+            float supportMinT=Float.POSITIVE_INFINITY,supportMaxT=Float.NEGATIVE_INFINITY;
+            float tangentX=-inwardY,tangentY=inwardX;
             int supportCount = 0;
             for (float[] part : parts) {
                 for (int i = 0; i < part.length; i += 2) {
                     float projection = part[i] * outwardX + part[i + 1] * outwardY;
                     if (Math.abs(projection - extreme) <= .05f) {
                         supportX += part[i]; supportY += part[i + 1]; supportCount++;
+                        float tangentProjection=part[i]*tangentX+part[i+1]*tangentY;
+                        supportMinT=Math.min(supportMinT,tangentProjection);
+                        supportMaxT=Math.max(supportMaxT,tangentProjection);
                     }
                 }
             }
@@ -487,6 +513,15 @@ public final class MatterMotionEngine {
             float tangentDenominator = invMass + rt * rt * invInertia;
             if (tangentDenominator <= EPSILON) return;
             float jt = -vt / tangentDenominator;
+            float supportSpan=supportMaxT-supportMinT;
+            boolean unstablePointBalance=supportSpan<=Math.max(1.5f,body.halfWidth*.04f)
+                    &&Math.abs(rx)<=Math.max(1f,body.halfWidth*.025f)
+                    &&Math.abs(body.angularVelocity)<.025f
+                    &&Math.abs(body.vx)<4f;
+            if(boundaryRoughness>0f&&unstablePointBalance) {
+                int direction=(body.id.hashCode()&1)==0?1:-1;
+                jt+=normalImpulse*boundaryRoughness*direction;
+            }
             float staticMu = (float)Math.sqrt(Math.max(0f, staticFriction * body.staticFriction));
             float dynamicMu = (float)Math.sqrt(Math.max(0f, friction * body.friction));
             float staticLimit = normalImpulse * staticMu;
