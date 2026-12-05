@@ -5,16 +5,17 @@ plugins {
 
 android {
     namespace = "com.ryn.keyflaw"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ryn.keyflaw"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1 // Verify from the original manifest before producing releases.
+        targetSdk = 36
+        versionCode = 42
         versionName = "1.6.0"
     }
 }
 
-// Recovery scaffold only: original dependencies, signing configuration,
-// generated sources, and full application source have not been recovered.
+// Recovery scaffold only. The original plugin/dependency versions and signing
+// configuration are not established by the APK. Do not treat this as a
+// reproducible original build until dependencies and source are recovered.
