@@ -10,6 +10,14 @@ android {
     namespace = "com.ryn.keyflaw"
     compileSdk = 36
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
+
     defaultConfig {
         applicationId = "com.ryn.keyflaw.matterae"
         minSdk = 26
