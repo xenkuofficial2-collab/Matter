@@ -2,7 +2,7 @@
 
 This repository is being initialized from the surviving APK because the original source project was lost.
 
-- `reconstructed-project/`: Android Gradle placeholder scaffold. It is **not** the recovered original application and does not recreate Keyflaw's functionality yet.
+- `reconstructed-project/`: parallel-install Android recovery build. It now contains an early native editor foundation, but it is **not** a functionally complete restoration of the original Keyflaw app.
 - `recovered-apk/`: extracted APK contents (DEX bytecode, compiled resources, native libraries, and assets) for reverse engineering.
 - `upload-to-github.bat`: Windows uploader for the recovery folders.
 
@@ -25,6 +25,10 @@ A compiled APK cannot be converted perfectly back into the original Kotlin/Java 
 
 ## Plugin support
 
-The recovery shell includes a local Plugin Center and request form. Requests are saved locally and can be shared through Android's share sheet. MatterAE 2.1.2 is the first compatibility target. See [issue #8](https://github.com/xenkuofficial2-collab/Matter/issues/8) for the generic plugin runtime, CEP compatibility layer, and MatterAE adapter acceptance criteria. The original `.zxp` cannot execute directly on Android; actual host compatibility is still under development.
+The recovery build includes a local Plugin Center and request form. Requests are saved locally and can be shared through Android's share sheet. MatterAE 2.1.2 is the first requested reference. We are taking the lower-risk route of building a native Keyflaw editor with similar useful motion-design workflows rather than trying to execute the Adobe CEP/ZXP or emulate After Effects. See [issue #8](https://github.com/xenkuofficial2-collab/Matter/issues/8) and [issue #10](https://github.com/xenkuofficial2-collab/Matter/issues/10).
 
 The latest successful decompilation/resource-decoding workflow is [run 47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). Its analysis artifact is retained for 30 days.
+
+## Native editor progress
+
+The current editor milestone includes a composition preview, shape/text layers, selection, visibility, lock, rename, reorder, delete, text editing, X/Y/scale/rotation/opacity controls, timeline scrubbing, opacity keyframes, undo/redo, and local project save/load. Project data has a versioned JSON model, interpolation/easing, bounded history, and atomic file replacement. JVM model tests and Android build/package identity passed in [workflow run #13](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47507165378). No physical-device or emulator test has been performed yet. The editor is a foundation, not a finished MatterAE-equivalent or complete Keyflaw restoration.
