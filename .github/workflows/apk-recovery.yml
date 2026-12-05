@@ -57,7 +57,7 @@ jobs:
           set -e
           echo "$JADX_EXIT" > analysis-output/jadx.exit-code
           test -d analysis-output/jadx
-          test -n "$(find analysis-output/jadx -type f \\( -name '*.java' -o -name '*.kt' \\) -print -quit)"
+          test -n "$(find analysis-output/jadx -type f \( -name '*.java' -o -name '*.kt' \) -print -quit)"
           echo "JADX produced source output; exit=$JADX_EXIT (nonzero indicates individual decompilation errors, which are retained in jadx.log)."
         shell: bash
 
@@ -80,7 +80,7 @@ jobs:
             echo
             echo "- Input: reconstructed ZIP from tracked recovered-apk entries"
             echo "- DEX files:"
-            find recovered-apk -maxdepth 1 -name 'classes*.dex' -printf '  - %f (%s bytes)\\n' | sort
+            find recovered-apk -maxdepth 1 -name 'classes*.dex' -printf '  - %f (%s bytes)\n' | sort
             echo
             echo "- Native libraries:"
             find recovered-apk/lib -type f 2>/dev/null | sort || true
