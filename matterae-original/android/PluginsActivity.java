@@ -972,8 +972,10 @@ public final class PluginsActivity extends Activity {
             } else last=0;
 
             canvas.save();canvas.clipRect(compRect);
+            long previewTimeMs=Math.round(time*1000.0);
             for(int i=0;i<bodies.size();i++) {
                 Body b=bodies.get(i);
+                if(!layerActiveAt(b,previewTimeMs))continue;
                 float cx=fitLeft+b.x*fitScale,cy=fitTop+b.y*fitScale;
                 float hw=b.halfW*fitScale,hh=b.halfH*fitScale;
                 RectF rect=new RectF(cx-hw,cy-hh,cx+hw,cy+hh);
@@ -1030,8 +1032,11 @@ public final class PluginsActivity extends Activity {
                 canvas.restore();
             }
             if(linkEnabled&&bodies.size()>1) {
-                Body a=bodies.get(0),b=bodies.get(1);p.setColor(0xff79d9b2);p.setStrokeWidth(dp(2));
-                canvas.drawLine(fitLeft+a.x*fitScale,fitTop+a.y*fitScale,fitLeft+b.x*fitScale,fitTop+b.y*fitScale,p);
+                Body a=bodies.get(0),b=bodies.get(1);
+                if(layerActiveAt(a,previewTimeMs)&&layerActiveAt(b,previewTimeMs)) {
+                    p.setColor(0xff79d9b2);p.setStrokeWidth(dp(2));
+                    canvas.drawLine(fitLeft+a.x*fitScale,fitTop+a.y*fitScale,fitLeft+b.x*fitScale,fitTop+b.y*fitScale,p);
+                }
             }
             canvas.restore();
             p.setColor(0xffced7e2);p.setTextSize(dp(10));p.setTextAlign(Paint.Align.LEFT);
@@ -1048,7 +1053,7 @@ public final class PluginsActivity extends Activity {
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleCollisionMarkers(){showMarkers=!showMarkers;invalidate();}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
-        String selectedSummary(){return selected<0?"Tap a real layer in the composition preview":"Selected: "+bodies.get(selected).targetLayerName+(bodies.get(selected).sensor?" · sensor":"");}
+        String selectedSummary(){return selected<0?"Tap a real project-layer shape or outline":"Selected: "+bodies.get(selected).targetLayerName+(bodies.get(selected).sensor?" · sensor":"");}
         void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
         String animatorSummary(){if(selected<0)return "Select a layer first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
 
