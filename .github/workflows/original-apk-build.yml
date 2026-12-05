@@ -292,8 +292,11 @@ jobs:
             -storepass android -keypass android -alias keyflaw-parallel \
             -dname "CN=Keyflaw Parallel, OU=Recovery, O=Keyflaw, L=Unknown, S=Unknown, C=IN" \
             -keyalg RSA -keysize 2048 -validity 10000
+          # Android 12 supports APK Signature Scheme v2; use v1+v2 only for a conservative API-31 install path.
           "$BT/apksigner" sign --ks dist/keyflaw-parallel.jks \
             --ks-pass pass:android --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true \
+            --v3-signing-enabled false --v4-signing-enabled false \
             --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
           "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
