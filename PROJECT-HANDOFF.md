@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (run #46 succeeded; native Keyflaw keyframe bake path implemented)
+Last updated: 2026-12-05 (run #53 succeeded; startup Telegram promotion disabled; opt-in H.264 export bitrate mode added)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -32,13 +32,15 @@ Workflow: `.github/workflows/original-apk-build.yml`
 
 ## Build status
 
-- Latest successful run #46: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47513725000
-- APK artifact ID: `15930321662`; artifact name: `keyflaw-parallel-install-apk`.
-- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,901,008 bytes, SHA-256 `a7b4d5debe57022a81ca56768dc3a09a8835247bc3bf9f4c3def5a239dbaf25d`.
+- Latest successful run #53: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47515224805
+- APK artifact ID: `15930534129`; artifact name: `keyflaw-parallel-install-apk`.
+- Downloaded and inspected APK: `Keyflaw-Parallel.apk`, 109,897,919 bytes, SHA-256 `7484d67604059b9da83de2ce27f0ea6ad6c69504d4be438946c192d26e7475ce`.
 - ZIP integrity passed. It contains original four DEX files plus `classes5.dex`, original resources/assets/native libraries, and package metadata `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42.
 - GitHub Actions `apksigner verify` passed: APK Signature Scheme v2 and v3 valid, one signer. New signing key means parallel installation only; it cannot update the original signed app.
 - **Package parsing correction:** the recovered decoded manifest omitted `<uses-sdk>` even though `apktool.yml` carried minSdk 26 / targetSdk 36. The workflow now explicitly inserts `<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>` and asserts it with `aapt dump badging` and `aapt dump xmltree`. This is the concrete manifest defect fixed after the package-parse report. Android PackageManager installation on the user's phone is still untested.
-- New DEX contains `PluginsActivity`, `MatterMotionBridge`, live composition/layer binding, streamed JSON export and native keyframe bake/undo code. Main editor Compose path in `WHNQv.smali` binds actual layer list, transform store, keyframe store, selected IDs and composition model.
+- New DEX contains `PluginsActivity`, `MatterMotionBridge`, `ExportQualityBridge`, live composition/layer binding, streamed JSON export and native keyframe bake/undo code.
+- Run #53 disables `KeyflawGateManager.showFirstLaunchTelegramDialogIfNeeded(Activity)` by returning immediately; this suppresses the startup Telegram promotion while preserving Telegram import/scanning functionality.
+- Run #53 adds an opt-in **High-quality video export** switch in Plugins. When enabled, `ExportQualityBridge` raises the original H.264 export bitrate to at least 1.5× the requested bitrate or 8 bits-per-pixel-per-second, capped at 45 Mbps. The original dimensions, FPS and color-format setup remain unchanged. This is a bitrate improvement only; it cannot restore detail lost earlier in the render pipeline or make H.264 lossless. The actual preview/export visual match must be checked on-device. Main editor Compose path in `WHNQv.smali` binds actual layer list, transform store, keyframe store, selected IDs and composition model.
 - Run #30 failed due high-register smali invoke; run #31 fixed it. Run #43/#44 included native bake code and passed CI. Run #46 includes memory-safety and UI polish and passed.
 - Device installation, launch, plugin interaction, native bake persistence and undo behavior have **not** been tested on a physical Android device. CI currently verifies compile, APK structure, manifest metadata, ZIP integrity and signature only.
 
@@ -93,7 +95,7 @@ Workflow: `.github/workflows/original-apk-build.yml`
 
 ## Next actions
 
-1. Have the user install run #46 alongside original Keyflaw. Confirm whether the explicit SDK declaration resolves the package-parse error; if not, obtain the exact installer screenshot and Android version.
+1. Have the user install run #53 alongside original Keyflaw on Android 12. Confirm whether the explicit SDK declaration resolves the package-parse error; if not, obtain the exact installer screenshot and Android 12 build number.
 2. Open Plugins from the original editor and verify the selected-layer/composition summary.
 3. Run a short native bake on a disposable project with one selected layer. Confirm the generated X/Y tracks appear in Keyflaw's timeline, survive project save/reopen, and plugin-level undo restores the exact prior tracks/transforms.
 4. Verify that switching projects clears the prior plugin undo snapshot and that long native bakes fail gracefully before exhausting memory.
