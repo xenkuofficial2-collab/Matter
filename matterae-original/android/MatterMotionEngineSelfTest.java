@@ -45,6 +45,30 @@ public final class MatterMotionEngineSelfTest {
         for (int i = 0; i < first.length; i++)
             check(Math.abs(first[i] - second[i]) < .0001f, "non-deterministic frame replay");
         check(first[1] <= 360f - 18f + .1f, "dynamic body escaped composition bounds");
+        check(MatterMotionEngine.effectiveLayerMode(false,0)==1,
+                "a deselected Dynamic layer did not become a static blocker");
+        check(MatterMotionEngine.effectiveLayerMode(false,2)==1,
+                "a deselected Sleeping layer did not remain a static blocker");
+        check(MatterMotionEngine.effectiveLayerMode(false,4)==4,
+                "an explicitly Inactive layer was incorrectly made solid");
+        check(MatterMotionEngine.effectiveLayerMode(true,0)==0,
+                "a selected Dynamic layer lost its dynamic role");
+        check(MatterMotionEngine.effectiveLayerMode(true,3)==3,
+                "a selected Kinematic layer lost its kinematic role");
+
+        // A single selected dynamic body must collide against an unselected,
+        // static project-layer collider. The obstacle is never made dynamic.
+        MatterMotionEngine.World blockers=new MatterMotionEngine.World(500f,220f)
+                .settings(0f,0f,1f,.1f,.35f,.55f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body unselectedWall=body("unselected-wall",250f,110f,9f,70f,1);
+        MatterMotionEngine.Body selectedBall=body("selected-ball",100f,110f,12f,12f,0);
+        selectedBall.vx=520f;
+        blockers.addBody(selectedBall).addBody(unselectedWall);
+        for(int i=0;i<36;i++)blockers.stepFrame(1f/60f);
+        check(selectedBall.collided,"selected body did not register contact with the unselected static blocker");
+        check(selectedBall.x < unselectedWall.x-unselectedWall.halfWidth+selectedBall.halfWidth+2f,
+                "selected body passed through an unselected static blocker");
+
         float[] triangle = new float[]{-20f,-20f,20f,-20f,8f,20f};
         float[] triangleCentroid = MatterMotionEngine.compoundCentroid(triangle,new float[][]{triangle});
         check(Math.abs(triangleCentroid[0] - 8f/3f) < .001f
@@ -134,6 +158,29 @@ public final class MatterMotionEngineSelfTest {
         check(falling.vy < 0f, "star did not rebound upward after hitting the composition floor");
         check(Math.abs(falling.angularVelocity) > .01f,
                 "off-centre star floor impact did not create angular response");
+        // A real-world floor has microscopic unevenness. Even a perfectly aligned,
+        // symmetric point-balanced star must tip deterministically instead of
+        // remaining in an impossible frictionless mathematical equilibrium.
+        MatterMotionEngine.World roughFloor=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.85f,.45f,.65f,0f).sleepThreshold(0f)
+                .boundaryRoughness(.0025f);
+        MatterMotionEngine.Body uprightStar=body("upright-star",150f,165f,28f,28f,0);
+        float[] symmetricStar=new float[16];
+        for(int i=0;i<8;i++){
+            double a=-Math.PI*.5d+i*Math.PI/4d;
+            float radius=(i&1)==0?28f:11f;
+            symmetricStar[i*2]=(float)Math.cos(a)*radius;
+            symmetricStar[i*2+1]=(float)Math.sin(a)*radius;
+        }
+        uprightStar.setPolygon(symmetricStar,null);
+        uprightStar.vy=2600f;
+        roughFloor.addBody(uprightStar);
+        for(int i=0;i<5;i++)roughFloor.stepFrame(1f/60f);
+        check(Math.abs(uprightStar.angularVelocity)>.01f,
+                "symmetric point-balanced star did not tip on the rough floor");
+        check(Math.abs(uprightStar.vx)>.01f,
+                "symmetric point-balanced star did not receive a small tangential response");
+
 
         // Disabling only the bottom edge must allow a dynamic body to leave through
         // the composition floor while the other three edges remain solid.
