@@ -167,6 +167,7 @@ public final class MatterMotionEngine {
         private float timeScale = 1f, airFriction = .01f, restitution = .65f;
         private float friction = .30f, staticFriction = .50f;
         private float sleepThreshold = .8f, sleepSpeedThreshold = 5f, sleepAngularThreshold = .08f;
+        private boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true;
         private int solverIterations = 6;
 
         public World(float width, float height) {
@@ -184,6 +185,12 @@ public final class MatterMotionEngine {
             this.friction = clamp(friction, 0f, 1f);
             this.staticFriction = clamp(staticFriction, 0f, 1f);
             this.airFriction = clamp(airFriction, 0f, .25f);
+            return this;
+        }
+
+        /** Enable or disable the four solid composition edges independently. */
+        public World bounds(boolean left,boolean top,boolean right,boolean bottom) {
+            wallLeft=left;wallTop=top;wallRight=right;wallBottom=bottom;
             return this;
         }
 
@@ -411,10 +418,10 @@ public final class MatterMotionEngine {
             for (Body b : bodies) {
                 if (!b.enabled || b.mode == 1 || b.sleeping || b.mode == 4) continue;
                 float[][] parts = worldParts(b);
-                solveBoundary(b, parts,  1f,  0f, 0f);
-                solveBoundary(b, parts, -1f,  0f, width);
-                solveBoundary(b, parts,  0f,  1f, 0f);
-                solveBoundary(b, parts,  0f, -1f, height);
+                if(wallLeft)solveBoundary(b, parts,  1f,  0f, 0f);
+                if(wallRight)solveBoundary(b, parts, -1f,  0f, width);
+                if(wallTop)solveBoundary(b, parts,  0f,  1f, 0f);
+                if(wallBottom)solveBoundary(b, parts,  0f, -1f, height);
             }
         }
 
