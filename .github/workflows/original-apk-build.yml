@@ -184,9 +184,9 @@ jobs:
           marker = ".method public static final v1mQyGQ4(IIII)Landroid/media/MediaFormat;\\n    .locals 1"
           if marker not in es:
               raise SystemExit("H.264 MediaFormat factory not found")
-          es = es.replace(marker, marker.replace(".locals 1", ".locals 2"), 1)
+          es = es.replace(marker, marker.replace(".locals 1", ".locals 3"), 1)
           create = "    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;\\n\\n    move-result-object p0"
-          inject = create + "\\n\\n    move v0, p0\\n    move v1, p1\\n    invoke-static {v0, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I\\n    move-result p2"
+          inject = "    move v1, p1\\n    move v2, p0\\n    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;\\n\\n    move-result-object p0\\n\\n    invoke-static {v2, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I\\n    move-result p2"
           if create not in es:
               raise SystemExit("H.264 format creation point not found")
           es = es.replace(create, inject, 1)
