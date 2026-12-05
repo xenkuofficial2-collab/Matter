@@ -205,3 +205,12 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - Replaced per-frame native baking with Ramer-Douglas-Peucker style simplification across all selected layer tracks. The 60 Hz simulation still runs for accuracy, but only samples whose interpolation error exceeds the composition-scaled tolerance are written as native keyframes. Bake UI reports the reduced count. This should remove redundant keys while retaining curve changes; confirm visual smoothness on-device.
 - Added a custom Android adaptive launcher icon with a warm sand/skin-tone background and a dark K/orbit mark. Manifest icon and roundIcon now point to the new resource.
 - Build and device validation pending. The plugin preview still draws lightweight physics handles labelled with actual layer names; it is not yet a full-resolution compositor preview of image/video/text layer artwork. Remaining MatterAE scope includes real visual thumbnails/compositing, shape/silhouette hitboxes, constraints, kinematic release, richer animator types and parameters, sensor events, zoom/fit, persistent presets and project-level undo/save validation.
+
+
+## Build #80: project-layer UI, smart bake and new icon compiled (2026-12-05)
+
+- Run #80 succeeded: https://github.com/xenkuofficial2-collab/Matter/actions/runs/47522683073 (commit `68b3a60bb64ba37663fcce505b1bac8ea87c5da8`).
+- Java/D8 compilation passed for the revised `PluginsActivity.java` and `MatterMotionBridge.java`; APK signing, v2 verification, zipalign, and Android 11+ `resources.arsc` uncompressed/4-byte alignment checks passed.
+- APK artifact ID `15933148383`, downloaded as `/mnt/data/Keyflaw-Parallel-build80.apk`. SHA-256: `48fd265f6dc0119f685185b0aa139633b92dcee55fd1dea02adb056de6c35c39`.
+- Static artifact inspection: package `com.ryn.keyflaw.matterae`, versionCode 42 / versionName 1.6.0, minSdk 26, targetSdk 31; original native ABIs retained; ZIP integrity passes; `resources.arsc` is stored and aligned at offset 109783444; new adaptive icon resources are packaged and manifest icon/roundIcon reference `@mipmap/keyflaw_app_icon`.
+- This build has not been installed/launched on the user's Android 12 device. In particular, real project-layer discovery, layer selection, preview positions, adaptive icon appearance and reduced-key bake fidelity remain device-test items. The plugin preview represents each connected project layer as a labelled physics handle, not yet its full original artwork.
