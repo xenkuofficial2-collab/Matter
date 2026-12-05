@@ -55,6 +55,7 @@ class EditorActivity : Activity() {
     private lateinit var frameCounter: TextView
     private lateinit var timelineSeekBar: SeekBar
     private lateinit var playButton: Button
+    private lateinit var keyframeStrip: KeyframeStrip
     private val playbackHandler = Handler(Looper.getMainLooper())
     private val playbackTick = object : Runnable {
         override fun run() {
@@ -185,6 +186,8 @@ class EditorActivity : Activity() {
         }
         timelineSeekBar = scrubber
         addView(scrubber)
+        keyframeStrip = KeyframeStrip()
+        addView(keyframeStrip, LinearLayout.LayoutParams(-1, dp(30)))
         addView(LinearLayout(this@EditorActivity).apply {
             orientation = LinearLayout.HORIZONTAL
             playButton = smallButton("Play") { togglePlayback() }
@@ -385,7 +388,10 @@ class EditorActivity : Activity() {
         buildEditor()
     }
 
-    private fun refreshPreview() { if (::preview.isInitialized) preview.invalidate() }
+    private fun refreshPreview() {
+        if (::preview.isInitialized) preview.invalidate()
+        if (::keyframeStrip.isInitialized) keyframeStrip.invalidate()
+    }
 
     private fun heading(value: String) = label(value, 10f, muted, true).apply {
         letterSpacing = 0.12f
@@ -418,6 +424,26 @@ class EditorActivity : Activity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
+    private inner class KeyframeStrip : View(this@EditorActivity) {
+        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerY = height / 2f
+            markerPaint.color = 0xFF465064.toInt()
+            markerPaint.strokeWidth = dp(2).toFloat()
+            canvas.drawLine(0f, centerY, width.toFloat(), centerY, markerPaint)
+            val last = (project.composition.durationFrames - 1).coerceAtLeast(1)
+            val track = selectedLayer()?.tracks?.firstOrNull { it.property == "opacity" }
+            markerPaint.color = accent
+            track?.keyframes?.forEach { keyframe ->
+                val x = width * (keyframe.frame.toFloat() / last)
+                canvas.drawCircle(x, centerY, dp(4).toFloat(), markerPaint)
+            }
+            markerPaint.color = text
+            val playheadX = width * (playhead.toFloat() / last)
+            canvas.drawLine(playheadX, 0f, playheadX, height.toFloat(), markerPaint)
+        }
+    }
     private inner class PreviewView : View(this@EditorActivity) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(canvas: Canvas) {
