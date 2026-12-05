@@ -174,3 +174,12 @@ Build trigger note: after the documentation commit for the animator batch, run a
 - The generated workbench confirms the final hook now uses `move-object/16` plus `invoke-static/range` for temporary registers v280-v283; the missing second `move-object/16` was corrected after Build #67's assembler diagnostic.
 - APK artifact ID: `15932179113`, artifact name `keyflaw-parallel-install-apk`. Local inspection: ZIP integrity passes; package `com.ryn.keyflaw.matterae`, version 1.6.0 / code 42, minSdk 26, targetSdk 31; all five DEX files present; seven arm64-v8a native libraries present; `resources.arsc` is uncompressed and 4-byte aligned at offset 109773904; workflow apksigner v2 verification and zipalign checks passed.
 - Build validation is not ART runtime validation. User must test project open/create on Android 12. The workflow currently generates an ephemeral signing key each run; a prior parallel package signed by a different run cannot be updated in place. Back up project data before uninstalling an older parallel build. Stable cross-build signing requires a persistent keystore secret.
+
+
+## In-editor More menu entry (2026-12-05)
+
+- User clarified that Plugins should be discoverable from inside the active editor, not only from Settings.
+- Added a small **More** pill in the unused strip immediately below the editor project toolbar, implemented by `MatterMotionBridge.installEditorMoreEntry(Context)`. The editor composition supplies its existing Android Context; the bridge unwraps the Activity and adds one guarded overlay view to `android.R.id.content`.
+- Tapping More opens a native popup with **Plugins** as the first entry, launching the built-in Matter Motion plugin hub. Future editor utilities can be added to this same menu.
+- Removed the Plugins row from the Settings card so the primary entry point is the editor's More menu. Official Telegram, Effect Suites, and tablet-orientation settings remain unchanged.
+- This is a first implementation using a small native overlay rather than altering the obfuscated Compose toolbar. Build and on-device placement/visibility must be verified; do not claim it is visible until the next APK has been built and the user confirms it on-device.
