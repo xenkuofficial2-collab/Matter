@@ -19,6 +19,9 @@ jobs:
   rebuild-original:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # GitHub-hosted runners may lack KVM; explicitly permit the emulator's TCG fallback.
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Check out recovered original APK contents
         uses: actions/checkout@v4
