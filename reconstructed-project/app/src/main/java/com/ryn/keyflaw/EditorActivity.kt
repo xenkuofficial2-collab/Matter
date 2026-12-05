@@ -120,11 +120,16 @@ class EditorActivity : Activity() {
                 addView(smallButton(if (layer.visible) "◉" else "○") {
                     updateLayer(layer.id) { it.copy(visible = !it.visible) }
                 })
-                addView(label(layer.name, 13f, if (layer.id == selectedId) text else muted, layer.id == selectedId),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-                addView(smallButton(if (layer.locked) "Locked" else "Select") {
-                    selectedId = layer.id
-                    refreshEditor()
+                val nameView = label(layer.name, 13f, if (layer.id == selectedId) text else muted, layer.id == selectedId).apply {
+                    setPadding(dp(8), dp(8), dp(4), dp(8))
+                    setOnClickListener { selectedId = layer.id; refreshEditor() }
+                    setOnLongClickListener { renameLayer(layer); true }
+                }
+                addView(nameView, LinearLayout.LayoutParams(0, -2, 1f))
+                addView(smallButton("↑") { reorderLayer(layer.id, -1) })
+                addView(smallButton("↓") { reorderLayer(layer.id, 1) })
+                addView(smallButton(if (layer.locked) "Unlock" else "Lock") {
+                    updateLayer(layer.id) { it.copy(locked = !it.locked) }
                 })
             }
             addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
@@ -221,6 +226,29 @@ class EditorActivity : Activity() {
         refreshEditor()
     }
 
+    private fun renameLayer(layer: EditorLayer) {
+        val input = EditText(this).apply {
+            setText(layer.name)
+            setSelection(layer.name.length)
+            setPadding(dp(18), dp(12), dp(18), dp(12))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Rename layer")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Rename") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotBlank()) updateLayer(layer.id) { it.copy(name = name) }
+            }
+            .show()
+    }
+
+    private fun reorderLayer(id: String, offset: Int) {
+        val index = project.layers.indexOfFirst { it.id == id }
+        if (index < 0) return
+        commit(project.moveLayer(id, index + offset))
+        refreshEditor()
+    }
     private fun editSelectedText() {
         val layer = selectedLayer()
         if (layer == null || layer.kind != LayerKind.TEXT) {
