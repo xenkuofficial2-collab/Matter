@@ -171,7 +171,7 @@ jobs:
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
           if bridge_call not in hs:
-              hs = hs.replace(bind_call, bind_call + "\\n    " + bridge_call, 1)
+              hs = hs.replace(bind_call, bind_call + "\n    " + bridge_call, 1)
           host.write_text(hs, encoding="utf-8")
 
           # Update package-bound file-sharing and suite-discovery paths for the
