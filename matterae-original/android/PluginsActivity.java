@@ -129,6 +129,7 @@ public final class PluginsActivity extends Activity {
         body.airResistance=p.getFloat(key+"airResistance",body.airResistance);
         body.mode=p.getInt(key+"mode",body.mode);
         body.group=p.getInt(key+"group",body.group);
+        body.hitboxType=Math.max(0,Math.min(4,p.getInt(key+"hitboxType",body.hitboxType)));
         body.sensor=p.getBoolean(key+"sensor",body.sensor);
         body.animatorMask=p.getInt(key+"animatorMask",body.animatorMask);
         body.animatorAmplitude=p.getFloat(key+"animatorAmplitude",body.animatorAmplitude);
@@ -141,7 +142,7 @@ public final class PluginsActivity extends Activity {
         getSharedPreferences("matter-motion.layer-physics",MODE_PRIVATE).edit()
                 .putFloat(key+"weight",body.weight).putFloat(key+"bounciness",body.bounciness)
                 .putFloat(key+"friction",body.frictionFactor).putFloat(key+"airResistance",body.airResistance)
-                .putInt(key+"mode",body.mode).putInt(key+"group",body.group)
+                .putInt(key+"mode",body.mode).putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
                 .putBoolean(key+"sensor",body.sensor).putInt(key+"animatorMask",body.animatorMask)
                 .putFloat(key+"animatorAmplitude",body.animatorAmplitude)
                 .putFloat(key+"animatorFrequency",body.animatorFrequency)
@@ -895,6 +896,7 @@ public final class PluginsActivity extends Activity {
                 body.localConvexParts=buildLocalCollisionParts(body.shapePath,width,height);
                 body.outlineOnly=!layer.previewSupported;
                 restoreLayerPhysics(body);
+                applyHitboxGeometry(body);
                 bodies.add(body);
             }
             // Preserve the authored composition pose until the user explicitly presses Play.
@@ -1358,18 +1360,34 @@ public final class PluginsActivity extends Activity {
         }
 
         void applyPreset(String name) {
-            if("bouncy".equals(name)){gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.95f;friction=.10f;staticFriction=.20f;airFriction=.005f;timeScale=1f;}
-            else if("ice".equals(name)){gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.05f;friction=0f;staticFriction=.01f;airFriction=.002f;timeScale=1f;}
-            else if("moon".equals(name)){gravity=156.8f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.40f;friction=.30f;staticFriction=.50f;airFriction=.005f;timeScale=1f;}
-            else {gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;bounce=.65f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;}
-            invalidate();syncWorldSettings();status.setText("World preset: "+name);
+            if("bouncy".equals(name)){
+                gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;
+                bounce=.95f;friction=.10f;staticFriction=.20f;airFriction=.005f;timeScale=1f;sleepThreshold=.65f;
+            } else if("ice".equals(name)){
+                gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;
+                bounce=.05f;friction=0f;staticFriction=.01f;airFriction=.002f;timeScale=1f;sleepThreshold=1.1f;
+            } else if("moon".equals(name)){
+                gravity=156.8f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;
+                bounce=.40f;friction=.30f;staticFriction=.50f;airFriction=.005f;timeScale=1f;sleepThreshold=.9f;
+            } else if("heavy".equals(name)){
+                gravity=1450f;gravityX=0f;gravityScale=1.15f;windX=0f;windY=0f;
+                bounce=.12f;friction=.82f;staticFriction=.95f;airFriction=.035f;timeScale=.82f;sleepThreshold=.55f;
+            } else if("zero-g".equals(name)){
+                gravity=0f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;
+                bounce=.72f;friction=.12f;staticFriction=.18f;airFriction=.001f;timeScale=1f;sleepThreshold=1.0f;
+            } else {
+                gravity=980f;gravityX=0f;gravityScale=1f;windX=0f;windY=0f;
+                bounce=.65f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;sleepThreshold=.8f;
+            }
+            liveSession=null;invalidate();syncWorldSettings();
+            if(status!=null)status.setText("World preset: "+name);
         }
-        void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
+        void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){Body body=bodies.get(selected);body.sensor=!body.sensor;persistLayerPhysics(body);invalidate();}}
         void toggleCollisionMarkers(){showMarkers=!showMarkers;invalidate();}
         void toggleHitboxOverlay(){showHitboxes=!showHitboxes;invalidate();}
         void toggleLink(){linkEnabled=!linkEnabled;liveSession=null;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=b.x-a.x,dy=b.y-a.y;linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){if(selected<0)return "Select a project layer";Body b=bodies.get(selected);String[] hit={"Exact shape","Rectangle","Ellipse","Circle","Convex hull"};return "Selected: "+b.targetLayerName+(b.sensor?" · sensor":"")+" · hitbox: "+hit[Math.max(0,Math.min(4,b.hitboxType))];}
-        void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
+        void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;persistLayerPhysics(b);invalidate();}}
         String animatorSummary(){if(selected<0)return "Select a layer first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
 
         private boolean layerActiveAt(Body body,long atMs) {
@@ -1508,9 +1526,9 @@ public final class PluginsActivity extends Activity {
             if(selected<0||selected>=bodies.size()){status.setText("Select a layer before changing its hitbox");return;}
             setSelectedHitbox((bodies.get(selected).hitboxType+1)%5);
         }
-        private void rebuildSelectedHitbox(){
-            if(selected<0||selected>=bodies.size())return;
-            Body b=bodies.get(selected);float width=b.halfW*2f,height=b.halfH*2f;
+        private void applyHitboxGeometry(Body b) {
+            if(b==null)return;
+            float width=b.halfW*2f,height=b.halfH*2f;
             if(b.hitboxType==0){
                 b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
                 b.localConvexParts=buildLocalCollisionParts(b.shapePath,width,height);
@@ -1525,11 +1543,15 @@ public final class PluginsActivity extends Activity {
                 if(b.hitboxType==4)b.localPolygon=convexHull(b.localPolygon);
                 b.localConvexParts=new float[][]{b.localPolygon};
             }
+        }
+        private void rebuildSelectedHitbox(){
+            if(selected<0||selected>=bodies.size())return;
+            Body b=bodies.get(selected);applyHitboxGeometry(b);
             liveSession=null;invalidate();
             if(selectionChanged!=null)post(selectionChanged);
         }
-        void setSelectedAnimatorAmplitude(float value){if(selected>=0&&selected<bodies.size())bodies.get(selected).animatorAmplitude=Math.max(0f,Math.min(2f,value));}
-        void setSelectedAnimatorFrequency(float value){if(selected>=0&&selected<bodies.size())bodies.get(selected).animatorFrequency=Math.max(.1f,Math.min(3f,value));}
+        void setSelectedAnimatorAmplitude(float value){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorAmplitude=Math.max(0f,Math.min(2f,value));persistLayerPhysics(b);}}
+        void setSelectedAnimatorFrequency(float value){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorFrequency=Math.max(.1f,Math.min(3f,value));persistLayerPhysics(b);}}
         void step(float dt,float width,float floor){stepLive(dt,Math.round(time*1000.0));time+=dt;}
         List<Body> copyBodies(){List<Body> out=new ArrayList<>();for(Body b:bodies)out.add(b.copy());return out;}
 
