@@ -382,13 +382,17 @@ class EditorActivity : Activity() {
         refreshEditor()
     }
 
-    private fun saveProject() {
+    private fun saveProject(showToast: Boolean = true) {
         project = project.copy(selectedLayerId = selectedId, playheadFrame = playhead)
         runCatching { ProjectFileStore.save(projectFile, project) }
-            .onSuccess { Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show() }
-            .onFailure { Toast.makeText(this, "Save failed: ${it.message}", Toast.LENGTH_LONG).show() }
+            .onSuccess { if (showToast) Toast.makeText(this, "Project saved", Toast.LENGTH_SHORT).show() }
+            .onFailure { if (showToast) Toast.makeText(this, "Save failed: ${it.message}", Toast.LENGTH_LONG).show() }
     }
 
+    override fun onPause() {
+        if (::history.isInitialized) saveProject(showToast = false)
+        super.onPause()
+    }
     private fun selectedLayer() = project.layers.firstOrNull { it.id == selectedId }
 
     private fun refreshEditor() {
