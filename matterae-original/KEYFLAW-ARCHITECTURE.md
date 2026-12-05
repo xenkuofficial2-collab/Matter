@@ -130,3 +130,13 @@ Pre-compose uses Keyflaw's Compose-aware `v61bO` mutable lists for parent and ch
 Physics currently uses sampled Path contours and a SAT manifold for convex bodies, simple impulse/friction response, axis-aligned composition walls with rotated bounds, gravity X/Y and scale, bounce, dynamic/static friction, air drag, time scale, wind X/Y, a few world presets and collision markers. It is not yet the full Matter.js/poly-decomp engine: concave contours, holes, compound bodies and complex contact manifolds need decomposition/solver work. Kinematic release, complete animator controls, collision filters, constraints, sensor triggers, animated alpha colliders and Shape Studio remain parity gaps.
 
 The active composition's exact duration is not available from the hooked editor object; current UI rounds the largest visible layer out-point up to seconds. Build #95 passed compile, APK signing and resource alignment. Physical Android 12 runtime verification remains pending.
+
+
+## Build #102: composition preview and authored-pose behavior
+
+- Parametric Keyflaw shapes `U1bO46f` derive width/height from `l5z18uwsb` / `vrK4gU`; vector paths `sqNQyj4` and solids `iiIXfGJZC` use `v1mQyGQ4` / `cXGPd`. The `KR2XxHdAY.fzZ6OQ2f()` bounds object uses width=`fzZ6OQ2f`, height=`v1mQyGQ4`.
+- Keyflaw packed fill color longs are decoded by `cUUiVm66.htdfeW(long)`.
+- Anchor X/Y are transform-store percentages; convert each to a 0..1 fraction before applying Keyflaw's anchor-relative transform.
+- Existing GROUP source `CWUidU.fzZ6OQ2f` stores child IDs. Resolve these IDs against the bound live root layer model collection; do not recurse into them as if they were model objects.
+- Preview the full composition. A layer's active toggle is for physics and bake participation only. The preview opens paused, preserving the authored starting positions until Play is pressed. Baking copies only selected/active bodies.
+- This remains a native-source reconstruction view, not a full clone of Keyflaw's GPU/render pipeline. Effects, masks, complex blend modes and some media resources may still differ. The existing Scene/GROUP pre-compose procedure is outside this Build #102 correction.

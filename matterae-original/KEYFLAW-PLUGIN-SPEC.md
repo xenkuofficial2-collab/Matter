@@ -136,3 +136,11 @@ Not feature complete: physics collision is currently simplified axis-aligned bou
 Implemented: real root layer enumeration and group traversal; native shape/image/video/text/solid source metadata; Keyflaw-generated parametric/vector paths; percentage-normalized scale values; black composition canvas; aspect-ratio preview; anchor-aware native/visual transform conversion; real Keyflaw GROUP pre-compose using Compose-aware child collections; group rename to Matter Motion; per-frame bake without keyframe reduction; compact rounded UI with layer refresh; polygon SAT for sampled convex paths; gravity X/Y/scale, bounce, friction/static friction, air resistance, time scale, wind X/Y, simple world presets and collision markers.
 
 Not yet MatterAE-equivalent: exact Matter.js/poly-decomp collision/decomposition for concave shapes and holes, compound contact solving, full shape/hitbox controls, complete animator catalogue and keyframed parameters, kinematic source-follow/release, animated alpha colliders, constraints/joints, sensor event graph, Shape Studio and reliable project-persistent presets/undo. The user has not yet confirmed the runtime result on the Android 12 device; build success only confirms compile/sign/resource alignment. Duration is inferred from layer out-points and rounded to seconds because the hooked editor reference does not expose true comp duration.
+
+
+## Build #102 source-preview correction
+
+- Parametric Circle/Rectangle-style shapes now read native dimensions from `U1bO46f.l5z18uwsb` and `U1bO46f.vrK4gU` before requesting Keyflaw's generated Path. Vector path and solid dimensions, model-bounds fallback ordering and packed fill-color conversion are corrected.
+- Existing group children are resolved by child layer ID from `CWUidU.fzZ6OQ2f` against the live root timeline list.
+- All composition layers remain visible in the plugin preview; toggles decide physics/bake participation only. The preview starts paused at source-authored positions, and the user explicitly presses Play to simulate.
+- Not yet equivalent to Keyflaw's native preview: complex effects, blend modes, masks and special media rendering are not fully composited. Build #102 did not change the existing Scene/GROUP pre-compose code. Device confirmation is still required.
