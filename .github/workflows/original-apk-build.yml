@@ -150,14 +150,19 @@ jobs:
 
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
-          gh = Path("work/keyflaw-decoded/smali/GH54Yq.smali")
+          gh_files = list(Path("work/keyflaw-decoded").glob("smali*/**/GH54Yq.smali"))
+          if len(gh_files) != 1:
+              raise SystemExit("Expected one FileProvider helper class")
+          gh = gh_files[0]
           gs = gh.read_text(encoding="utf-8")
-          old_provider = 'const-string v0, "com.ryn.keyflaw"\\n\\n    const-string v1, ".fileprovider"'
-          new_provider = 'const-string v0, "com.ryn.keyflaw.matterae"\\n\\n    const-string v1, ".fileprovider"'
+          old_provider = 'const-string v0, "com.ryn.keyflaw"'
           if old_provider not in gs:
-              raise SystemExit("Original FileProvider authority construction not found")
-          gh.write_text(gs.replace(old_provider, new_provider, 1), encoding="utf-8")
-          suite = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/effects/loader/SuiteManager.smali")
+              raise SystemExit("Original FileProvider authority string not found")
+          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.matterae"', 1), encoding="utf-8")
+          suite_files = list(Path("work/keyflaw-decoded").glob("smali*/**/SuiteManager.smali"))
+          if len(suite_files) != 1:
+              raise SystemExit("Expected one effect-suite manager class")
+          suite = suite_files[0]
           ss = suite.read_text(encoding="utf-8")
           ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.matterae", 1)
           suite.write_text(ss, encoding="utf-8")
