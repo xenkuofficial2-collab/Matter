@@ -1,0 +1,58 @@
+name: Reconstructed Android build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "reconstructed-project/**"
+      - ".github/workflows/reconstructed-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 36 SDK
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Assemble debug APK
+        run: gradle --no-daemon -p reconstructed-project assembleDebug
+
+      - name: Verify parallel-install package identity
+        run: |
+          APK="reconstructed-project/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          BADGING="$(aapt dump badging "$APK")"
+          echo "$BADGING" | grep -F "package: name='com.ryn.keyflaw.matterae'"
+          echo "$BADGING" | grep -F "application-label:'Keyflaw (Matter AE)'"
+          sha256sum "$APK"
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-matterae-parallel-debug
+          path: reconstructed-project/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
