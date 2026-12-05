@@ -45,7 +45,8 @@ class MainActivity : Activity() {
             "The original editor is being reconstructed. Your original Keyflaw installation and its project data remain separate.",
             15f, Color.LTGRAY, false
         ))
-        root.addView(actionButton("Open Plugin Center") { showPluginCenter() }, spacedParams(0, 28))
+        root.addView(actionButton("Open Editor") { startActivity(Intent(this, EditorActivity::class.java)) }, spacedParams(0, 16))
+        root.addView(actionButton("Open Plugin Center") { showPluginCenter() }, spacedParams(0, 10))
         root.addView(label(
             "Plugin Center is the first new recovery-shell feature. MatterAE is listed as the first compatibility target; it is not yet runnable here.",
             13f, Color.GRAY, false
