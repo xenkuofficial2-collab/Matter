@@ -1082,6 +1082,9 @@ public final class PluginsActivity extends Activity {
                 if(b.x-extentX<0){b.x=extentX;b.vx=Math.abs(b.vx)*bounce;}
                 if(b.x+extentX>width){b.x=width-extentX;b.vx=-Math.abs(b.vx)*bounce;}
             }
+            // Separate collision correction from the integration pass and iterate
+            // contacts so stacks and multi-body impacts settle instead of tunnelling.
+            for(int pass=0;pass<4;pass++) {
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++) {
                 Body a=state.get(i),b=state.get(j);
                 if(!a.physicsEnabled||!b.physicsEnabled||!layerActiveAt(a,atMs)||!layerActiveAt(b,atMs)||a.group!=b.group||a.mode==4||b.mode==4)continue;
@@ -1117,6 +1120,14 @@ public final class PluginsActivity extends Activity {
                         if(moveB){b.vx+=fx;b.vy+=fy;}
                     }
                 }
+            }
+            for(Body body:state)if(body.physicsEnabled&&layerActiveAt(body,atMs)) {
+                float ex=rotatedExtentX(body),ey=rotatedExtentY(body);
+                float minX=Math.min(ex,width*.5f),maxX=Math.max(width-ex,width*.5f);
+                float minY=Math.min(ey,height*.5f),maxY=Math.max(height-ey,height*.5f);
+                body.x=Math.max(minX,Math.min(maxX,body.x));
+                body.y=Math.max(minY,Math.min(maxY,body.y));
+            }
             }
             if(linked&&state.size()>1){
                 Body a=state.get(0),b=state.get(1);
