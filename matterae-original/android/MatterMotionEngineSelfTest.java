@@ -26,6 +26,26 @@ public final class MatterMotionEngineSelfTest {
         for (int i = 0; i < first.length; i++)
             check(Math.abs(first[i] - second[i]) < .0001f, "non-deterministic frame replay");
         check(first[1] <= 360f - 18f + .1f, "dynamic body escaped composition bounds");
+        check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(0f, 1920f) - 960f) < .001f,
+                "Keyflaw centre-origin X=0 did not map to the composition centre");
+        check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(-100f, 1920f) - 860f) < .001f,
+                "Keyflaw negative X did not map to the correct composition pixel");
+
+        // High-speed, rotated body must hit the actual composition bottom edge,
+        // remain entirely inside it, and rebound upward rather than tunnelling out.
+        MatterMotionEngine.World floor = new MatterMotionEngine.World(300, 200)
+                .settings(0f, 0f, 1f, .85f, .2f, .3f, 0f);
+        MatterMotionEngine.Body falling = body("floor-ball", 150f, 170f, 20f, 20f, 0);
+        falling.angle = (float)Math.toRadians(45d);
+        falling.vy = 6000f;
+        floor.addBody(falling);
+        floor.stepFrame(1f / 60f);
+        float floorExtent = (float)(Math.abs(Math.cos(falling.angle)) * falling.halfWidth
+                + Math.abs(Math.sin(falling.angle)) * falling.halfHeight);
+        check(falling.y + floorExtent <= 200f + .01f,
+                "rotated body crossed the composition floor");
+        check(falling.vy < 0f, "body did not rebound upward after hitting the composition floor");
+
 
         MatterMotionEngine.World contacts = new MatterMotionEngine.World(400, 240)
                 .settings(0f, 0f, 1f, .6f, .3f, .5f, .01f);
