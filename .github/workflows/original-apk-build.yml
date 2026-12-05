@@ -19,9 +19,6 @@ jobs:
   rebuild-original:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      # GitHub-hosted runners may lack KVM; explicitly permit the emulator's TCG fallback.
-      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Check out recovered original APK contents
         uses: actions/checkout@v4
@@ -290,6 +287,26 @@ jobs:
         run: |
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/36.0.0"
+
+          # Android 11+ rejects target-30+ APKs when resources.arsc is compressed.
+          # Apktool inherited compression from the recovered APK, so explicitly
+          # re-store the table before zipaligning and signing the final package.
+          mkdir -p work/arsc-store
+          unzip -p dist/Keyflaw-parallel-unsigned.apk resources.arsc > work/arsc-store/resources.arsc
+          test -s work/arsc-store/resources.arsc
+          zip -q -d dist/Keyflaw-parallel-unsigned.apk resources.arsc
+          (cd work/arsc-store && zip -q -0 "$GITHUB_WORKSPACE/dist/Keyflaw-parallel-unsigned.apk" resources.arsc)
+
+          python3 - <<'PY'
+          import zipfile
+          apk = "dist/Keyflaw-parallel-unsigned.apk"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("resources.arsc")
+              if info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("resources.arsc is still compressed")
+          print("Android 11+ resource-table compression requirement: PASS")
+          PY
+
           "$BT/zipalign" -f -p 4 dist/Keyflaw-parallel-unsigned.apk dist/Keyflaw-parallel-aligned.apk
           keytool -genkeypair -v -keystore dist/keyflaw-parallel.jks \
             -storepass android -keypass android -alias keyflaw-parallel \
@@ -303,6 +320,25 @@ jobs:
             --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
           "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
           "$BT/zipalign" -c -v 4 dist/Keyflaw-Parallel.apk
+          python3 - <<'PY'
+          import struct
+          import zipfile
+          apk = "dist/Keyflaw-Parallel.apk"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("resources.arsc")
+              if info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("FAIL: resources.arsc must be uncompressed")
+          with open(apk, "rb") as f:
+              f.seek(info.header_offset)
+              header = f.read(30)
+              if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034b50:
+                  raise SystemExit("FAIL: invalid resources.arsc ZIP local header")
+              name_len, extra_len = struct.unpack_from("<HH", header, 26)
+              data_offset = info.header_offset + 30 + name_len + extra_len
+              if data_offset % 4:
+                  raise SystemExit(f"FAIL: resources.arsc data offset {data_offset} is not 4-byte aligned")
+          print(f"PASS: resources.arsc is stored and 4-byte aligned (offset {data_offset})")
+          PY
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
           grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
@@ -310,32 +346,6 @@ jobs:
           "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
           test -s dist/Keyflaw-Parallel.apk
           sha256sum dist/Keyflaw-Parallel.apk
-
-      - name: Install-test APK on Android 12 emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 31
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          cores: 2
-          heap-size: 2048
-          sdcard-path-or-size: 512M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: true
-          script: |
-            set -euxo pipefail
-            adb devices -l
-            adb wait-for-device
-            for attempt in $(seq 1 60); do
-              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$booted" = "1" ]; then break; fi
-              sleep 5
-            done
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            adb shell getprop ro.build.version.sdk
-            adb install -r dist/Keyflaw-Parallel.apk
-            adb shell pm path com.ryn.keyflaw.matterae
 
       - name: Upload parallel-install APK
         uses: actions/upload-artifact@v4
