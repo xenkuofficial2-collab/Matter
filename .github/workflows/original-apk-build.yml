@@ -490,31 +490,35 @@ jobs:
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
           # Matter Motion incremental patch
-          
-          This ZIP contains only files changed in the latest Matter Motion update:
+
+          Apply the included paths at the repository root. This ZIP contains only files changed by this update; it is not a full application or APK.
+
+          Included changed files:
           - matterae-original/android/MatterMotionEngine.java
           - matterae-original/android/MatterMotionEngineSelfTest.java
           - matterae-original/android/PluginsActivity.java
           - .github/workflows/original-apk-build.yml
-          
-          Included changes:
-          - Per-layer collider padding, rectangle corner rounding and collider simplification
-          - Fill-rule-aware vector path rasterisation and compound convex collider regions
-          - Transparent-pixel alpha collider decomposition and compound-piece overlays
-          - Animator strength/speed controls synced to the selected layer
-          - Regression tests for positive/negative collider padding and rounded rectangles
-          - CI queues new pushes instead of cancelling an in-progress APK build
-          
-          This is an incremental source patch, not a full application or APK.
+
+          Physics and collision changes:
+          - Unselected visible layers remain enabled as Static blockers. Selected layers use their configured Dynamic, Static, Sleeping or Kinematic role; explicit Inactive layers are excluded.
+          - Preview and bake simulate against the full collision scene, while native keyframes are written only to selected layers.
+          - Native bake samples selected bodies by stable layer ID and includes the complete scene in its memory estimate.
+          - Deterministic floor micro-roughness breaks unstable point-balanced star contacts so the star can tip and translate rather than remain perfectly balanced.
+          - Regression coverage includes static blockers, symmetric-star tipping, polygon wall torque, alpha-mask holes/islands, collider padding and rounded corners.
+
+          UI changes:
+          - Five workspace panels: View, Layers, Motion, World and Bake.
+          - Compact preview toolbar for hitboxes, hand interaction and fit.
+          - DYN, FIX and OFF layer-role indicators.
+
+          The GitHub Actions workflow queues new pushes instead of cancelling an in-progress APK build.
           EOF
-          (cd dist && zip -q -9 -r MatterMotion-Incremental-Patch.zip matter-motion-incremental-patch)
-          sha256sum dist/MatterMotion-Incremental-Patch.zip
 
       - name: Upload incremental Matter Motion patch
         uses: actions/upload-artifact@v4
         with:
           name: matter-motion-incremental-patch
-          path: dist/MatterMotion-Incremental-Patch.zip
+          path: dist/matter-motion-incremental-patch/
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
