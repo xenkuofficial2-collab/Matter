@@ -489,24 +489,24 @@ jobs:
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-# Matter Motion incremental patch
-
-This ZIP contains only files changed in the latest Matter Motion update:
-- matterae-original/android/MatterMotionEngine.java
-- matterae-original/android/MatterMotionEngineSelfTest.java
-- matterae-original/android/PluginsActivity.java
-- .github/workflows/original-apk-build.yml
-
-Included changes:
-- Per-layer collider padding, rectangle corner rounding and collider simplification
-- Fill-rule-aware vector path rasterisation and compound convex collider regions
-- Transparent-pixel alpha collider decomposition and compound-piece overlays
-- Animator strength/speed controls synced to the selected layer
-- Regression tests for positive/negative collider padding and rounded rectangles
-- CI queues new pushes instead of cancelling an in-progress APK build
-
-This is an incremental source patch, not a full application or APK.
-EOF
+          # Matter Motion incremental patch
+          
+          This ZIP contains only files changed in the latest Matter Motion update:
+          - matterae-original/android/MatterMotionEngine.java
+          - matterae-original/android/MatterMotionEngineSelfTest.java
+          - matterae-original/android/PluginsActivity.java
+          - .github/workflows/original-apk-build.yml
+          
+          Included changes:
+          - Per-layer collider padding, rectangle corner rounding and collider simplification
+          - Fill-rule-aware vector path rasterisation and compound convex collider regions
+          - Transparent-pixel alpha collider decomposition and compound-piece overlays
+          - Animator strength/speed controls synced to the selected layer
+          - Regression tests for positive/negative collider padding and rounded rectangles
+          - CI queues new pushes instead of cancelling an in-progress APK build
+          
+          This is an incremental source patch, not a full application or APK.
+          EOF
           (cd dist && zip -q -9 -r MatterMotion-Incremental-Patch.zip matter-motion-incremental-patch)
           sha256sum dist/MatterMotion-Incremental-Patch.zip
 
