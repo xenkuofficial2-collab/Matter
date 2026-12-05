@@ -21,6 +21,7 @@ import android.widget.Toast
 import com.ryn.keyflaw.editor.EditorLayer
 import com.ryn.keyflaw.editor.EditorProject
 import com.ryn.keyflaw.editor.Interpolation
+import com.ryn.keyflaw.editor.KeyFlowDistribution
 import com.ryn.keyflaw.editor.Keyframe
 import com.ryn.keyflaw.editor.LayerKind
 import com.ryn.keyflaw.editor.ProjectFileStore
@@ -56,6 +57,10 @@ class EditorActivity : Activity() {
     private lateinit var timelineSeekBar: SeekBar
     private lateinit var playButton: Button
     private lateinit var keyframeStrip: KeyframeStrip
+    private lateinit var keyFlowStatus: TextView
+    private lateinit var keyFlowSlider: SeekBar
+    private var keyFlowBaseProject: EditorProject? = null
+    private var keyFlowAmount: Int = 0
     private val playbackHandler = Handler(Looper.getMainLooper())
     private val playbackTick = object : Runnable {
         override fun run() {
@@ -105,6 +110,8 @@ class EditorActivity : Activity() {
         })
         root.addView(heading("TIMELINE"))
         root.addView(timelinePanel())
+        root.addView(heading("KEYFLOW"))
+        root.addView(keyFlowPanel())
         root.addView(heading("TRANSFORM"))
         root.addView(transformPanel())
         setContentView(root)
@@ -192,12 +199,96 @@ class EditorActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             playButton = smallButton("Play") { togglePlayback() }
             addView(playButton)
-            addView(smallButton("＋ Keyframe") { addOpacityKeyframe() })
-            addView(label("Opacity track · linear / hold / easing", 11f, muted, false).apply {
+            addView(smallButton("＋ Transform Keys") { addTransformKeyframes() })
+            addView(label("X/Y · Scale · Rotation · Opacity", 11f, muted, false).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), 0, 0, 0)
             })
         })
+    }
+
+    private fun keyFlowPanel(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(10), dp(8), dp(10), dp(8))
+        setBackgroundColor(panel)
+        addView(label("Redistribute every key on the selected layer", 12f, text, true))
+        addView(label("Values and interpolation stay the same; only timing changes.", 10f, muted, false))
+        val sliderRow = LinearLayout(this@EditorActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("L", 12f, muted, true))
+            keyFlowSlider = SeekBar(this@EditorActivity).apply {
+                max = 200
+                progress = 100
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) {
+                        if (fromUser) applyKeyFlowPreview(value - 100)
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                        stopPlayback()
+                        val layer = selectedLayer()
+                        val distinctTimes = layer?.tracks?.flatMap { it.keyframes }
+                            ?.map { it.frame }?.distinct()?.size ?: 0
+                        keyFlowBaseProject = if (layer != null && !layer.locked && distinctTimes >= 2) project else null
+                        if (keyFlowBaseProject == null) keyFlowStatus.text = keyFlowInitialStatus(layer)
+                    }
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        finishKeyFlowGesture()
+                    }
+                })
+            }
+            addView(keyFlowSlider, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("R", 12f, muted, true))
+        }
+        addView(sliderRow)
+        keyFlowStatus = label(keyFlowInitialStatus(selectedLayer()), 10f, muted, false)
+        addView(keyFlowStatus)
+    }
+
+    private fun keyFlowInitialStatus(layer: EditorLayer?): String {
+        if (layer == null) return "Select a layer."
+        if (layer.locked) return "Unlock this layer to edit its keys."
+        val distinctTimes = layer.tracks.flatMap { it.keyframes }
+            .map { it.frame }.distinct().size
+        return when {
+            distinctTimes == 0 -> "Add transform keys to begin."
+            distinctTimes == 1 -> "Add a keyframe at another time."
+            else -> "0% · Original spacing"
+        }
+    }
+
+    private fun applyKeyFlowPreview(amount: Int) {
+        val base = keyFlowBaseProject ?: return
+        val id = selectedId ?: return
+        val originalLayer = base.layers.firstOrNull { it.id == id } ?: return
+        val changedLayer = runCatching {
+            KeyFlowDistribution.apply(originalLayer, amount, base.composition.durationFrames)
+        }.getOrElse {
+            project = base
+            keyFlowStatus.text = "Could not distribute: ${it.message ?: "invalid keyframe range"}"
+            refreshPreview()
+            return
+        }
+        project = base.copy(layers = base.layers.map { if (it.id == id) changedLayer else it })
+        keyFlowAmount = amount
+        keyFlowStatus.text = when {
+            amount == 0 -> "0% · Original spacing"
+            else -> "${kotlin.math.abs(amount)}% · ${if (amount > 0) "right" else "left"} distribution preview"
+        }
+        refreshPreview()
+    }
+
+    private fun finishKeyFlowGesture() {
+        val base = keyFlowBaseProject ?: return
+        if (project != base) {
+            history.commit(project)
+            keyFlowStatus.text = "${kotlin.math.abs(keyFlowAmount)}% applied · Undo once to restore"
+        } else {
+            keyFlowStatus.text = "Original spacing"
+        }
+        keyFlowBaseProject = null
+        keyFlowAmount = 0
+        if (::keyFlowSlider.isInitialized) keyFlowSlider.progress = 100
     }
 
     private fun transformPanel() = LinearLayout(this).apply {
@@ -358,15 +449,32 @@ class EditorActivity : Activity() {
         stopPlayback()
         super.onDestroy()
     }
-    private fun addOpacityKeyframe() {
+    private fun addTransformKeyframes() {
         val layer = selectedLayer() ?: return
-        val existing = layer.tracks.firstOrNull { it.property == "opacity" }
-            ?: PropertyTrack("opacity", emptyList())
-        val track = existing.upsert(Keyframe(playhead, layer.transform.opacity, Interpolation.EASE_IN_OUT))
-        updateLayer(layer.id) { current ->
-            current.copy(tracks = current.tracks.filterNot { it.property == "opacity" } + track)
+        if (layer.locked) {
+            Toast.makeText(this, "Unlock this layer before adding keyframes", Toast.LENGTH_SHORT).show()
+            return
         }
-        Toast.makeText(this, "Opacity keyframe added at frame $playhead", Toast.LENGTH_SHORT).show()
+        val t = layer.transform
+        val values = listOf(
+            "positionX" to t.position.x,
+            "positionY" to t.position.y,
+            "scaleX" to t.scale.x,
+            "scaleY" to t.scale.y,
+            "rotation" to t.rotation,
+            "opacity" to t.opacity
+        )
+        val tracks = layer.tracks.toMutableList()
+        values.forEach { (property, value) ->
+            val index = tracks.indexOfFirst { it.property == property }
+            val current = if (index >= 0) tracks[index] else PropertyTrack(property, emptyList())
+            val updated = current.upsert(Keyframe(playhead, value, Interpolation.EASE_IN_OUT))
+            if (index >= 0) tracks[index] = updated else tracks += updated
+        }
+        val updatedLayer = layer.copy(tracks = tracks)
+        commit(project.copy(layers = project.layers.map { if (it.id == layer.id) updatedLayer else it }))
+        refreshEditor()
+        Toast.makeText(this, "Transform keys added at frame $playhead", Toast.LENGTH_SHORT).show()
     }
 
     private fun commit(next: EditorProject) {
@@ -376,6 +484,7 @@ class EditorActivity : Activity() {
     }
 
     private fun applyHistoryState() {
+        keyFlowBaseProject = null
         project = history.current
         selectedId = project.selectedLayerId ?: project.layers.lastOrNull()?.id
         playhead = project.playheadFrame
@@ -390,7 +499,10 @@ class EditorActivity : Activity() {
     }
 
     override fun onPause() {
-        if (::history.isInitialized) saveProject(showToast = false)
+        if (::history.isInitialized) {
+            finishKeyFlowGesture()
+            saveProject(showToast = false)
+        }
         super.onPause()
     }
     private fun selectedLayer() = project.layers.firstOrNull { it.id == selectedId }
@@ -445,10 +557,11 @@ class EditorActivity : Activity() {
             markerPaint.strokeWidth = dp(2).toFloat()
             canvas.drawLine(0f, centerY, width.toFloat(), centerY, markerPaint)
             val last = (project.composition.durationFrames - 1).coerceAtLeast(1)
-            val track = selectedLayer()?.tracks?.firstOrNull { it.property == "opacity" }
+            val frames = selectedLayer()?.tracks?.flatMap { it.keyframes }
+                ?.map { it.frame }?.distinct().orEmpty()
             markerPaint.color = accent
-            track?.keyframes?.forEach { keyframe ->
-                val x = width * (keyframe.frame.toFloat() / last)
+            frames.forEach { frame ->
+                val x = width * (frame.toFloat() / last)
                 canvas.drawCircle(x, centerY, dp(4).toFloat(), markerPaint)
             }
             markerPaint.color = text
@@ -471,23 +584,30 @@ class EditorActivity : Activity() {
             canvas.drawRect(left, top, left + cw, top + ch, paint)
             project.layers.filter { it.visible }.forEach { layer ->
                 val t = layer.transform
-                val centerX = left + cw / 2f + t.position.x * scale
-                val centerY = top + ch / 2f + t.position.y * scale
+                fun animated(property: String, fallback: Float): Float =
+                    layer.tracks.firstOrNull { it.property == property }
+                        ?.valueAt(playhead.toFloat(), fallback) ?: fallback
+                val positionX = animated("positionX", t.position.x)
+                val positionY = animated("positionY", t.position.y)
+                val scaleX = animated("scaleX", t.scale.x)
+                val scaleY = animated("scaleY", t.scale.y)
+                val rotation = animated("rotation", t.rotation)
+                val animatedOpacity = animated("opacity", t.opacity)
+                val centerX = left + cw / 2f + positionX * scale
+                val centerY = top + ch / 2f + positionY * scale
                 val save = canvas.save()
-                canvas.rotate(t.rotation, centerX, centerY)
-                val animatedOpacity = layer.tracks.firstOrNull { it.property == "opacity" }
-                    ?.valueAt(playhead.toFloat(), t.opacity) ?: t.opacity
+                canvas.rotate(rotation, centerX, centerY)
                 val alpha = (animatedOpacity.coerceIn(0f, 1f) * 255).toInt()
                 paint.color = layer.fillArgb.toInt()
                 paint.alpha = alpha
                 val rect = RectF(
-                    centerX - 180f * scale * t.scale.x,
-                    centerY - 100f * scale * t.scale.y,
-                    centerX + 180f * scale * t.scale.x,
-                    centerY + 100f * scale * t.scale.y
+                    centerX - 180f * scale * scaleX,
+                    centerY - 100f * scale * scaleY,
+                    centerX + 180f * scale * scaleX,
+                    centerY + 100f * scale * scaleY
                 )
                 if (layer.kind == LayerKind.TEXT) {
-                    paint.textSize = 64f * scale * t.scale.y
+                    paint.textSize = 64f * scale * scaleY
                     canvas.drawText(layer.text, rect.left, centerY + paint.textSize / 3f, paint)
                 } else {
                     canvas.drawRoundRect(rect, 18f * scale, 18f * scale, paint)
