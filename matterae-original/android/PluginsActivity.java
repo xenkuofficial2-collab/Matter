@@ -457,6 +457,41 @@ public final class PluginsActivity extends Activity {
             }
         });
         inspector.addView(hitboxSpinner);
+
+        TextView modeGroupTitle=label("MODE  ·  COLLISION GROUP",10,0xffc99f8e);
+        modeGroupTitle.setTypeface(null,1);
+        LinearLayout.LayoutParams modeGroupTitleP=new LinearLayout.LayoutParams(-1,-2);
+        modeGroupTitleP.topMargin=dp(8);inspector.addView(modeGroupTitle,modeGroupTitleP);
+        LinearLayout layerSelectors=new LinearLayout(this);layerSelectors.setOrientation(0);
+        Spinner modes=new Spinner(this);layerModeControl=modes;
+        modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
+        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0){
+                    Body body=world.bodies.get(world.selected);body.mode=p;
+                    body.sleeping=(p==2);if(p==0)body.sleeping=false;
+                    if(p==3){body.sleeping=false;body.kinematicReleased=false;}
+                    persistLayerPhysics(body);world.liveSession=null;world.invalidate();
+                }
+            }
+        });
+        layerSelectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
+        Spinner groups=new Spinner(this);layerGroupControl=groups;
+        String[] gs={"No group","Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
+        groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
+        groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0){
+                    Body body=world.bodies.get(world.selected);body.group=p;persistLayerPhysics(body);
+                    world.liveSession=null;world.invalidate();
+                }
+            }
+        });
+        layerSelectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));
+        inspector.addView(layerSelectors);
         root.addView(inspector);
         syncLayerSettings();
 
@@ -589,14 +624,6 @@ public final class PluginsActivity extends Activity {
             if(!syncingWorldControls){world.showOutsideComp=value;world.invalidate();persistWorldSettings();}
         });
         physics.addView(showOutsideCompControl);
-        LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
-        Spinner modes=new Spinner(this);layerModeControl=modes;modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
-        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;if(p==3){body.sleeping=false;body.kinematicReleased=false;}persistLayerPhysics(body);world.liveSession=null;}}}});
-        selectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
-        Spinner groups=new Spinner(this);layerGroupControl=groups;String[] gs={"No group","Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
-        groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
-        groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.group=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.group=p;persistLayerPhysics(body);}world.liveSession=null;}}});
-        selectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));physics.addView(selectors);
         root.addView(physics);
         syncWorldSettings();
 
@@ -721,7 +748,12 @@ public final class PluginsActivity extends Activity {
             String bounds=layer.width>0&&layer.height>0
                     ?String.format(java.util.Locale.US,"%.0f × %.0f px",layer.width,layer.height)
                     :"size unknown";
-            String meta=layerModeName(mode)+"  ·  "+kind+"  ·  "+bounds;
+            String groupMeta=layerBody==null||layerBody.group==0?"No group":"Group "+layerBody.group;
+            String hitboxMeta=layerBody==null?"":(layerBody.alphaSilhouette
+                    ?"Alpha "+layerBody.alphaPieceCount+" parts"
+                    :new String[]{"Exact","Rectangle","Ellipse","Circle","Hull"}[Math.max(0,Math.min(4,layerBody.hitboxType))]);
+            String meta=layerModeName(mode)+"  ·  "+groupMeta+"  ·  "+kind+"  ·  "+bounds
+                    +(hitboxMeta.isEmpty()?"":"  ·  "+hitboxMeta);
             TextView subtitle=label(meta,9,0xff9eacbd);
             textCol.addView(title);textCol.addView(subtitle);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
@@ -763,7 +795,12 @@ public final class PluginsActivity extends Activity {
                 return;
             }
             Body body=world.bodies.get(world.selected);
-            layerSettingsSummary.setText(body.targetLayerName+"  ·  "+(body.physicsEnabled?"Included in simulation":"Reference only"));
+            String colliderInfo=body.alphaSilhouette
+                    ?"Alpha silhouette · "+body.alphaPieceCount+" convex pieces"
+                    :body.hitboxType==0&&body.shapePath!=null?"Native vector outline"
+                    :"Hitbox: "+new String[]{"Exact/alpha","Rectangle","Ellipse","Circle","Convex hull"}[Math.max(0,Math.min(4,body.hitboxType))];
+            layerSettingsSummary.setText(body.targetLayerName+"  ·  "+layerModeName(body.mode)
+                    +"  ·  "+(body.physicsEnabled?"Active":"Reference only")+"  ·  "+colliderInfo);
             layerWeightControl.setEnabled(true);layerWeightControl.setProgress(Math.max(10,Math.min(400,Math.round(body.weight*100f))));
             layerBounceControl.setEnabled(true);layerBounceControl.setProgress(Math.max(0,Math.min(100,Math.round(body.bounciness*100f))));
             layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(250,Math.round(body.airResistance*1000f))));
@@ -1503,6 +1540,7 @@ public final class PluginsActivity extends Activity {
                         status.setText(b.alphaSilhouette
                                 ?"Alpha silhouette · "+b.alphaPieceCount+" convex pieces · "+b.targetLayerName
                                 :"Opaque/unsupported alpha · rectangular fallback · "+b.targetLayerName);
+                        syncLayerSettings();
                     }
                 }
                 invalidate();
