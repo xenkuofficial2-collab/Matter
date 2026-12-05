@@ -1,0 +1,83 @@
+name: APK recovery analysis
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "recovered-apk/**"
+      - ".github/workflows/apk-recovery.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  decompile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out recovery workspace
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download pinned JADX release
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip \
+            --output /tmp/jadx.zip
+          mkdir -p /tmp/jadx
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          find /tmp/jadx -type f -path "*/bin/jadx" -print -quit | grep .
+
+      - name: Rebuild analysis input from extracted APK entries
+        run: |
+          test -f recovered-apk/classes.dex
+          test -f recovered-apk/classes2.dex
+          test -f recovered-apk/classes3.dex
+          test -f recovered-apk/classes4.dex
+          (cd recovered-apk && zip -q -r ../recovered-input.apk .)
+          unzip -tq recovered-input.apk
+
+      - name: Decompile APK and export resources
+        run: |
+          JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
+          chmod +x "$JADX"
+          "$JADX" --version
+          "$JADX" --deobf --show-bad-code --export-gradle \
+            -d analysis-output/jadx recovered-input.apk \
+            2>&1 | tee analysis-output/jadx.log
+        shell: bash
+
+      - name: Create recovery inventory
+        if: always()
+        run: |
+          mkdir -p analysis-output
+          {
+            echo "# Automated APK recovery inventory"
+            echo
+            echo "- Input: reconstructed ZIP from tracked recovered-apk entries"
+            echo "- DEX files:"
+            find recovered-apk -maxdepth 1 -name 'classes*.dex' -printf '  - %f (%s bytes)\n' | sort
+            echo
+            echo "- Native libraries:"
+            find recovered-apk/lib -type f 2>/dev/null | sort || true
+            echo
+            echo "- Model/assets:"
+            find recovered-apk/assets -type f 2>/dev/null | sort || true
+          } > analysis-output/INVENTORY.md
+
+      - name: Upload decompilation and inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-1.6.0-recovery-analysis
+          path: |
+            analysis-output/
+            recovered-input.apk
+          if-no-files-found: warn
+          compression-level: 1
+          retention-days: 30
