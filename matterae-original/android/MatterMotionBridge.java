@@ -69,6 +69,20 @@ public final class MatterMotionBridge {
         }
     }
 
+    public static List<String> selectedLayerIds() {
+        try {
+            Class<?> helper = Class.forName("com.ryn.keyflaw.clipboard.KeyflawPresetEffectsHelper");
+            Object result = helper.getMethod("getSelectedSheetLayers").invoke(null);
+            if (!(result instanceof List)) return Collections.emptyList();
+            List<String> ids = new ArrayList<>();
+            for (Object layer : (List<?>) result) {
+                String id = layer == null ? "" : callString(layer, "URJ8dKDdJ");
+                if (id.length() > 0) ids.add(id);
+            }
+            return ids;
+        } catch (Throwable ignored) { return Collections.emptyList(); }
+    }
+
     public static int selectedLayerCount() {
         return selectedLayerLabels().size();
     }
