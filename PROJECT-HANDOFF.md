@@ -1,6 +1,6 @@
 # Keyflaw / MatterAE project handoff
 
-Last updated: 2026-12-05 (build #53 Telegram/export batch; build #54 changes Android 12 compatibility strategy)
+Last updated: 2026-12-05 (Matter Motion deterministic animator-stack batch; Android 12 package work continues)
 
 ## Non-negotiable project rules
 - **Modify the existing recovered Keyflaw app in place. Do not create a replacement app, separate shell, or reconstructed editor.** Repackage/re-sign only as needed to deliver those modifications.
@@ -114,3 +114,11 @@ Workflow: `.github/workflows/original-apk-build.yml`
 - Build #54 changes targetSdk to 31 (Android 12) and signs with v1+v2 only, explicitly disabling v3/v3.1 and v4. This is a conservative Android 12 compatibility test; it is not yet device-confirmed.
 - Keep the package diagnosis first priority. Build #53 generated a fresh signing key per workflow run, so signatures differ between builds; this also prevents in-place updates across builds. Do not hide this limitation. A stable signing identity requires a persistent protected keystore.
 - Every implementation/workflow change must update this handoff and the relevant architecture/spec Markdown in the same batch.
+
+
+## Matter Motion animator-stack batch (commit 1e3f4d8)
+
+- Added three deterministic procedural animator layers to the existing Matter Motion body model: Float, Wiggle and Orbit. They can be toggled independently on the selected body and combined as a stack.
+- Animator phase is part of the body state and is copied into bake snapshots. The same fixed-step simulation applies the modifiers during preview, timeline seek and both bake paths; exported body metadata includes the animator bitmask.
+- This is an initial native procedural animator foundation, not the full MatterAE animator library. Remaining: per-animator parameter controls, keyframed animator parameters, remaining animator types, per-layer stack ordering/limits, and device verification.
+- Build validation is pending. Do not tell the user the new controls are in an APK until the workflow completes and the artifact is inspected.
