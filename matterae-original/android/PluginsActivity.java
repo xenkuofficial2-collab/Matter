@@ -56,8 +56,16 @@ public final class PluginsActivity extends Activity {
         TextView name=label("Matter Motion",19,0xffffffff);name.setTypeface(null,1);card.addView(name);
         card.addView(label("Physics-based motion editor · live preview · collision controls · keyframe export",13,0xffbac6d4));
         TextView meta=label("BUILT-IN  ·  v0.1.0  ·  ENABLED",11,0xff77d6ad);LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-1,-2);mp.topMargin=dp(8);card.addView(meta,mp);
-        card.addView(action("Open physics editor",this::physics));root.addView(card);
-        section("PLUGIN HOST");root.addView(label("Plugins are hosted separately from the core editor. The first plugin is built in; external code packages are not executed automatically.",13,0xffaab6c5));
+        android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
+        boolean enabled=prefs.getBoolean("matter-motion.enabled",true);
+        Switch toggle=new Switch(this);toggle.setText("Matter Motion enabled");toggle.setTextColor(0xffe6edf5);toggle.setChecked(enabled);
+        toggle.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("matter-motion.enabled",on).apply());
+        card.addView(toggle);
+        Button open=action("Open physics editor",this::physics);open.setEnabled(enabled);toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
+        card.addView(open);root.addView(card);
+        section("LIVE KEYFLAW PROJECT");
+        root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
+        section("PLUGIN HOST");root.addView(label("Built-in plugins use a versioned host bridge. External code packages are not executed automatically. Project selection is detected; native timeline writing is still being completed.",13,0xffaab6c5));
         root.addView(action("Back to Keyflaw",this::finish));
     }
     private void physics() {
@@ -82,12 +90,17 @@ public final class PluginsActivity extends Activity {
         try {
             double seconds=Double.parseDouble(duration.getText().toString().trim());
             if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds))throw new IllegalArgumentException("Enter a positive duration");
-            JSONObject data=world.bake(seconds);File dir=new File(getFilesDir(),"plugins/matter-motion");
+            JSONObject data=world.bake(seconds);
+            JSONArray selected=new JSONArray();
+            for(String layer: MatterMotionBridge.selectedLayerLabels()) selected.put(layer);
+            data.put("selectedKeyflawLayers",selected);
+            data.put("nativeProjectBake",false);
+            File dir=new File(getFilesDir(),"plugins/matter-motion");
             if(!dir.exists()&&!dir.mkdirs())throw new Exception("Cannot create output folder");
             File f=new File(dir,"motion-"+System.currentTimeMillis()+".kfphysics.json");
             FileOutputStream out=new FileOutputStream(f);out.write(data.toString().getBytes(StandardCharsets.UTF_8));out.close();
             status.setText("Exported "+data.getJSONArray("bodies").length()+" body tracks · "+f.getName());
-            Toast.makeText(this,"Keyframes saved in Keyflaw app storage",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Physics tracks saved. This export is not yet a native timeline bake.",Toast.LENGTH_LONG).show();
         } catch(Exception ex) { status.setText("Export failed: "+ex.getMessage()); }
     }
     @Override public void onBackPressed(){if(editor)home();else super.onBackPressed();}
