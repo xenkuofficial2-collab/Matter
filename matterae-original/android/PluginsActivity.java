@@ -70,6 +70,15 @@ public final class PluginsActivity extends Activity {
         Button open=action("Open physics editor",this::physics);open.setEnabled(enabled);
         toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
         card.addView(open);root.addView(card);
+        section("EXPORT QUALITY");
+        android.content.SharedPreferences exportPrefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
+        Switch qualitySwitch=new Switch(this);
+        qualitySwitch.setText("High-quality video export");
+        qualitySwitch.setTextColor(0xffe6edf5);
+        qualitySwitch.setChecked(exportPrefs.getBoolean("export.high_quality",false));
+        qualitySwitch.setOnCheckedChangeListener((v,on)->exportPrefs.edit().putBoolean("export.high_quality",on).apply());
+        root.addView(qualitySwitch);
+        root.addView(label("Raises H.264 export bitrate without changing composition resolution or frame rate. Files will be larger; encoder limits still apply.",12,0xffaab6c5));
         section("LIVE KEYFLAW PROJECT");
         root.addView(label(MatterMotionBridge.compositionSummary(),13,0xffaab6c5));
         root.addView(label(MatterMotionBridge.selectionSummary(),13,0xffaab6c5));
