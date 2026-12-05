@@ -206,6 +206,19 @@ public final class MatterMotionEngineSelfTest {
         sensorWake.stepFrame(1f / 60f);
         check(!sensorSleeper.sleeping, "sensor ENTER did not wake sleeping body");
 
+        // A source-animated Kinematic body has infinite mass while it follows
+        // its track, but still transfers contact impulses into Dynamic bodies.
+        MatterMotionEngine.World kinematicPush = new MatterMotionEngine.World(400, 200)
+                .settings(0f, 0f, 1f, .35f, .1f, .2f, 0f);
+        MatterMotionEngine.Body authoredMover = body("authored-mover", 50f, 100f, 10f, 10f, 3);
+        MatterMotionEngine.Body movable = body("movable", 85f, 100f, 10f, 10f, 0);
+        authoredMover.vx = 300f;
+        kinematicPush.addBody(authoredMover).addBody(movable);
+        for (int i = 0; i < 10; i++) kinematicPush.stepFrame(1f / 60f);
+        check(authoredMover.x > 90f, "kinematic authored body did not advance along its track velocity");
+        check(movable.x > 85f && movable.vx > 0f,
+                "kinematic body did not push a dynamic object through real contact response");
+
         MatterMotionEngine.World kinematic = new MatterMotionEngine.World(300, 200)
                 .settings(0f, 100f, 1f, .4f, .2f, .3f, .01f);
         MatterMotionEngine.Body dragged = body("dragged", 80, 80, 8, 8, 3);
@@ -218,6 +231,6 @@ public final class MatterMotionEngineSelfTest {
         kinematic.stepFrame(1f / 60f);
         check(dragged.y > before, "released kinematic body did not re-enter dynamic simulation");
 
-        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, joints, sensors, collision groups, sleep/wake, kinematic release)");
+        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, kinematic push/release, joints, sensors, collision groups, sleep/wake)");
     }
 }
