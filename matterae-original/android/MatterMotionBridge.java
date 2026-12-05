@@ -305,36 +305,26 @@ public final class MatterMotionBridge {
 
             String path="",text="";
             float width=0f,height=0f;
+            // Ask Keyflaw for the native intrinsic bounds first. This covers image,
+            // video, parametric/vector shapes, solids and text without guessing each
+            // content class's private width/height field layout.
+            try {
+                Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
+                width=boundsValue(bounds,"fzZ6OQ2f",0f);
+                height=boundsValue(bounds,"v1mQyGQ4",0f);
+            } catch(Throwable ignored) {}
+
             if(source!=null&&("lnLSu".equals(sourceClass)||"icoUM".equals(sourceClass))) {
                 // Both still and video models store the URI/path in v1mQyGQ4.
                 path=fieldString(source,"v1mQyGQ4");
-                width=fieldFloat(source,"cXGPd",0f);
-                height=fieldFloat(source,"JRlVn4f",0f);
-            } else if(source!=null&&"GSwVX".equals(sourceClass)) {
-                text=fieldString(source,"v1mQyGQ4");
-                float size=fieldFloat(source,"fzZ6OQ2f",28f);
-                width=Math.max(40f,text.length()*size*.55f);
-                height=Math.max(32f,size*1.35f);
-            } else if(source!=null&&"U1bO46f".equals(sourceClass)) {
-                // Parametric shapes (Circle, Rectangle, etc.) store their exact
-                // authored bounds in width=l5z18uwsb and height=vrK4gU.
-                width=fieldFloat(source,"l5z18uwsb",0f);
-                height=fieldFloat(source,"vrK4gU",0f);
-            } else if(source!=null&&"sqNQyj4".equals(sourceClass)) {
-                // Custom vector paths store native canvas dimensions in v1mQyGQ4/cXGPd.
-                width=fieldFloat(source,"v1mQyGQ4",0f);
-                height=fieldFloat(source,"cXGPd",0f);
-            } else if(source!=null&&"iiIXfGJZC".equals(sourceClass)) {
-                // SOLID source uses width=v1mQyGQ4 and height=cXGPd.
-                width=fieldFloat(source,"v1mQyGQ4",0f);
-                height=fieldFloat(source,"cXGPd",0f);
+                if(width<=0f)width=fieldFloat(source,"cXGPd",0f);
+                if(height<=0f)height=fieldFloat(source,"JRlVn4f",0f);
+            } else if(source!=null&&"DuKQPd".equals(sourceClass)) {
+                // DuKQPd is the native Text model. GSwVX is Camera, not Text.
+                text=fieldString(source,"fzZ6OQ2f");
+                if(width<=0f)width=fieldFloat(source,"CndAFIXdM",0f);
+                if(height<=0f)height=fieldFloat(source,"KUafst",0f);
             }
-
-            try {
-                Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
-                if(width<=0)width=boundsValue(bounds,"fzZ6OQ2f",width);
-                if(height<=0)height=boundsValue(bounds,"v1mQyGQ4",height);
-            } catch(Throwable ignored) {}
 
             Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
             if(shapePath!=null) {
@@ -508,7 +498,8 @@ public final class MatterMotionBridge {
 
         Class<?> keyClass=keys.getClass(), transformClass=transforms.getClass();
         Class<?> keyPropClass=Class.forName("rCEYVi"), transformPropClass=Class.forName("oFFN83ek");
-        Class<?> keyframeClass=Class.forName("LC9ptsmgBM");
+        // Class.forName uses the binary name without the leading/trailing DEX L/;.
+        Class<?> keyframeClass=Class.forName("C9ptsmgBM");
         Class<?> timeCurveClass=Class.forName("vTq2mn");
         Class<?> controlClass=Class.forName("gvH0zs4");
         Class<?> interpolationClass=Class.forName("EOvXX");
