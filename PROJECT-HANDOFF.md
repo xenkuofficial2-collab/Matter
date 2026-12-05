@@ -122,3 +122,6 @@ Workflow: `.github/workflows/original-apk-build.yml`
 - Animator phase is part of the body state and is copied into bake snapshots. The same fixed-step simulation applies the modifiers during preview, timeline seek and both bake paths; exported body metadata includes the animator bitmask.
 - This is an initial native procedural animator foundation, not the full MatterAE animator library. Remaining: per-animator parameter controls, keyframed animator parameters, remaining animator types, per-layer stack ordering/limits, and device verification.
 - Build validation is pending. Do not tell the user the new controls are in an APK until the workflow completes and the artifact is inspected.
+
+
+Build trigger note: after the documentation commit for the animator batch, run a single consolidated build and wait for completion before making further pushes, because the workflow concurrency group cancels older in-progress runs on every new main-branch push.
