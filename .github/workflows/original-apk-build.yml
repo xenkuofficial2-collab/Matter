@@ -160,6 +160,13 @@ jobs:
               raise SystemExit("Expected More Tools menu row text not found")
           m = m.replace("More tools by Ryn", "Plugins", 1)
           m = m.replace("Open @depthmapmobile on Telegram", "Open the native plugin hub", 1)
+          # Move the plugin entry out of Settings: Plugins is now reachable from
+          # the editor's own More pill, leaving the Settings page for app settings.
+          plugin_start = m.find('    const-string v8, "Plugins"')
+          effect_start = m.find('    const-string v8, "Effect Suites"', plugin_start)
+          if plugin_start < 0 or effect_start < 0:
+              raise SystemExit("Could not isolate the Plugins row in Settings")
+          m = m[:plugin_start] + m[effect_start:]
           menu.write_text(m, encoding="utf-8")
 
           # Suppress the first-launch Telegram promotion without changing
@@ -217,7 +224,11 @@ jobs:
               "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
               "    move-object/16 v280, v19",
               "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
+              "    move-object/16 v280, v3",
+              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->installEditorMoreEntry(Ljava/lang/Object;)V",
           ])
+          # The Compose editor Context is v3 at this hook point. Install the
+          # More pill into the editor content root; it opens the extensible Plugins menu.
           if bind_call not in hs:
               raise SystemExit("Main editor live-reference bind call not found in WHNQv")
           # Use four newly allocated local registers. The prior injection reused v13,
