@@ -1,6 +1,6 @@
 # MatterAE-inspired plugin for Keyflaw
 
-Status: specification / implementation plan. This is not yet implemented.
+Status: active implementation, not feature-complete. See the implemented foundation and remaining work below.
 
 ## Product goal
 
@@ -96,3 +96,15 @@ The first plugin is implemented as a native Keyflaw-integrated MatterAE-inspired
 ## Implemented animator foundation (2026-12-05)
 
 Matter Motion now includes three independently toggleable, stackable procedural motion layers on a selected body: Float, Wiggle and Orbit. They share the deterministic 60 Hz simulation path, so preview and bake use the same motion modifiers. Animator state is included in body snapshots and interchange metadata. This does not yet satisfy the complete animator-stack goal: editable parameters, parameter keyframes, ordering/priority controls, additional MatterAE animator types and device validation remain required.
+
+
+## Implemented first-party foundation (2026-12-05)
+
+This is an evolving implementation, not yet feature-complete. The following are present in the current source:
+- In-editor More popup entry that opens the native plugin hub.
+- Rounded Matter Motion UI with live project layer discovery/selection and a labelled physics-handle preview (not yet a full compositor view of original layer artwork).
+- Deterministic 60 Hz 2D simulation, dynamic/static/sleeping/kinematic/inactive modes, collision groups, sensors, distance link, and Float/Wiggle/Orbit procedural modifiers.
+- Native X/Y/rotation keyframe bake with plugin-level rollback, now using interpolation-error-based smart key reduction after full-rate simulation.
+- Streamed JSON interchange export retained as an advanced/legacy path.
+
+Still not complete: actual visual rendering of layer assets in the plugin viewport, polygon/silhouette hitboxes, robust collisions/constraints, kinematic release from authored motion, full animator catalogue and parameters, editable physics-parameter timelines, Shape Studio, event sensors, zoom/fit, project-persistent undo, and full save/reopen/device validation. Do not describe the plugin as complete until those items are implemented and tested.
