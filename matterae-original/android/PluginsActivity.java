@@ -34,7 +34,6 @@ public final class PluginsActivity extends Activity {
     private LinearLayout root;
     private PhysicsView world;
     private TextView status;
-    private EditText duration;
     private boolean editor;
     private volatile Thread exportThread;
     private volatile Thread nativeBakeThread;
@@ -192,9 +191,11 @@ public final class PluginsActivity extends Activity {
         // If it doesn't map to the actual timeline models, show the composition's layers.
         if(activeLayerIds.isEmpty()) for(MatterMotionBridge.ProjectLayer layer:projectLayers) activeLayerIds.add(layer.id);
 
-        page("Matter Motion","Live composition preview · select the layers you want to simulate.");
+        page("Matter Motion","Physics viewport · select real composition layers to simulate.");
         LinearLayout stage=panel();
-        TextView stageTitle=label("LIVE MOTION PREVIEW",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
+        TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
+        TextView viewportNote=label("This is a physics workspace, not Keyflaw's native compositor. Masks, effects, blend modes and animated media are not faithfully rendered here.",10,0xffaeb9c8);
+        LinearLayout.LayoutParams viewportNoteP=new LinearLayout.LayoutParams(-1,-2);viewportNoteP.topMargin=dp(4);stage.addView(viewportNote,viewportNoteP);
         world=new PhysicsView(this);
         // The preview is a mirror of the full composition. Layer toggles control
         // physics participation, not whether the original artwork is visible.
@@ -240,7 +241,8 @@ public final class PluginsActivity extends Activity {
         playback.addView(timeline);
         LinearLayout playRow=new LinearLayout(this);playRow.setOrientation(0);
         playRow.addView(action("Play / pause",()->{world.running=!world.running;status.setText(world.running?"Playing":"Paused");world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        playRow.addView(action("Reset",()->{world.reset();status.setText("Preview reset");}),new LinearLayout.LayoutParams(0,-2,1));
+        playRow.addView(action("Reset",()->{world.reset();status.setText("Physics reset");}),new LinearLayout.LayoutParams(0,-2,1));
+        playRow.addView(action("Hand tool: off",()->{world.handToolEnabled=!world.handToolEnabled;status.setText(world.handToolEnabled?"Hand tool on · drag selected objects":"Hand tool off · tap to select layers");}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(playRow);
         playback.addView(playRow);
         status=label("Ready · select one or more project layers",12,0xffb8c3d1);
@@ -310,17 +312,16 @@ public final class PluginsActivity extends Activity {
         selectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));physics.addView(selectors);
         root.addView(physics);
 
-        section("PRE-COMPOSE");
+        section("BAKE MOTION");
         LinearLayout bake=panel();
-        bake.addView(label("Pre-compose the selected layers into one collapsed Keyflaw group. Every composition-frame key is kept inside the group.",12,0xffb8c3d1));
-        duration=new EditText(this);duration.setSingleLine(true);
-        duration.setText(String.format(java.util.Locale.US,"%.2f",MatterMotionBridge.compositionDurationSeconds()));
-        duration.setTextColor(0xffffffff);duration.setHint("Duration in seconds");duration.setInputType(8194);
-        duration.setBackground(rounded(0xff101722,18,0xff38475d));duration.setPadding(dp(14),dp(10),dp(14),dp(10));
-        LinearLayout.LayoutParams dpParams=new LinearLayout.LayoutParams(-1,dp(48));dpParams.topMargin=dp(10);bake.addView(duration,dpParams);
+        double inferredDuration=MatterMotionBridge.compositionDurationSeconds();
+        int bakeFps=Math.max(1,MatterMotionBridge.compositionFps());
+        int bakeFrames=Math.max(1,(int)Math.ceil(inferredDuration*bakeFps));
+        bake.addView(label("Bake simulated X/Y motion onto the original selected layers. The range is automatic; no manual seconds field and no fake Scene pre-compose.",12,0xffb8c3d1));
+        bake.addView(label("Frame 0–"+bakeFrames+" · "+bakeFps+" fps · estimated from layer out-points",10,0xffd2a18e));
         undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
         LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
-        bakeRow.addView(action("Pre-compose",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
+        bakeRow.addView(action("Bake motion",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
         bakeRow.addView(action("Cancel",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(bakeRow);
         bake.addView(bakeRow);
@@ -464,8 +465,8 @@ public final class PluginsActivity extends Activity {
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
         if(exportThread!=null&&exportThread.isAlive()){status.setText("A bake is already running");return;}
         try {
-            final double seconds=Double.parseDouble(duration.getText().toString().trim());
-            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
+            final double seconds=MatterMotionBridge.compositionDurationSeconds();
+            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*60.0>Integer.MAX_VALUE)throw new IllegalArgumentException("Composition duration could not be estimated safely");
             final File dir=new File(getFilesDir(),"plugins/matter-motion");
             if(!dir.exists()&&!dir.mkdirs())throw new Exception("Cannot create output folder");
             final String stamp=String.valueOf(System.currentTimeMillis());
@@ -500,29 +501,41 @@ public final class PluginsActivity extends Activity {
         } catch(Exception ex) { status.setText("Export failed: "+ex.getMessage()); }
     }
     private void bakeNative() {
-        if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A native bake is already running");return;}
-        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous pre-compose before creating another");return;}
+        if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A bake is already running");return;}
+        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous bake before creating another");return;}
         try {
             final List<String> selected=world.targetLayerIds();
             final int count=selected.size();
-            if(count==0)throw new IllegalStateException("Choose actual project layers above before baking");
+            if(count==0)throw new IllegalStateException("Select at least one measurable project layer before baking");
             final int compWidth=MatterMotionBridge.compositionWidth(),compHeight=MatterMotionBridge.compositionHeight();
             final int fps=Math.max(1,MatterMotionBridge.compositionFps());
             if(compWidth<=0||compHeight<=0)throw new IllegalStateException("Active composition dimensions are unavailable");
-            final double seconds=Double.parseDouble(duration.getText().toString().trim());
-            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*fps>Integer.MAX_VALUE)throw new IllegalArgumentException("Enter a valid positive duration");
-            final int frames=(int)Math.ceil(seconds*fps),samples=frames+1;
-            long estimate=(long)samples*count*16L;
+            final double seconds=MatterMotionBridge.compositionDurationSeconds();
+            if(!(seconds>0)||Double.isInfinite(seconds)||Double.isNaN(seconds)||seconds*fps>Integer.MAX_VALUE)
+                throw new IllegalArgumentException("Composition frame range could not be estimated safely");
+            final int frames=Math.max(1,(int)Math.ceil(seconds*fps)),samples=frames+1;
+            long estimate;
+            try { estimate=Math.multiplyExact(Math.multiplyExact((long)samples,(long)count),320L); }
+            catch(ArithmeticException overflow){throw new IllegalStateException("Bake is too large for this device's memory limit");}
             Runtime runtime=Runtime.getRuntime();
             long available=runtime.maxMemory()-runtime.totalMemory()+runtime.freeMemory();
-            if(estimate>available/2L)throw new IllegalStateException("Full-frame bake needs more memory than is safely available. Try fewer layers or a shorter duration.");
+            if(estimate>available/3L)throw new IllegalStateException("Bake needs more memory than is safely available. Reduce the number of selected layers.");
             world.reset();world.running=false;
             final List<Body> initial=world.copyActiveBodies();
             final float g=world.gravity,e=world.bounce,linkDistance=world.linkDistance;
             final boolean linked=world.linkEnabled;
             final String[] layerIds=selected.toArray(new String[0]);
+            final long[] inPoints=new long[count],outPoints=new long[count];
+            Map<String,Body> bodyById=new HashMap<>();
+            for(Body body:initial)bodyById.put(body.targetLayerId,body);
+            for(int i=0;i<count;i++){
+                Body body=bodyById.get(layerIds[i]);
+                if(body==null)throw new IllegalStateException("Selected layer has no physics body: "+layerIds[i]);
+                inPoints[i]=body.inPointMs;
+                outPoints[i]=body.outPointMs;
+            }
             cancelExport=false;
-            status.setText("Simulating every composition frame · "+fps+" fps");
+            status.setText("Simulating "+samples+" frames at "+fps+" fps");
             nativeBakeThread=new Thread(()->{
                 try {
                     long[] times=new long[samples];
@@ -530,34 +543,39 @@ public final class PluginsActivity extends Activity {
                     List<Body> state=new ArrayList<>();for(Body body:initial)state.add(body.copy());
                     for(int frame=0;frame<samples;frame++) {
                         if(cancelExport)throw new Exception("Bake cancelled");
-                        times[frame]=Math.round(frame*1000.0/fps);
+                        long atMs=Math.round(frame*1000.0/fps);
+                        times[frame]=atMs;
                         for(int body=0;body<count;body++) {
-                            // Motion is simulated and stored in composition pixel space.
                             Body sample=state.get(body);
-                            // Keyflaw stores layer position at the native top-left/anchor
-                            // origin. Convert the physics visual centre back to that origin.
                             xs[body][frame]=sample.x-sample.nativeOffsetX;
                             ys[body][frame]=sample.y-sample.nativeOffsetY;
                         }
                         if(frame<frames)world.simulateStep(state,1f/fps,compWidth,compHeight,compHeight,g,e,linked,linkDistance);
-                        if(frame%Math.max(1,fps*2)==0){final int current=frame;runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+current+" / "+frames);});}
+                        if(frame%Math.max(1,fps*2)==0){
+                            final int current=frame;
+                            runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+current+" / "+frames);});
+                        }
                     }
                     if(cancelExport)throw new Exception("Bake cancelled");
                     runOnUiThread(()->{
                         if(cancelExport){status.setText("Bake cancelled");return;}
                         try {
-                            int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys);
-                            status.setText("Pre-composed "+baked+" layer(s) · "+samples+" keys per layer at "+fps+" fps");
+                            int baked=MatterMotionBridge.bakeNative(layerIds,times,xs,ys,inPoints,outPoints);
+                            status.setText("Baked motion onto "+baked+" original layer(s) · "+fps+" fps");
                             if(undoNativeButton!=null)undoNativeButton.setEnabled(true);
-                            Toast.makeText(this,"Matter Motion group created. Open it in the timeline to inspect every original layer and frame key.",Toast.LENGTH_LONG).show();
-                        } catch(Exception ex) { status.setText("Bake/pre-compose failed: "+ex.getMessage()); }
+                            Toast.makeText(this,"Motion keys written to the original layers. No Scene/group was created.",Toast.LENGTH_LONG).show();
+                        } catch(Exception ex) {
+                            status.setText("Bake failed: "+ex.getMessage());
+                        }
                     });
-                } catch(Exception ex) {
-                    runOnUiThread(()->status.setText(cancelExport?"Bake cancelled":"Native bake failed: "+ex.getMessage()));
+                } catch(Throwable ex) {
+                    runOnUiThread(()->status.setText(cancelExport?"Bake cancelled":"Bake failed: "+ex.getMessage()));
                 }
             },"MatterMotionNativeBake");
             nativeBakeThread.start();
-        } catch(Exception ex) { status.setText("Native bake unavailable: "+ex.getMessage()); }
+        } catch(Throwable ex) {
+            status.setText("Bake unavailable: "+ex.getMessage());
+        }
     }
 
     private void undoNative() {
@@ -579,6 +597,7 @@ public final class PluginsActivity extends Activity {
         // Offset between Keyflaw's native top-left/anchor translation and the
         // visual centre used by the physics solver.
         float nativeOffsetX,nativeOffsetY;
+        long inPointMs,outPointMs;
         float[] localPolygon;
         boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true;
         int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
@@ -591,7 +610,7 @@ public final class PluginsActivity extends Activity {
         Body copy() {
             Body b=new Body(x,y,halfW,halfH,group);
             b.vx=vx;b.vy=vy;b.r=r;b.sx=sx;b.sy=sy;b.rotation=rotation;b.mode=mode;
-            b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
+            b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;b.inPointMs=inPointMs;b.outPointMs=outPointMs;
             b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;b.physicsEnabled=physicsEnabled;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
@@ -607,7 +626,7 @@ public final class PluginsActivity extends Activity {
         final int compW=Math.max(1,MatterMotionBridge.compositionWidth());
         final int compH=Math.max(1,MatterMotionBridge.compositionHeight());
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
-        boolean running=true,linkEnabled=false,dragging=false;
+        boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
         float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
         boolean showMarkers=true;
         int mode=0,group=1,selected=-1;
@@ -646,7 +665,7 @@ public final class PluginsActivity extends Activity {
                 float centerX=originX+offsetX,centerY=originY+offsetY;
                 Body body=new Body(centerX,centerY,width*.5f,height*.5f,1);
                 body.targetLayerId=layer.id;body.targetLayerName=layer.name;body.displayText=layer.textContent;body.rotation=layer.rotation;
-                body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;body.sx=centerX;body.sy=centerY;
+                body.nativeOffsetX=offsetX;body.nativeOffsetY=offsetY;body.inPointMs=Math.max(0L,layer.inPointMs);body.outPointMs=Math.max(0L,layer.outPointMs);body.sx=centerX;body.sy=centerY;
                 body.flipX=sx<0f;body.flipY=sy<0f;body.fillColor=layer.fillColor;
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
@@ -935,6 +954,19 @@ public final class PluginsActivity extends Activity {
                 }
             }
             if(linked&&state.size()>1){Body a=state.get(0),b=state.get(1);float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.sqrt(dx*dx+dy*dy);if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;if(!(a.mode==1||a.mode==2||a.mode==4)){a.x+=nx*correction;a.y+=ny*correction;}if(!(b.mode==1||b.mode==2||b.mode==4)){b.x-=nx*correction;b.y-=ny*correction;}}}
+            // Collision correction and distance constraints can push a body back
+            // through an edge after the first wall pass. Clamp once more at the end
+            // of every solver step so no baked sample can leave composition bounds.
+            for(Body b:state) {
+                if(!b.physicsEnabled||b.mode==4)continue;
+                float ex=rotatedExtentX(b),ey=rotatedExtentY(b);
+                float minX=Math.min(ex,width*.5f),maxX=Math.max(width-ex,width*.5f);
+                float minY=Math.min(ey,height*.5f),maxY=Math.max(height-ey,height*.5f);
+                if(b.x<minX){b.x=minX;if(b.vx<0)b.vx=Math.abs(b.vx)*bounce;}
+                if(b.x>maxX){b.x=maxX;if(b.vx>0)b.vx=-Math.abs(b.vx)*bounce;}
+                if(b.y<minY){b.y=minY;if(b.vy<0)b.vy=Math.abs(b.vy)*bounce;}
+                if(b.y>maxY){b.y=maxY;if(b.vy>0)b.vy=-Math.abs(b.vy)*bounce;}
+            }
         }
 
         void step(float dt,float width,float floor){simulateStep(bodies,dt,width,compH,floor,gravity,bounce,linkEnabled,linkDistance);time+=dt;}
@@ -964,7 +996,10 @@ public final class PluginsActivity extends Activity {
                 float px=(sx-fitLeft)/Math.max(.0001f,fitScale),py=(sy-fitTop)/Math.max(.0001f,fitScale);
                 selected=-1;float best=Float.MAX_VALUE;
                 for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float dx=b.x-px,dy=b.y-py;if(Math.abs(dx)<=b.halfW+dp(10)/fitScale&&Math.abs(dy)<=b.halfH+dp(10)/fitScale){float d=dx*dx+dy*dy;if(d<best){best=d;selected=i;}}}
-                if(selected>=0){dragging=true;dragLastX=px;dragLastY=py;dragLastTime=System.nanoTime();status.setText(selectedSummary());invalidate();}
+                if(selected>=0){
+                    if(handToolEnabled){dragging=true;dragLastX=px;dragLastY=py;dragLastTime=System.nanoTime();}
+                    status.setText(selectedSummary());invalidate();
+                }
                 return true;
             }
             if(e.getAction()==android.view.MotionEvent.ACTION_MOVE&&dragging&&selected>=0){
