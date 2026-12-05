@@ -550,7 +550,7 @@ public final class PluginsActivity extends Activity {
                             xs[body][frame]=sample.x-sample.nativeOffsetX;
                             ys[body][frame]=sample.y-sample.nativeOffsetY;
                         }
-                        if(frame<frames)world.simulateStep(state,1f/fps,compWidth,compHeight,compHeight,g,e,linked,linkDistance);
+                        if(frame<frames)world.simulateStep(state,1f/fps,compWidth,compHeight,compHeight,g,e,linked,linkDistance,atMs);
                         if(frame%Math.max(1,fps*2)==0){
                             final int current=frame;
                             runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+current+" / "+frames);});
@@ -796,7 +796,7 @@ public final class PluginsActivity extends Activity {
 
         void previewAtFrame(int frame) {
             reset();running=false;
-            for(int i=0;i<frame;i++)simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance);
+            for(int i=0;i<frame;i++)simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance,Math.round(i*1000.0/fps));
             time=frame/(double)fps;invalidate();
         }
 
@@ -811,7 +811,7 @@ public final class PluginsActivity extends Activity {
             p.setColor(0xffd29e88);p.setStrokeWidth(dp(2));canvas.drawLine(fitLeft,groundY,fitLeft+fitWidth,groundY,p);
             if(running) {
                 long now=System.nanoTime();if(last!=0)acc+=Math.min(.05,(now-last)/1e9);last=now;int steps=0;
-                while(acc>=1.0/fps&&steps++<8){simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance);time+=1.0/fps;acc-=1.0/fps;}
+                while(acc>=1.0/fps&&steps++<8){simulateStep(bodies,1f/fps,compW,compH,compH,gravity,bounce,linkEnabled,linkDistance,Math.round(time*1000.0));time+=1.0/fps;acc-=1.0/fps;}
                 postInvalidateOnAnimation();
             } else last=0;
 
@@ -896,13 +896,22 @@ public final class PluginsActivity extends Activity {
         void toggleAnimator(int bit){if(selected>=0&&selected<bodies.size()){Body b=bodies.get(selected);b.animatorMask^=bit;invalidate();}}
         String animatorSummary(){if(selected<0)return "Select a layer first";int m=bodies.get(selected).animatorMask;StringBuilder out=new StringBuilder("Animator stack: ");if(m==0)return out.append("none").toString();if((m&1)!=0)out.append("Float ");if((m&2)!=0)out.append("Wiggle ");if((m&4)!=0)out.append("Orbit ");return out.toString().trim();}
 
+        private boolean layerActiveAt(Body body,long atMs) {
+            if(atMs<Math.max(0L,body.inPointMs))return false;
+            return body.outPointMs<=0L||atMs<=body.outPointMs;
+        }
+
         void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance) {
+            simulateStep(state,dt,width,height,floor,gravity,bounce,linked,linkDistance,Math.round(time*1000.0));
+        }
+
+        void simulateStep(List<Body> state,float dt,float width,float height,float floor,float gravity,float bounce,boolean linked,float linkDistance,long atMs) {
             float scaledDt=dt*Math.max(.05f,Math.min(3f,timeScale));
             float drag=(float)Math.pow(Math.max(.001f,1f-airFriction),scaledDt*60f);
             float gx=(gravityX+windX)*gravityScale,gy=(gravity+windY)*gravityScale;
             for(Body b:state) {
                 b.collided=false;
-                if(!b.physicsEnabled)continue;
+                if(!b.physicsEnabled||!layerActiveAt(b,atMs))continue;
                 b.animatorTime+=scaledDt;
                 if(b.mode==1||b.mode==2||b.mode==4)continue;
                 float animatorStrength=Math.max(Math.abs(gx),Math.abs(gy));
@@ -919,7 +928,7 @@ public final class PluginsActivity extends Activity {
             }
             for(int i=0;i<state.size();i++)for(int j=i+1;j<state.size();j++) {
                 Body a=state.get(i),b=state.get(j);
-                if(!a.physicsEnabled||!b.physicsEnabled||a.group!=b.group||a.mode==4||b.mode==4)continue;
+                if(!a.physicsEnabled||!b.physicsEnabled||!layerActiveAt(a,atMs)||!layerActiveAt(b,atMs)||a.group!=b.group||a.mode==4||b.mode==4)continue;
                 float[] manifold=satCollision(a,b);
                 if(manifold==null)continue;
                 a.collided=true;b.collided=true;
@@ -953,12 +962,21 @@ public final class PluginsActivity extends Activity {
                     }
                 }
             }
-            if(linked&&state.size()>1){Body a=state.get(0),b=state.get(1);float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.sqrt(dx*dx+dy*dy);if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;if(!(a.mode==1||a.mode==2||a.mode==4)){a.x+=nx*correction;a.y+=ny*correction;}if(!(b.mode==1||b.mode==2||b.mode==4)){b.x-=nx*correction;b.y-=ny*correction;}}}
+            if(linked&&state.size()>1){
+                Body a=state.get(0),b=state.get(1);
+                if(layerActiveAt(a,atMs)&&layerActiveAt(b,atMs)) {
+                    float dx=b.x-a.x,dy=b.y-a.y,d=(float)Math.sqrt(dx*dx+dy*dy);
+                    if(d>0){float error=d-linkDistance,nx=dx/d,ny=dy/d,correction=error*.5f;
+                        if(!(a.mode==1||a.mode==2||a.mode==4)){a.x+=nx*correction;a.y+=ny*correction;}
+                        if(!(b.mode==1||b.mode==2||b.mode==4)){b.x-=nx*correction;b.y-=ny*correction;}
+                    }
+                }
+            }
             // Collision correction and distance constraints can push a body back
             // through an edge after the first wall pass. Clamp once more at the end
             // of every solver step so no baked sample can leave composition bounds.
             for(Body b:state) {
-                if(!b.physicsEnabled||b.mode==4)continue;
+                if(!b.physicsEnabled||!layerActiveAt(b,atMs)||b.mode==4)continue;
                 float ex=rotatedExtentX(b),ey=rotatedExtentY(b);
                 float minX=Math.min(ex,width*.5f),maxX=Math.max(width-ex,width*.5f);
                 float minY=Math.min(ey,height*.5f),maxY=Math.max(height-ey,height*.5f);
