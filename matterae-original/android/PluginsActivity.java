@@ -40,11 +40,11 @@ public final class PluginsActivity extends Activity {
     private volatile boolean cancelExport;
     private Button undoNativeButton;
     private SeekBar gravityYControl,gravityXControl,bounceControl,frictionControl,airControl,timeScaleControl;
-    private SeekBar gravityScaleControl,staticFrictionControl,windXControl,windYControl;
+    private SeekBar gravityScaleControl,staticFrictionControl,windXControl,windYControl,sleepThresholdControl;
     private LinearLayout layerRows;
     private TextView layerCountLabel;
     private TextView layerSettingsSummary;
-    private SeekBar layerWeightControl, layerBounceControl, layerAirControl;
+    private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
     private boolean syncingLayerControls;
     private List<MatterMotionBridge.ProjectLayer> projectLayers = new ArrayList<>();
@@ -93,6 +93,61 @@ public final class PluginsActivity extends Activity {
             child.setLayoutParams(lp);
         }
     }
+    private void restoreWorldSettings() {
+        if(world==null)return;
+        android.content.SharedPreferences p=getSharedPreferences("matter-motion.world-settings",MODE_PRIVATE);
+        world.gravity=p.getFloat("gravityY",world.gravity);
+        world.gravityX=p.getFloat("gravityX",world.gravityX);
+        world.gravityScale=p.getFloat("gravityScale",world.gravityScale);
+        world.windX=p.getFloat("windX",world.windX);world.windY=p.getFloat("windY",world.windY);
+        world.bounce=p.getFloat("bounce",world.bounce);world.friction=p.getFloat("friction",world.friction);
+        world.staticFriction=p.getFloat("staticFriction",world.staticFriction);
+        world.airFriction=p.getFloat("airFriction",world.airFriction);
+        world.timeScale=p.getFloat("timeScale",world.timeScale);
+        world.sleepThreshold=p.getFloat("sleepThreshold",world.sleepThreshold);
+    }
+    private void persistWorldSettings() {
+        if(world==null)return;
+        getSharedPreferences("matter-motion.world-settings",MODE_PRIVATE).edit()
+                .putFloat("gravityY",world.gravity).putFloat("gravityX",world.gravityX)
+                .putFloat("gravityScale",world.gravityScale).putFloat("windX",world.windX).putFloat("windY",world.windY)
+                .putFloat("bounce",world.bounce).putFloat("friction",world.friction)
+                .putFloat("staticFriction",world.staticFriction).putFloat("airFriction",world.airFriction)
+                .putFloat("timeScale",world.timeScale).putFloat("sleepThreshold",world.sleepThreshold).apply();
+    }
+    private void applyWorldPreset(String name) {
+        if(world==null)return;
+        world.applyPreset(name);persistWorldSettings();syncWorldSettings();
+    }
+    private void restoreLayerPhysics(Body body) {
+        if(body==null||body.targetLayerId==null)return;
+        android.content.SharedPreferences p=getSharedPreferences("matter-motion.layer-physics",MODE_PRIVATE);
+        String key="layer."+body.targetLayerId+".";
+        body.weight=p.getFloat(key+"weight",body.weight);
+        body.bounciness=p.getFloat(key+"bounciness",body.bounciness);
+        body.frictionFactor=p.getFloat(key+"friction",body.frictionFactor);
+        body.airResistance=p.getFloat(key+"airResistance",body.airResistance);
+        body.mode=p.getInt(key+"mode",body.mode);
+        body.group=p.getInt(key+"group",body.group);
+        body.sensor=p.getBoolean(key+"sensor",body.sensor);
+        body.animatorMask=p.getInt(key+"animatorMask",body.animatorMask);
+        body.animatorAmplitude=p.getFloat(key+"animatorAmplitude",body.animatorAmplitude);
+        body.animatorFrequency=p.getFloat(key+"animatorFrequency",body.animatorFrequency);
+        body.sleeping=body.mode==2||p.getBoolean(key+"sleeping",body.sleeping);
+    }
+    private void persistLayerPhysics(Body body) {
+        if(body==null||body.targetLayerId==null)return;
+        String key="layer."+body.targetLayerId+".";
+        getSharedPreferences("matter-motion.layer-physics",MODE_PRIVATE).edit()
+                .putFloat(key+"weight",body.weight).putFloat(key+"bounciness",body.bounciness)
+                .putFloat(key+"friction",body.frictionFactor).putFloat(key+"airResistance",body.airResistance)
+                .putInt(key+"mode",body.mode).putInt(key+"group",body.group)
+                .putBoolean(key+"sensor",body.sensor).putInt(key+"animatorMask",body.animatorMask)
+                .putFloat(key+"animatorAmplitude",body.animatorAmplitude)
+                .putFloat(key+"animatorFrequency",body.animatorFrequency)
+                .putBoolean(key+"sleeping",body.sleeping).apply();
+    }
+
     private void syncWorldSettings() {
         if(world==null)return;
         if(gravityYControl!=null)gravityYControl.setProgress(Math.max(0,Math.min(200,Math.round(world.gravity/9.8f))));
@@ -105,6 +160,7 @@ public final class PluginsActivity extends Activity {
         if(staticFrictionControl!=null)staticFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(world.staticFriction*100f))));
         if(windXControl!=null)windXControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windX/5f))));
         if(windYControl!=null)windYControl.setProgress(Math.max(0,Math.min(200,100+Math.round(world.windY/5f))));
+        if(sleepThresholdControl!=null)sleepThresholdControl.setProgress(Math.max(0,Math.min(50,Math.round(world.sleepThreshold*10f))));
     }
     private interface SettingValue { void changed(int value); }
     private SeekBar layerPropertySlider(LinearLayout parent,String title,int max,int initial,SettingValue listener) {
@@ -144,6 +200,7 @@ public final class PluginsActivity extends Activity {
         else if("Static friction".equals(title))staticFrictionControl=seek;
         else if("Wind X".equals(title))windXControl=seek;
         else if("Wind Y".equals(title))windYControl=seek;
+        else if("Sleep threshold".equals(title))sleepThresholdControl=seek;
         column.addView(seek,new LinearLayout.LayoutParams(-1,dp(27)));
         return column;
     }
@@ -217,6 +274,7 @@ public final class PluginsActivity extends Activity {
         TextView viewportNote=label("Independent Matter Motion viewport · physics, hitboxes and joints run inside this plugin. Source artwork is drawn from decoded layer assets, text and vector paths; unsupported source types are shown honestly as collider outlines.",10,0xffaeb9c8);
         LinearLayout.LayoutParams viewportNoteP=new LinearLayout.LayoutParams(-1,-2);viewportNoteP.topMargin=dp(4);stage.addView(viewportNote,viewportNoteP);
         world=new PhysicsView(this);
+        restoreWorldSettings();
         world.selectionChanged=()->{syncLayerSettings();refreshProjectLayerRows();};
         // This is a plugin-owned composition workspace. All source layers remain
         // visible; layer toggles control only physics participation and native bake.
@@ -280,6 +338,7 @@ public final class PluginsActivity extends Activity {
         spaceButtons(layerPhysicalRow);inspector.addView(layerPhysicalRow);
         LinearLayout layerAirRow=new LinearLayout(this);layerAirRow.setOrientation(0);
         layerAirControl=layerPropertySlider(layerAirRow,"Air resistance",250,0,n->updateSelectedBody(body->body.airResistance=n/1000f));
+        layerFrictionControl=layerPropertySlider(layerAirRow,"Friction",100,100,n->updateSelectedBody(body->body.frictionFactor=n/100f));
         spaceButtons(layerAirRow);inspector.addView(layerAirRow);
         Spinner hitboxSpinner=new Spinner(this);layerHitboxControl=hitboxSpinner;
         hitboxSpinner.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
@@ -343,46 +402,57 @@ public final class PluginsActivity extends Activity {
         section("WORLD SETTINGS");
         LinearLayout physics=panel();
         LinearLayout gravityRow=new LinearLayout(this);gravityRow.setOrientation(0);
-        gravityRow.addView(settingSlider("Gravity Y",200,100,n->{world.gravity=n*9.8f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        gravityRow.addView(settingSlider("Gravity X",200,100,n->{world.gravityX=(n-100)*9.8f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        gravityRow.addView(settingSlider("Gravity Y",200,100,n->{world.gravity=n*9.8f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        gravityRow.addView(settingSlider("Gravity X",200,100,n->{world.gravityX=(n-100)*9.8f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(gravityRow);physics.addView(gravityRow);
         LinearLayout contactRow=new LinearLayout(this);contactRow.setOrientation(0);
-        contactRow.addView(settingSlider("Bounce",100,65,n->{world.bounce=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        contactRow.addView(settingSlider("Friction",100,30,n->{world.friction=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        contactRow.addView(settingSlider("Bounce",100,65,n->{world.bounce=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        contactRow.addView(settingSlider("Friction",100,30,n->{world.friction=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(contactRow);physics.addView(contactRow);
         LinearLayout motionRow=new LinearLayout(this);motionRow.setOrientation(0);
-        motionRow.addView(settingSlider("Air resistance",100,10,n->{world.airFriction=n/1000f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        motionRow.addView(settingSlider("Time scale",200,100,n->{world.timeScale=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        motionRow.addView(settingSlider("Air resistance",100,10,n->{world.airFriction=n/1000f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        motionRow.addView(settingSlider("Time scale",200,100,n->{world.timeScale=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(motionRow);physics.addView(motionRow);
         TextView advancedToggle=label("ADVANCED PHYSICS  +",11,0xffe2baa8);
         advancedToggle.setTypeface(null,1);advancedToggle.setPadding(dp(4),dp(10),dp(4),dp(7));
         LinearLayout advanced=new LinearLayout(this);advanced.setOrientation(1);
         LinearLayout extraRow1=new LinearLayout(this);extraRow1.setOrientation(0);
-        extraRow1.addView(settingSlider("Gravity scale",200,100,n->{world.gravityScale=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        extraRow1.addView(settingSlider("Static friction",100,50,n->{world.staticFriction=n/100f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow1.addView(settingSlider("Gravity scale",200,100,n->{world.gravityScale=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow1.addView(settingSlider("Static friction",100,50,n->{world.staticFriction=n/100f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow1);advanced.addView(extraRow1);
         LinearLayout extraRow2=new LinearLayout(this);extraRow2.setOrientation(0);
-        extraRow2.addView(settingSlider("Wind X",200,100,n->{world.windX=(n-100)*5f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
-        extraRow2.addView(settingSlider("Wind Y",200,100,n->{world.windY=(n-100)*5f;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow2.addView(settingSlider("Wind X",200,100,n->{world.windX=(n-100)*5f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow2.addView(settingSlider("Wind Y",200,100,n->{world.windY=(n-100)*5f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(extraRow2);advanced.addView(extraRow2);
+        LinearLayout extraRow3=new LinearLayout(this);extraRow3.setOrientation(0);
+        extraRow3.addView(settingSlider("Sleep threshold",50,8,n->{world.sleepThreshold=n/10f;world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));
+        extraRow3.addView(label("0 disables automatic sleep; larger values require longer rest before a body sleeps.",10,0xffaeb9c8),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(extraRow3);advanced.addView(extraRow3);
         advanced.setVisibility(View.GONE);
         advancedToggle.setOnClickListener(v->{boolean open=advanced.getVisibility()!=View.VISIBLE;advanced.setVisibility(open?View.VISIBLE:View.GONE);advancedToggle.setText(open?"ADVANCED PHYSICS  −":"ADVANCED PHYSICS  +");});
         physics.addView(advancedToggle);physics.addView(advanced);
-        LinearLayout presets=new LinearLayout(this);presets.setOrientation(0);
-        presets.addView(action("Default",()->world.applyPreset("default")),new LinearLayout.LayoutParams(0,-2,1));
-        presets.addView(action("Bouncy",()->world.applyPreset("bouncy")),new LinearLayout.LayoutParams(0,-2,1));
-        presets.addView(action("Ice",()->world.applyPreset("ice")),new LinearLayout.LayoutParams(0,-2,1));
-        presets.addView(action("Moon",()->world.applyPreset("moon")),new LinearLayout.LayoutParams(0,-2,1));
-        spaceButtons(presets);LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
+        LinearLayout presets=new LinearLayout(this);presets.setOrientation(1);
+        LinearLayout presetRow1=new LinearLayout(this);presetRow1.setOrientation(0);
+        presetRow1.addView(action("Default",()->applyWorldPreset("default")),new LinearLayout.LayoutParams(0,-2,1));
+        presetRow1.addView(action("Bouncy Castle",()->applyWorldPreset("bouncy")),new LinearLayout.LayoutParams(0,-2,1));
+        presetRow1.addView(action("Slippery Ice",()->applyWorldPreset("ice")),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(presetRow1);presets.addView(presetRow1);
+        LinearLayout presetRow2=new LinearLayout(this);presetRow2.setOrientation(0);
+        presetRow2.addView(action("Moon Gravity",()->applyWorldPreset("moon")),new LinearLayout.LayoutParams(0,-2,1));
+        presetRow2.addView(action("Heavy Sludge",()->applyWorldPreset("heavy")),new LinearLayout.LayoutParams(0,-2,1));
+        presetRow2.addView(action("Zero-G",()->applyWorldPreset("zero-g")),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(presetRow2);presets.addView(presetRow2);
+        LinearLayout.LayoutParams presetP=new LinearLayout.LayoutParams(-1,-2);presetP.topMargin=dp(7);physics.addView(presets,presetP);
         LinearLayout selectors=new LinearLayout(this);selectors.setOrientation(0);
         Spinner modes=new Spinner(this);layerModeControl=modes;modes.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Dynamic","Static","Sleeping","Kinematic","Inactive"}));
-        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;world.liveSession=null;}}}});
+        modes.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.mode=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.mode=p;body.sleeping=(p==2);if(p==0)body.sleeping=false;persistLayerPhysics(body);world.liveSession=null;}}}});
         selectors.addView(modes,new LinearLayout.LayoutParams(0,-2,1));
         Spinner groups=new Spinner(this);layerGroupControl=groups;String[] gs={"No group","Group 1","Group 2","Group 3","Group 4","Group 5","Group 6","Group 7","Group 8"};
         groups.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,gs));
-        groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.group=p;if(world.selected>=0)world.bodies.get(world.selected).group=p;world.liveSession=null;}}});
+        groups.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){if(!syncingLayerControls){world.group=p;if(world.selected>=0){Body body=world.bodies.get(world.selected);body.group=p;persistLayerPhysics(body);}world.liveSession=null;}}});
         selectors.addView(groups,new LinearLayout.LayoutParams(0,-2,1));physics.addView(selectors);
         root.addView(physics);
+        syncWorldSettings();
 
         section("BAKE MOTION");
         LinearLayout bake=panel();
@@ -474,7 +544,8 @@ public final class PluginsActivity extends Activity {
     private interface BodyUpdate { void apply(Body body); }
     private void updateSelectedBody(BodyUpdate update) {
         if(world==null||world.selected<0||world.selected>=world.bodies.size())return;
-        update.apply(world.bodies.get(world.selected));
+        Body body=world.bodies.get(world.selected);
+        update.apply(body);persistLayerPhysics(body);
         world.liveSession=null;
         world.invalidate();
     }
@@ -488,6 +559,7 @@ public final class PluginsActivity extends Activity {
                 if(layerWeightControl!=null)layerWeightControl.setEnabled(false);
                 if(layerBounceControl!=null)layerBounceControl.setEnabled(false);
                 if(layerAirControl!=null)layerAirControl.setEnabled(false);
+                if(layerFrictionControl!=null)layerFrictionControl.setEnabled(false);
                 if(layerHitboxControl!=null)layerHitboxControl.setEnabled(false);
                 if(layerModeControl!=null)layerModeControl.setEnabled(false);
                 if(layerGroupControl!=null)layerGroupControl.setEnabled(false);
@@ -498,6 +570,7 @@ public final class PluginsActivity extends Activity {
             layerWeightControl.setEnabled(true);layerWeightControl.setProgress(Math.max(10,Math.min(400,Math.round(body.weight*100f))));
             layerBounceControl.setEnabled(true);layerBounceControl.setProgress(Math.max(0,Math.min(100,Math.round(body.bounciness*100f))));
             layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(250,Math.round(body.airResistance*1000f))));
+            layerFrictionControl.setEnabled(true);layerFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(body.frictionFactor*100f))));
             layerHitboxControl.setEnabled(true);layerHitboxControl.setSelection(Math.max(0,Math.min(4,body.hitboxType)));
             layerModeControl.setEnabled(true);layerModeControl.setSelection(Math.max(0,Math.min(4,body.mode)));
             layerGroupControl.setEnabled(true);layerGroupControl.setSelection(Math.max(0,Math.min(8,body.group)));
@@ -765,7 +838,7 @@ public final class PluginsActivity extends Activity {
         final int compH=Math.max(1,MatterMotionBridge.compositionHeight());
         final int fps=Math.max(1,MatterMotionBridge.compositionFps());
         boolean running=true,linkEnabled=false,dragging=false,handToolEnabled=false;
-        float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,linkDistance,dragLastX,dragLastY;
+        float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;
         boolean showMarkers=true,showHitboxes=false;
         int mode=0,group=0,selected=-1;
         Runnable selectionChanged;
@@ -821,6 +894,7 @@ public final class PluginsActivity extends Activity {
                 body.localPolygon=buildLocalCollisionPolygon(body.shapePath,width,height);
                 body.localConvexParts=buildLocalCollisionParts(body.shapePath,width,height);
                 body.outlineOnly=!layer.previewSupported;
+                restoreLayerPhysics(body);
                 bodies.add(body);
             }
             // Preserve the authored composition pose until the user explicitly presses Play.
@@ -840,7 +914,7 @@ public final class PluginsActivity extends Activity {
             if(selected<0||selected>=bodies.size())return;
             Body b=bodies.get(selected);
             b.hitboxType=Math.max(0,Math.min(4,type));
-            rebuildSelectedHitbox();
+            rebuildSelectedHitbox();persistLayerPhysics(b);
         }
 
         void setActiveLayerIds(Set<String> activeIds) {
@@ -1338,7 +1412,8 @@ public final class PluginsActivity extends Activity {
                 sourceBodies=state;
                 sensorMemory=sensorSeed==null?new HashSet<>():sensorSeed;
                 engine=new MatterMotionEngine.World(width,height).settings(
-                        gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction);
+                        gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
+                        .sleepThreshold(sleepThreshold);
                 for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
                     String id=nativeBody.id;
@@ -1355,7 +1430,8 @@ public final class PluginsActivity extends Activity {
                 }
             }
             void step(float dt,long atMs){
-                engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction);
+                engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
+                        .sleepThreshold(sleepThreshold);
                 for(Body source:sourceBodies){
                     MatterMotionEngine.Body target=engineBodies.get(ids.get(source));
                     if(target==null)continue;
