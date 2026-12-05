@@ -851,10 +851,10 @@ public final class PluginsActivity extends Activity {
             TextView subtitle=label(meta,9,0xff9eacbd);
             textCol.addView(title);textCol.addView(subtitle);
             row.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
-            String roleTag=mode==4?"OFF":(active?"DYN":"FIX");
-            int roleFill=mode==4?0xff202a37:(active?0xff945f51:0xff263448);
-            int roleStroke=mode==4?0xff39485b:(active?0xffbd8976:0xff43556c);
-            int roleText=mode==4?0xff8492a5:(active?0xffffe7dc:0xffc6d5e5);
+            String roleTag=mode==4?"OFF":(mode==3?"KIN":(mode==2?"SLP":(mode==1?"FIX":"DYN")));
+            int roleFill=mode==4?0xff202a37:(mode==1?0xff263448:(mode==2?0xff44335f:(mode==3?0xff214b49:0xff945f51)));
+            int roleStroke=mode==4?0xff39485b:(mode==1?0xff43556c:(mode==2?0xff7968a0:(mode==3?0xff4c9c90:0xffbd8976)));
+            int roleText=mode==4?0xff8492a5:(mode==1?0xffc6d5e5:(mode==2?0xffe1d5ff:(mode==3?0xffc9fff5:0xffffe7dc)));
             TextView mark=label(roleTag,9,roleText);mark.setTypeface(null,1);
             mark.setGravity(android.view.Gravity.CENTER);
             mark.setBackground(rounded(roleFill,7,roleStroke));
