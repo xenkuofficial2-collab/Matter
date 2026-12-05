@@ -3,6 +3,7 @@
     <application
         android:label="Keyflaw (Matter AE)"
         android:allowBackup="false">
+        <activity android:name=".EditorActivity" android:exported="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">
