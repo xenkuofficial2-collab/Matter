@@ -76,3 +76,10 @@ This is materially better than guessing at project serialization: there is a rea
 - Composition dimensions and FPS are now read from the live `LlqMEPc2X` object and included in exports. The preview viewport still needs aspect-ratio refinement and on-device coordinate validation.
 - Physics boxes are axis-aligned; circle/box collision is still approximated. The current solver is not full Matter.js.
 - Polygon/silhouette hitboxes, robust collision filters, full constraints, animator stack, shape studio, complete physics timeline, sensor event outputs, generalized plugin registry and public versioned plugin API remain to be implemented.
+
+
+## Android 12 compatibility investigation (build #54)
+
+- The user confirmed Android 12 / API 31. Build #53's decoded manifest was verified to contain package `com.ryn.keyflaw.matterae`, minSdk 26 and targetSdk 36; its APK ZIP passed integrity checks and it contains arm64-v8a and armeabi-v7a native libraries. This does not establish PackageManager acceptance.
+- Build #54 lowers targetSdk to 31 and restricts APK signing to v1+v2 (v3/v3.1/v4 disabled) to test the Android 12 installation path with fewer newer-platform variables.
+- CI's aapt/apksigner checks remain static. Do not mark installation fixed until an Android 12 PackageManager install succeeds. Per-run generated keystores also mean builds cannot update each other; stable updates need a persistent protected signing key.
