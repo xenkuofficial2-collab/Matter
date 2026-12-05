@@ -368,7 +368,7 @@ class EditorActivity : Activity() {
                 val centerY = top + ch / 2f + t.position.y * scale
                 val save = canvas.save()
                 canvas.rotate(t.rotation, centerX, centerY)
-                val animatedOpacity = layer.tracks.firstOrNull { it.property == "opacity"
+                val animatedOpacity = layer.tracks.firstOrNull { it.property == "opacity" }
                     ?.valueAt(playhead.toFloat(), t.opacity) ?: t.opacity
                 val alpha = (animatedOpacity.coerceIn(0f, 1f) * 255).toInt()
                 paint.color = layer.fillArgb.toInt()
