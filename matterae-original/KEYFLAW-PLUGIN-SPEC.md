@@ -116,3 +116,16 @@ Still not complete: actual visual rendering of layer assets in the plugin viewpo
 - Preview and simulation use composition pixel coordinates with an aspect-fit composition frame and a ground plane at the real composition bottom.
 - Baking preserves every frame at the composition FPS. Selected original models are moved under a single Keyflaw GROUP parent after native transform tracks are written; plugin undo restores tracks and ungroups the children.
 - This remains an incremental native implementation, not complete MatterAE 2.1.2 equivalence. Full layer compositor rendering, alpha/polygon hitboxes, Matter.js collision behavior, richer joints, animator/keyframe parameter tracks, kinematic release and event systems remain unfinished.
+
+
+## Updated implementation status after Build #88 (2026-12-05)
+
+Implemented in the current Android source:
+- Direct enumeration of Keyflaw's actual root timeline model collection and selection of real layer models; no hard-coded demo bodies.
+- Native source metadata for still image, video, text, vector paths and solid sources. Preview decodes artwork where available and shows a dashed collider outline for unsupported or unreadable sources.
+- Composition-space origin/anchor correction: convert Keyflaw native transform origin to preview visual centre using anchor, size, scale and rotation; convert back to native origin on bake.
+- Composition-proportional preview sizing and ground at exact composition bottom.
+- Bake every composition-FPS sample without reducing keyframes; move selected native models under a collapsed Keyflaw group so root timeline shows one group row and children/keys are seen when entering the group.
+- Default duration is inferred from maximum root layer out-point; a true composition-duration source is still needed.
+
+Not feature complete: physics collision is currently simplified axis-aligned bounds rather than MatterAE's full Matter.js shape/concave decomposition; no full kinematic source-track following/release, animated alpha/deform colliders, complete animator stack, full joints/constraints, Shape Studio, or durable project setup management. On-device validation remains mandatory.

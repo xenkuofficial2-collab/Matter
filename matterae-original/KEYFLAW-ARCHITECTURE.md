@@ -109,3 +109,13 @@ The active editor More popup opens Plugins. The plugin UI is now rounded/pill-ba
 The native bridge reads model fields from Keyflaw's `KR2XxHdAY` layer objects (ID, name, source, transforms, in/out points and render bounds). It also binds the same mutable root `Lv61bO` collection used by the editor. The preview obtains image/video asset paths; image thumbnails are decoded asynchronously and video layers use a poster frame. Text-layer content is passed to the preview renderer. Unsupported layer source types still need dedicated renderers.
 
 Physics and baking use composition pixels and the composition's FPS. The preview fits the composition frame and anchors the ground to its bottom edge. Every composition frame is baked; there is no keyframe thinning. On success, the selected original layer models are moved under a native GROUP parent using Keyflaw's original group-model factory, so the root timeline displays one collapsed group. Child IDs/tracks are retained; plugin undo restores the old tracks and unwraps the group.
+
+
+## Build #88: native layer enumeration and composition-space transform
+
+- Bind the exact mutable root layer list from Keyflaw's editor through bindRootLayers and enumerate this list directly; do not use the separate clipboard/effect-sheet selection list as the layer source.
+- Map the native model source types into ProjectLayer data (image, video, text, vector/parametric path, solid). Display source artwork where readable. Unsupported sources are neutral dashed collider bounds, never fabricated filled demo rectangles.
+- Keyflaw native transform position is the layer origin/anchor translation. Physics bodies use visual centre coordinates. Compute the anchor-to-centre offset using source dimensions, anchor fractions, scale and rotation; apply this offset on preview import, and subtract it when writing native bake positions. This keeps the object centred in its true composition bounds and puts the ground at composition pixel height.
+- Preserve full frame sampling at composition FPS and group baked native models under one root Matter Motion group. Do not thin/reduce keys.
+- Current duration inference is max visible root layer out-point because the bound composition value here exposes only width/height/FPS. It is not guaranteed to equal the original composition duration; future bridge work should bind the real composition duration.
+- Remaining parity gap: collision is still simplified axis-aligned bounds, not MatterAE's exact polygon/concave Matter.js geometry. Kinematic source animation, animated alpha/deform colliders, constraint types, full animator catalogue, Shape Studio and persistence need further implementation and device tests.
