@@ -88,3 +88,8 @@ This is materially better than guessing at project serialization: there is a rea
 ## Matter Motion procedural animator foundation (2026-12-05)
 
 The plugin body model now supports a deterministic animator bitmask and phase accumulator. Float, Wiggle and Orbit modifiers can be toggled independently on the selected body and combined. They are evaluated in the shared fixed-step simulation used by preview, scrub and bake; body copies preserve animator state, and JSON metadata records the bitmask. This is an initial foundation only: per-animator parameter editing, keyframed parameters, complete MatterAE animator coverage and physical-device parity checks remain outstanding.
+
+
+## Editor More menu
+
+The active editor exposes an extensible **More** menu in the unused strip below the project toolbar. `MatterMotionBridge.installEditorMoreEntry(Context)` adds the entry once per editor Activity and presents a popup menu. The initial **Plugins** item opens `PluginsActivity` (Matter Motion). Keep future in-editor utility entry points in this menu rather than adding unrelated rows to Settings. The Settings page's previous Plugins shortcut is removed by the APK build patch.
