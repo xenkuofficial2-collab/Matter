@@ -786,7 +786,10 @@ public final class MatterMotionEngine {
                 if (type == SensorEventType.ENTER) {
                     Body target = byId.get(bodyId);
                     if (target != null) {
-                        if(target.isDormant()){target.dormantAwake=true;target.wake();}
+                        // Preserve the original Matter Motion contract: any sensor-zone
+                        // ENTER wakes a sleeping body, independently of Newton body type.
+                        target.wake();
+                        if(target.physicsType()==NEWTON_DORMANT)target.dormantAwake=true;
                         if(target.physicsType()==NEWTON_TRIGGERMATIC
                                 &&(target.triggerSensorId==null||target.triggerSensorId.isEmpty()
                                 ||target.triggerSensorId.equals(sensorId))) {
