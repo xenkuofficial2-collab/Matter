@@ -1,5 +1,15 @@
 package com.ryn.keyflaw.plugins;
 
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.PopupMenu;
+import android.widget.TextView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.ref.WeakReference;
@@ -17,6 +27,7 @@ public final class MatterMotionBridge {
     private static volatile WeakReference<Object> keyframeStore = new WeakReference<>(null);
     private static volatile WeakReference<Object> selectedIdsState = new WeakReference<>(null);
     private static volatile WeakReference<Object> composition = new WeakReference<>(null);
+    private static volatile WeakReference<View> editorMoreEntry = new WeakReference<>(null);
     private static volatile List<UndoLayer> lastUndo = null;
 
     private static final class UndoLayer {
@@ -31,6 +42,80 @@ public final class MatterMotionBridge {
             for(int i=0;i<tracks.length;i++) this.tracks[i]=new ArrayList<Object>((List<Object>)tracks[i]);
             this.transformProperties=transformProperties; this.transformValues=transformValues;
         }
+    }
+
+    /**
+     * Adds an editor-only entry point in the unused strip below the project toolbar.
+     * The More popup is intentionally a small extensible menu; Plugins is its first item.
+     */
+    public static void installEditorMoreEntry(Object rawContext) {
+        try {
+            if (!(rawContext instanceof Context)) return;
+            Context context = (Context) rawContext;
+            Activity activity = null;
+            for (int i = 0; i < 12 && context != null; i++) {
+                if (context instanceof Activity) {
+                    activity = (Activity) context;
+                    break;
+                }
+                if (!(context instanceof ContextWrapper)) break;
+                Context next = ((ContextWrapper) context).getBaseContext();
+                if (next == context) break;
+                context = next;
+            }
+            if (activity == null || activity.isFinishing()) return;
+
+            ViewGroup content = activity.findViewById(android.R.id.content);
+            if (content == null) return;
+            View previous = editorMoreEntry.get();
+            if (previous != null) {
+                if (previous.getParent() == content && previous.getContext() == activity) return;
+                if (previous.getParent() instanceof ViewGroup) {
+                    ((ViewGroup) previous.getParent()).removeView(previous);
+                }
+            }
+
+            TextView more = new TextView(activity);
+            more.setText("More");
+            more.setTextColor(0xfff3f6fb);
+            more.setTextSize(12);
+            more.setGravity(Gravity.CENTER);
+            int horizontal = dp(activity, 12);
+            more.setPadding(horizontal, 0, horizontal, 0);
+            GradientDrawable background = new GradientDrawable();
+            background.setColor(0xff202b3a);
+            background.setCornerRadius(dp(activity, 9));
+            background.setStroke(dp(activity, 1), 0xff43546b);
+            more.setBackground(background);
+            more.setElevation(dp(activity, 4));
+            more.setContentDescription("More editor features");
+
+            final Activity host = activity;
+            more.setOnClickListener(anchor -> {
+                PopupMenu popup = new PopupMenu(host, anchor);
+                popup.getMenu().add("Plugins").setOnMenuItemClickListener(item -> {
+                    if (!host.isFinishing()) PluginsActivity.launch(host);
+                    return true;
+                });
+                popup.show();
+            });
+
+            // android.R.id.content begins below the status bar. Keep the pill in the
+            // empty horizontal strip under the editor toolbar so it never covers Export,
+            // Settings, the project title, or the bottom tool tray.
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    dp(activity, 58), dp(activity, 34), Gravity.TOP | Gravity.RIGHT);
+            params.topMargin = dp(activity, 58);
+            params.rightMargin = dp(activity, 12);
+            content.addView(more, params);
+            editorMoreEntry = new WeakReference<>(more);
+        } catch (Throwable ignored) {
+            // The editor must remain usable if an optional plugin entry cannot attach.
+        }
+    }
+
+    private static int dp(Context context, float value) {
+        return (int) (value * context.getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private MatterMotionBridge() {}
