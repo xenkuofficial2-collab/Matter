@@ -76,7 +76,7 @@ public final class PluginsActivity extends Activity {
     }
     private void physics() {
         editor=true;page("Matter Motion","Live 2D preview · fixed 60 Hz simulation · adjustable body modes and collision groups.");
-        world=new PhysicsView(this);world.setMinimumHeight(dp(270));root.addView(world,new LinearLayout.LayoutParams(-1,dp(290)));
+        world=new PhysicsView(this);world.bindSelectedLayers(MatterMotionBridge.selectedLayerIds());world.setMinimumHeight(dp(270));root.addView(world,new LinearLayout.LayoutParams(-1,dp(290)));
         status=label("Ready · 60 Hz fixed timestep",12,0xffaab6c5);root.addView(status);
         section("PHYSICS TIMELINE · 60 FPS");
         TextView timelineLabel=label("Frame 0 · 0.00 s",12,0xffaab6c5);root.addView(timelineLabel);
@@ -93,6 +93,7 @@ public final class PluginsActivity extends Activity {
         row.addView(action("Toggle sensor",()->{world.toggleSelectedSensor();status.setText(world.selectedSummary());}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Distance link",()->{world.toggleLink();status.setText(world.linkEnabled?"Distance link enabled":"Distance link disabled");}),new LinearLayout.LayoutParams(0,-2,1));
         row.addView(action("Markers",()->{world.showMarkers=!world.showMarkers;world.invalidate();}),new LinearLayout.LayoutParams(0,-2,1));root.addView(row);
+        root.addView(action("Bind selected Keyflaw layers to bodies",()->{int count=world.bindSelectedLayers(MatterMotionBridge.selectedLayerIds());status.setText("Bound "+count+" selected Keyflaw layer(s) to physics bodies");}));
         section("GRAVITY");SeekBar g=new SeekBar(this);g.setMax(200);g.setProgress(100);g.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.gravity=n*9.8f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(g);
         section("BOUNCE");SeekBar e=new SeekBar(this);e.setMax(100);e.setProgress(65);e.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int n,boolean u){world.bounce=n/100f;}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});root.addView(e);
         row=new LinearLayout(this);row.setOrientation(0);
@@ -150,9 +151,9 @@ public final class PluginsActivity extends Activity {
     @Override public void onBackPressed(){if(editor){cancelExport=true;home();}else super.onBackPressed();}
 
     private static final class Body {
-        float x,y,vx,vy,r,sx,sy;boolean box,sensor,collided;int mode,group;
+        float x,y,vx,vy,r,sx,sy;boolean box,sensor,collided;int mode,group;String targetLayerId;
         Body(float x,float y,float r,boolean box,int mode,int group){this.x=x;this.y=y;this.r=r;this.box=box;this.mode=mode;this.group=group;sx=x;sy=y;}
-        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;return b;}
+        Body copy(){Body b=new Body(x,y,r,box,mode,group);b.vx=vx;b.vy=vy;b.sx=sx;b.sy=sy;b.sensor=sensor;b.targetLayerId=targetLayerId;return b;}
     }
     private final class PhysicsView extends View {
         final Paint p=new Paint(3);final List<Body> bodies=new ArrayList<>();
@@ -168,6 +169,7 @@ public final class PluginsActivity extends Activity {
             if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);p.setColor(0xff7ce0b2);p.setStrokeWidth(dp(2));p.setStyle(Paint.Style.STROKE);c.drawLine(a.x*w,a.y*h,b.x*w,b.y*h,p);p.setStyle(Paint.Style.FILL);}
             p.setColor(0xffb9c6d5);p.setTextSize(dp(10));c.drawText(String.format(java.util.Locale.US,"%.2f s · %d bodies",time,bodies.size()),dp(10),dp(18),p);
         }
+        int bindSelectedLayers(List<String> ids){int bound=0;for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);b.targetLayerId=i<ids.size()?ids.get(i):null;if(b.targetLayerId!=null)bound++;}invalidate();return bound;}
         void toggleSelectedSensor(){if(selected>=0&&selected<bodies.size()){bodies.get(selected).sensor=!bodies.get(selected).sensor;invalidate();}}
         void toggleLink(){linkEnabled=!linkEnabled;if(linkEnabled&&bodies.size()>1){Body a=bodies.get(0),b=bodies.get(1);float dx=(b.x-a.x)*getWidth(),dy=(b.y-a.y)*getHeight();linkDistance=(float)Math.sqrt(dx*dx+dy*dy);}invalidate();}
         String selectedSummary(){return selected<0?"Tap a body to select it":"Selected body "+(selected+1)+(bodies.get(selected).sensor?" · sensor":"");}
@@ -182,13 +184,13 @@ public final class PluginsActivity extends Activity {
                 out.write(",\"composition\":{\"width\":"+compWidth+",\"height\":"+compHeight+",\"fps\":"+compFps+"},\"coordinateSpace\":\"composition-pixels\",\"nativeProjectBake\":false,\"selectedKeyflawLayers\":[");
                 for(int i=0;i<targets.size();i++){if(i>0)out.write(",");out.write(JSONObject.quote(targets.get(i)));}
                 out.write("],\"bodies\":[");
-                for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"shape\":\""+(b.box?"box":"circle")+"\",\"mode\":\""+new String[]{"dynamic","static","sleeping","kinematic","inactive"}[Math.max(0,Math.min(4,b.mode))]+"\",\"collisionGroup\":"+b.group+",\"sensor\":"+b.sensor+"}");}
+                for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"targetLayerId\":"+(b.targetLayerId==null?"null":JSONObject.quote(b.targetLayerId))+",\"shape\":\""+(b.box?"box":"circle")+"\",\"mode\":\""+new String[]{"dynamic","static","sleeping","kinematic","inactive"}[Math.max(0,Math.min(4,b.mode))]+"\",\"collisionGroup\":"+b.group+",\"sensor\":"+b.sensor+"}");}
                 out.write("],\"frames\":[");
                 for(int frame=0;frame<=frames;frame++){
                     if(cancel.cancelled())throw new Exception("Bake cancelled");
                     if(frame>0)out.write(",");
                     out.write("{\"frame\":"+frame+",\"timeMs\":"+Math.round(frame*1000.0/60.0)+",\"bodies\":[");
-                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"x\":"+Float.toString(b.x)+",\"y\":"+Float.toString(b.y)+",\"xPixels\":"+Float.toString(b.x*compWidth)+",\"yPixels\":"+Float.toString(b.y*compHeight)+",\"vx\":"+Float.toString(b.vx)+",\"vy\":"+Float.toString(b.vy)+",\"collision\":"+b.collided+"}");}
+                    for(int i=0;i<state.size();i++){if(i>0)out.write(",");Body b=state.get(i);out.write("{\"id\":\"body-"+(i+1)+"\",\"targetLayerId\":"+(b.targetLayerId==null?"null":JSONObject.quote(b.targetLayerId))+",\"x\":"+Float.toString(b.x)+",\"y\":"+Float.toString(b.y)+",\"xPixels\":"+Float.toString(b.x*compWidth)+",\"yPixels\":"+Float.toString(b.y*compHeight)+",\"vx\":"+Float.toString(b.vx)+",\"vy\":"+Float.toString(b.vy)+",\"collision\":"+b.collided+"}");}
                     out.write("]}");
                     if(frame<frames)simulateStep(state,1f/60f,width,height,floor,gravity,bounce,linked,linkDistance);
                     if(frame%120==0){out.flush();progress.update(frame,frames);}
