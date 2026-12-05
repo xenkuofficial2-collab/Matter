@@ -509,7 +509,7 @@ jobs:
           UI changes:
           - Five workspace panels: View, Layers, Motion, World and Bake.
           - Compact preview toolbar for hitboxes, hand interaction and fit.
-          - DYN, FIX and OFF layer-role indicators.
+          - DYN, FIX, SLP, KIN and OFF layer-role indicators, matching the selected layer's actual solver mode.
 
           The GitHub Actions workflow queues new pushes instead of cancelling an in-progress APK build.
           EOF
@@ -522,3 +522,4 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+          include-hidden-files: true
