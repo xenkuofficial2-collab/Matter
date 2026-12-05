@@ -9,3 +9,13 @@ This repository is being initialized from the surviving APK because the original
 The original APK's application ID is `com.ryn.keyflaw`; version string found in the DEX is `1.6.0`.
 
 A compiled APK cannot be converted perfectly back into the original Kotlin/Java source. The DEX files and resources are preserved so we can continue decompilation and rebuild the project incrementally. The original signing private key cannot be recovered from the APK.
+
+## Recovery reports
+
+- [Verified APK recovery findings](recovery/RECOVERY-FINDINGS.md)
+- [JADX failure triage](recovery/JADX-ERROR-TRIAGE.md)
+- [Dependency metadata inventory](recovery/DEPENDENCY-INVENTORY.md)
+- [Native/JNI and ML model analysis](recovery/NATIVE-AND-MODEL-ANALYSIS.md)
+- [Effect-suite package format and import lifecycle](recovery/SUITE-PACKAGE-FORMAT.md)
+
+The latest successful decompilation/resource-decoding workflow is [run 47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). Its analysis artifact is retained for 30 days.
