@@ -599,6 +599,7 @@ public final class PluginsActivity extends Activity {
         float nativeOffsetX,nativeOffsetY;
         long inPointMs,outPointMs;
         float[] localPolygon;
+        float[][] localConvexParts;
         boolean box=true,sensor,collided,outlineOnly,flipX,flipY,solidLayer,physicsEnabled=true;
         int mode=0,group=1,animatorMask,fillColor=0xffa46bca;
         String targetLayerId,targetLayerName,displayText;
@@ -616,6 +617,7 @@ public final class PluginsActivity extends Activity {
             b.targetLayerName=targetLayerName;b.displayText=displayText;b.animatorMask=animatorMask;b.animatorTime=animatorTime;
             b.bitmap=bitmap;b.shapePath=shapePath==null?null:new Path(shapePath);
             b.localPolygon=localPolygon==null?null:localPolygon.clone();
+            if(localConvexParts!=null){b.localConvexParts=new float[localConvexParts.length][];for(int i=0;i<localConvexParts.length;i++)b.localConvexParts[i]=localConvexParts[i]==null?null:localConvexParts[i].clone();}
             return b;
         }
     }
@@ -670,6 +672,7 @@ public final class PluginsActivity extends Activity {
                 body.solidLayer="SOLID".equalsIgnoreCase(layer.layerType);
                 body.shapePath=layer.shapePath==null?null:new Path(layer.shapePath);
                 body.localPolygon=buildLocalCollisionPolygon(body.shapePath,width,height);
+                body.localConvexParts=decomposeToConvexParts(body.localPolygon);
                 body.outlineOnly=!layer.previewSupported;
                 bodies.add(body);
             }
@@ -712,12 +715,7 @@ public final class PluginsActivity extends Activity {
             return new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
         }
 
-        private float[] worldPolygon(Body body) {
-            float[] local=body.localPolygon;
-            if(local==null||local.length<6) {
-                float hw=body.halfW,hh=body.halfH;
-                local=new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
-            }
+        private float[] transformPolygon(Body body,float[] local) {
             float[] out=new float[local.length];
             double rad=Math.toRadians(body.rotation);
             float c=(float)Math.cos(rad),sn=(float)Math.sin(rad);
@@ -728,6 +726,160 @@ public final class PluginsActivity extends Activity {
                 out[i+1]=body.y+x*sn+y*c;
             }
             return out;
+        }
+
+        private float[] worldPolygon(Body body) {
+            float[] local=body.localPolygon;
+            if(local==null||local.length<6) {
+                float hw=body.halfW,hh=body.halfH;
+                local=new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
+            }
+            return transformPolygon(body,local);
+        }
+
+        private float[][] worldCollisionParts(Body body) {
+            float[][] local=body.localConvexParts;
+            if(local==null||local.length==0) {
+                float[] polygon=body.localPolygon;
+                if(polygon==null||polygon.length<6) {
+                    float hw=body.halfW,hh=body.halfH;
+                    polygon=new float[]{-hw,-hh,hw,-hh,hw,hh,-hw,hh};
+                }
+                local=new float[][]{polygon};
+            }
+            float[][] world=new float[local.length][];
+            for(int i=0;i<local.length;i++)world[i]=transformPolygon(body,local[i]);
+            return world;
+        }
+
+        private float cross(float ax,float ay,float bx,float by,float cx,float cy) {
+            return (bx-ax)*(cy-ay)-(by-ay)*(cx-ax);
+        }
+
+        private float polygonArea(float[] polygon) {
+            double area=0d;
+            int count=polygon.length/2;
+            for(int i=0;i<count;i++) {
+                int j=(i+1)%count;
+                area+=(double)polygon[i*2]*polygon[j*2+1]-(double)polygon[j*2]*polygon[i*2+1];
+            }
+            return (float)(area*.5d);
+        }
+
+        private boolean pointInTriangle(float px,float py,float ax,float ay,float bx,float by,float cx,float cy) {
+            float c1=cross(ax,ay,bx,by,px,py),c2=cross(bx,by,cx,cy,px,py),c3=cross(cx,cy,ax,ay,px,py);
+            return c1>=-0.001f&&c2>=-0.001f&&c3>=-0.001f;
+        }
+
+        private float[] convexHull(float[] polygon) {
+            int count=polygon.length/2;
+            List<float[]> points=new ArrayList<>(count);
+            for(int i=0;i<count;i++)points.add(new float[]{polygon[i*2],polygon[i*2+1]});
+            Collections.sort(points,(a,b)->{
+                int x=Float.compare(a[0],b[0]);
+                return x!=0?x:Float.compare(a[1],b[1]);
+            });
+            List<float[]> hull=new ArrayList<>();
+            for(float[] point:points) {
+                while(hull.size()>=2) {
+                    float[] a=hull.get(hull.size()-2),b=hull.get(hull.size()-1);
+                    if(cross(a[0],a[1],b[0],b[1],point[0],point[1])>0.001f)break;
+                    hull.remove(hull.size()-1);
+                }
+                hull.add(point);
+            }
+            int lower=hull.size();
+            for(int i=points.size()-2;i>=0;i--) {
+                float[] point=points.get(i);
+                while(hull.size()>lower) {
+                    float[] a=hull.get(hull.size()-2),b=hull.get(hull.size()-1);
+                    if(cross(a[0],a[1],b[0],b[1],point[0],point[1])>0.001f)break;
+                    hull.remove(hull.size()-1);
+                }
+                hull.add(point);
+            }
+            if(hull.size()>1)hull.remove(hull.size()-1);
+            if(hull.size()<3)return polygon;
+            float[] result=new float[hull.size()*2];
+            for(int i=0;i<hull.size();i++){result[i*2]=hull.get(i)[0];result[i*2+1]=hull.get(i)[1];}
+            return result;
+        }
+
+        // SAT requires convex contours. Ear-clip concave native paths into triangles.
+        // A convex hull is used only when a malformed path cannot be triangulated.
+        private float[][] decomposeToConvexParts(float[] source) {
+            if(source==null||source.length<6)return new float[0][];
+            List<float[]> points=new ArrayList<>();
+            for(int i=0;i<source.length;i+=2) {
+                float x=source[i],y=source[i+1];
+                if(points.isEmpty())points.add(new float[]{x,y});
+                else {
+                    float[] last=points.get(points.size()-1);
+                    float dx=x-last[0],dy=y-last[1];
+                    if(dx*dx+dy*dy>0.0001f)points.add(new float[]{x,y});
+                }
+            }
+            if(points.size()>2) {
+                float[] first=points.get(0),last=points.get(points.size()-1);
+                float dx=first[0]-last[0],dy=first[1]-last[1];
+                if(dx*dx+dy*dy<=0.0001f)points.remove(points.size()-1);
+            }
+            boolean changed=true;
+            while(changed&&points.size()>3) {
+                changed=false;
+                for(int i=0;i<points.size();i++) {
+                    float[] prev=points.get((i+points.size()-1)%points.size());
+                    float[] current=points.get(i),next=points.get((i+1)%points.size());
+                    if(Math.abs(cross(prev[0],prev[1],current[0],current[1],next[0],next[1]))<0.001f) {
+                        points.remove(i);changed=true;break;
+                    }
+                }
+            }
+            if(points.size()<3)return new float[][]{source};
+            float[] polygon=new float[points.size()*2];
+            for(int i=0;i<points.size();i++){polygon[i*2]=points.get(i)[0];polygon[i*2+1]=points.get(i)[1];}
+            if(polygonArea(polygon)<0f) {
+                for(int i=0,j=points.size()-1;i<j;i++,j--) {
+                    float[] temp=points.get(i);points.set(i,points.get(j));points.set(j,temp);
+                }
+                for(int i=0;i<points.size();i++){polygon[i*2]=points.get(i)[0];polygon[i*2+1]=points.get(i)[1];}
+            }
+            boolean convex=true;
+            for(int i=0;i<points.size();i++) {
+                float[] a=points.get(i),b=points.get((i+1)%points.size()),c=points.get((i+2)%points.size());
+                if(cross(a[0],a[1],b[0],b[1],c[0],c[1])<-0.001f){convex=false;break;}
+            }
+            if(convex)return new float[][]{polygon};
+
+            List<Integer> remaining=new ArrayList<>();
+            for(int i=0;i<points.size();i++)remaining.add(i);
+            List<float[]> triangles=new ArrayList<>();
+            int guard=0,maxGuard=points.size()*points.size();
+            while(remaining.size()>3&&guard++<maxGuard) {
+                boolean clipped=false;
+                for(int i=0;i<remaining.size();i++) {
+                    int prev=remaining.get((i+remaining.size()-1)%remaining.size());
+                    int curr=remaining.get(i),next=remaining.get((i+1)%remaining.size());
+                    float[] a=points.get(prev),b=points.get(curr),c=points.get(next);
+                    if(cross(a[0],a[1],b[0],b[1],c[0],c[1])<=0.001f)continue;
+                    boolean contains=false;
+                    for(int k:remaining) {
+                        if(k==prev||k==curr||k==next)continue;
+                        float[] q=points.get(k);
+                        if(pointInTriangle(q[0],q[1],a[0],a[1],b[0],b[1],c[0],c[1])){contains=true;break;}
+                    }
+                    if(contains)continue;
+                    triangles.add(new float[]{a[0],a[1],b[0],b[1],c[0],c[1]});
+                    remaining.remove(i);clipped=true;break;
+                }
+                if(!clipped)break;
+            }
+            if(remaining.size()==3) {
+                float[] a=points.get(remaining.get(0)),b=points.get(remaining.get(1)),c=points.get(remaining.get(2));
+                triangles.add(new float[]{a[0],a[1],b[0],b[1],c[0],c[1]});
+            }
+            if(triangles.size()==points.size()-2)return triangles.toArray(new float[0][]);
+            return new float[][]{convexHull(polygon)};
         }
 
         private boolean projectAxes(float[] axesSource,float[] a,float[] b,float[] best) {
@@ -749,12 +901,16 @@ public final class PluginsActivity extends Activity {
         }
 
         private float[] satCollision(Body a,Body b) {
-            float[] pa=worldPolygon(a),pb=worldPolygon(b);
-            float[] best={0f,0f,Float.POSITIVE_INFINITY};
-            if(!projectAxes(pa,pa,pb,best)||!projectAxes(pb,pa,pb,best)||!Float.isFinite(best[2]))return null;
+            float[][] aParts=worldCollisionParts(a),bParts=worldCollisionParts(b);
+            float[] bestManifold=null;
             float dx=b.x-a.x,dy=b.y-a.y;
-            if(dx*best[0]+dy*best[1]<0f){best[0]=-best[0];best[1]=-best[1];}
-            return best;
+            for(float[] pa:aParts)for(float[] pb:bParts) {
+                float[] candidate={0f,0f,Float.POSITIVE_INFINITY};
+                if(!projectAxes(pa,pa,pb,candidate)||!projectAxes(pb,pa,pb,candidate)||!Float.isFinite(candidate[2]))continue;
+                if(dx*candidate[0]+dy*candidate[1]<0f){candidate[0]=-candidate[0];candidate[1]=-candidate[1];}
+                if(bestManifold==null||candidate[2]<bestManifold[2])bestManifold=candidate;
+            }
+            return bestManifold;
         }
 
         private float rotatedExtentX(Body b) {
@@ -1008,12 +1164,30 @@ public final class PluginsActivity extends Activity {
             }
         }
 
+        private boolean pointInsideBody(Body body,float x,float y) {
+            float[] polygon=worldPolygon(body);
+            if(polygon==null||polygon.length<6)return false;
+            boolean inside=false;
+            int count=polygon.length/2;
+            for(int i=0,j=count-1;i<count;j=i++) {
+                float xi=polygon[i*2],yi=polygon[i*2+1],xj=polygon[j*2],yj=polygon[j*2+1];
+                boolean crosses=(yi>y)!=(yj>y);
+                if(crosses&&x<(xj-xi)*(y-yi)/(yj-yi+0.000001f)+xi)inside=!inside;
+            }
+            return inside;
+        }
+
         @Override public boolean onTouchEvent(android.view.MotionEvent e) {
             float sx=e.getX(),sy=e.getY();fitComposition();
             if(e.getAction()==android.view.MotionEvent.ACTION_DOWN) {
                 float px=(sx-fitLeft)/Math.max(.0001f,fitScale),py=(sy-fitTop)/Math.max(.0001f,fitScale);
                 selected=-1;float best=Float.MAX_VALUE;
-                for(int i=0;i<bodies.size();i++){Body b=bodies.get(i);float dx=b.x-px,dy=b.y-py;if(Math.abs(dx)<=b.halfW+dp(10)/fitScale&&Math.abs(dy)<=b.halfH+dp(10)/fitScale){float d=dx*dx+dy*dy;if(d<best){best=d;selected=i;}}}
+                for(int i=0;i<bodies.size();i++){
+                    Body b=bodies.get(i);float dx=b.x-px,dy=b.y-py;
+                    boolean hit=pointInsideBody(b,px,py);
+                    if(!hit)hit=Math.abs(dx)<=b.halfW+dp(8)/fitScale&&Math.abs(dy)<=b.halfH+dp(8)/fitScale;
+                    if(hit){float d=dx*dx+dy*dy;if(d<best){best=d;selected=i;}}
+                }
                 if(selected>=0){
                     if(handToolEnabled){dragging=true;dragLastX=px;dragLastY=py;dragLastTime=System.nanoTime();}
                     status.setText(selectedSummary());invalidate();
