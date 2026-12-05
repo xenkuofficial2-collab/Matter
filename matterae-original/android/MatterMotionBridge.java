@@ -45,6 +45,13 @@ public final class MatterMotionBridge {
         }
     }
 
+    private static final class LayerLocation {
+        final List<Object> container;
+        final int index;
+        final Object model;
+        LayerLocation(List<Object> container,int index,Object model){this.container=container;this.index=index;this.model=model;}
+    }
+
     private static final class UndoLayer {
         final String id;
         final Object[] properties;
@@ -231,9 +238,13 @@ public final class MatterMotionBridge {
             String layerType=fieldString(model,"cXGPd");
             if("AUDIO".equalsIgnoreCase(layerType))continue;
 
-            // A Keyflaw group is a real timeline container. Keep it as one top-level
-            // layer; do not mistake its children for separate root timeline rows.
-            if("GROUP".equalsIgnoreCase(layerType)||"CWUidU".equals(sourceClass))continue;
+            // Keyflaw's own group factory creates a GROUP model whose visible label
+            // defaults to "Scene N". Its children are the actual layers we preview.
+            if("GROUP".equalsIgnoreCase(layerType)||"CWUidU".equals(sourceClass)) {
+                Object nested=field(source,"fzZ6OQ2f");
+                if(nested instanceof List)appendNativeLayers((List<?>)nested,out,seen,depth+1);
+                continue;
+            }
 
             String id=fieldString(model,"fzZ6OQ2f");
             if(id.length()==0||!seen.add(id))continue;
@@ -245,15 +256,22 @@ public final class MatterMotionBridge {
             float baseY=fieldFloat(transform,"v1mQyGQ4",0f);
             float x=readTransform(id,"POSITION_X",baseX);
             float y=readTransform(id,"POSITION_Y",baseY);
-            float sx=readTransform(id,"SCALE_X",fieldFloat(transform,"cXGPd",1f));
-            float sy=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f));
+
+            // Keyflaw transform-store scale values are percentages (100 = 1x).
+            // The layer model's transform snapshot stores the same values as fractions.
+            float sxPercent=readTransform(id,"SCALE_X",fieldFloat(transform,"cXGPd",1f)*100f);
+            float syPercent=readTransform(id,"SCALE_Y",fieldFloat(transform,"JRlVn4f",1f)*100f);
+            float sx=sxPercent/100f,sy=syPercent/100f;
             float rotation=readTransform(id,"ROTATION",fieldFloat(transform,"l5z18uwsb",0f));
             float anchorX=fieldFloat(transform,"URJ8dKDdJ",.5f);
             float anchorY=fieldFloat(transform,"CndAFIXdM",.5f);
+            if(anchorX>1.5f)anchorX/=100f;
+            if(anchorY>1.5f)anchorY/=100f;
 
             String path="",text="";
             float width=0f,height=0f;
             if(source!=null&&("lnLSu".equals(sourceClass)||"icoUM".equals(sourceClass))) {
+                // v1mQyGQ4 is the URI/path consumed by Keyflaw's media renderer.
                 path=fieldString(source,"v1mQyGQ4");
                 width=fieldFloat(source,"cXGPd",0f);
                 height=fieldFloat(source,"JRlVn4f",0f);
@@ -262,7 +280,12 @@ public final class MatterMotionBridge {
                 float size=fieldFloat(source,"fzZ6OQ2f",28f);
                 width=Math.max(40f,text.length()*size*.55f);
                 height=Math.max(32f,size*1.35f);
+            } else if(source!=null&&"iiIXfGJZC".equals(sourceClass)) {
+                // Native SOLID layer source stores dimensions and its real fill style.
+                width=fieldFloat(source,"cXGPd",0f);
+                height=fieldFloat(source,"v1mQyGQ4",0f);
             }
+
             try {
                 Object bounds=model.getClass().getMethod("fzZ6OQ2f").invoke(model);
                 if(width<=0)width=boundsValue(bounds,"v1mQyGQ4",width);
@@ -287,6 +310,40 @@ public final class MatterMotionBridge {
         }
     }
 
+    private static LayerLocation findLayerInTree(List<Object> container,String id,int depth) {
+        if(container==null||depth>8)return null;
+        for(int i=0;i<container.size();i++) {
+            Object model=container.get(i);
+            if(model==null)continue;
+            if(id.equals(fieldString(model,"fzZ6OQ2f")))return new LayerLocation(container,i,model);
+            Object source=field(model,"JRlVn4f");
+            if("CWUidU".equals(source==null?"":source.getClass().getSimpleName())) {
+                Object nested=field(source,"fzZ6OQ2f");
+                if(nested instanceof List) {
+                    @SuppressWarnings("unchecked") List<Object> childList=(List<Object>)nested;
+                    LayerLocation found=findLayerInTree(childList,id,depth+1);
+                    if(found!=null)return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Object renameNativeGroup(Object group,String name) {
+        try {
+            for(Method method:group.getClass().getDeclaredMethods()) {
+                if(!"v1mQyGQ4".equals(method.getName())||!java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                        ||method.getParameterTypes().length!=19||method.getReturnType()!=group.getClass())continue;
+                method.setAccessible(true);
+                // Kotlin copy$default mask: keep all fields except the second argument (name).
+                Object renamed=method.invoke(null,group,null,name,null,null,null,null,0L,0L,null,null,
+                        false,false,false,null,null,false,null,-3);
+                if(renamed!=null)return renamed;
+            }
+        } catch(Throwable ignored) {}
+        return group;
+    }
+
     private static Path buildNativeShapePath(Object source,String sourceClass,float width,float height) {
         if(source==null)return null;
         try {
@@ -299,7 +356,7 @@ public final class MatterMotionBridge {
                 if(paths instanceof List&&fillRule!=null) {
                     wrapper=util.getMethod("HIaYuaO",List.class,fillRule.getClass()).invoke(null,paths,fillRule);
                 }
-            } else if("LU1bO46f".equals(sourceClass)) {
+            } else if("U1bO46f".equals(sourceClass)) {
                 wrapper=Class.forName("RWPvQzx")
                         .getMethod("vrK4gU",Class.forName("U1bO46f"),float.class,float.class)
                         .invoke(null,source,width,height);
@@ -355,40 +412,51 @@ public final class MatterMotionBridge {
      */
     @SuppressWarnings("unchecked")
     private static synchronized void groupBakedLayers(String[] ids) throws Exception {
-        Object listObject=rootLayers.get();
-        if(!(listObject instanceof List))throw new IllegalStateException("Keyflaw root layer list is no longer connected");
-        List<Object> root=(List<Object>)listObject;
+        Object rootObject=rootLayers.get();
+        if(!(rootObject instanceof List))throw new IllegalStateException("Keyflaw timeline list is no longer connected");
+        if(ids==null||ids.length==0)throw new IllegalArgumentException("No layers selected for pre-compose");
+
+        List<Object> parent=null;
         List<Object> children=new ArrayList<>();
         List<Integer> indexes=new ArrayList<>();
         long start=Long.MAX_VALUE,end=0L;
         for(String id:ids) {
-            int found=-1;Object model=null;
-            for(int i=0;i<root.size();i++) {
-                Object candidate=root.get(i);
-                if(id.equals(fieldString(candidate,"fzZ6OQ2f"))){found=i;model=candidate;break;}
-            }
-            if(found<0)throw new IllegalStateException("Source layer missing from root timeline: "+id);
-            children.add(model);indexes.add(found);
-            start=Math.min(start,fieldLong(model,"CndAFIXdM",0L));
-            end=Math.max(end,fieldLong(model,"KUafst",0L));
+            LayerLocation location=findLayerInTree((List<Object>)rootObject,id,0);
+            if(location==null)throw new IllegalStateException("Layer not found in the timeline: "+id);
+            if(parent==null)parent=location.container;
+            else if(parent!=location.container)throw new IllegalStateException("Pre-compose layers from the same group together. Your selection spans different groups.");
+            children.add(location.model);indexes.add(location.index);
+            start=Math.min(start,fieldLong(location.model,"CndAFIXdM",0L));
+            end=Math.max(end,fieldLong(location.model,"KUafst",0L));
         }
-        if(children.isEmpty())throw new IllegalStateException("No native layers were selected for grouping");
+        if(parent==null||children.isEmpty())throw new IllegalStateException("No native layers are selected");
+        if(!Class.forName("v61bO").isInstance(parent)) {
+            throw new IllegalStateException("Keyflaw's nested group container is not editable. Open the group in the timeline and select its layers again.");
+        }
+
+        // Keyflaw's group model expects its own Compose-aware mutable list; a plain
+        // ArrayList creates a visible Scene row but does not reliably render/update its children.
+        Object nativeChildren=Class.forName("v61bO").getConstructor().newInstance();
+        List<Object> nested=(List<Object>)nativeChildren;
+        nested.addAll(children);
+
         int insertAt=Collections.min(indexes);
         String groupId=String.valueOf(Class.forName("cUUiVm66").getMethod("biHeCRgkA").invoke(null));
-        Object group=Class.forName("WHNQv")
+        Object created=Class.forName("WHNQv")
                 .getMethod("yrDXxc",Class.forName("v61bO"),String.class,String.class,List.class,long.class,long.class)
-                .invoke(null,listObject,groupId,"Matter Motion",children,start==Long.MAX_VALUE?0L:start,end);
+                .invoke(null,parent,groupId,"Matter Motion",nested,start==Long.MAX_VALUE?0L:start,end);
+        Object group=renameNativeGroup(created,"Matter Motion");
+
         List<Integer> reverse=new ArrayList<>(indexes);
         Collections.sort(reverse,Collections.reverseOrder());
         try {
-            for(Integer index:reverse)root.remove(index.intValue());
-            root.add(Math.min(insertAt,root.size()),group);
-            lastGroupUndo=new GroupUndo(listObject,group,new ArrayList<>(children),new ArrayList<>(indexes));
+            for(Integer index:reverse)parent.remove(index.intValue());
+            parent.add(Math.min(insertAt,parent.size()),group);
+            lastGroupUndo=new GroupUndo(parent,group,new ArrayList<>(children),new ArrayList<>(indexes));
         } catch(Throwable failure) {
-            // Best-effort restore if the mutable timeline rejects the insertion.
             for(int i=0;i<children.size();i++){
-                int at=Math.max(0,Math.min(indexes.get(i),root.size()));
-                if(!root.contains(children.get(i)))root.add(at,children.get(i));
+                int at=Math.max(0,Math.min(indexes.get(i),parent.size()));
+                if(!parent.contains(children.get(i)))parent.add(at,children.get(i));
             }
             throw failure;
         }
