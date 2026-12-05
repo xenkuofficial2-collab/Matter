@@ -1323,15 +1323,72 @@ public final class PluginsActivity extends Activity {
          * runs are merged vertically, preserving transparent gaps and disconnected
          * artwork instead of using the entire image rectangle as a collider.
          */
+        private float[] flattenCollisionParts(float[][] parts) {
+            if(parts==null)return new float[0];
+            List<Float> values=new ArrayList<>();
+            for(float[] part:parts)if(part!=null&&part.length>=6)for(float value:part)values.add(value);
+            float[] out=new float[values.size()];
+            for(int i=0;i<out.length;i++)out[i]=values.get(i);
+            return out;
+        }
+
+        private float[] radialPadConvexPolygon(float[] polygon,float padding) {
+            if(polygon==null||polygon.length<6||Math.abs(padding)<.001f)return polygon;
+            double cx=0d,cy=0d;int count=polygon.length/2;
+            for(int i=0;i<count;i++){cx+=polygon[i*2];cy+=polygon[i*2+1];}
+            cx/=count;cy/=count;
+            float[] out=polygon.clone();
+            for(int i=0;i<count;i++){
+                float dx=(float)(polygon[i*2]-cx),dy=(float)(polygon[i*2+1]-cy);
+                float length=(float)Math.sqrt(dx*dx+dy*dy);
+                if(length>.001f){
+                    float scale=Math.max(.05f,(length+padding)/length);
+                    out[i*2]=(float)cx+dx*scale;out[i*2+1]=(float)cy+dy*scale;
+                }
+            }
+            return out;
+        }
+
+        private float[][] buildPathCollisionParts(Body body,Path path,float targetWidth,float targetHeight) {
+            float[] fallback=new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
+                    targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f};
+            if(path==null)return new float[][]{fallback};
+            RectF bounds=new RectF();path.computeBounds(bounds,true);
+            if(bounds.width()<=.01f||bounds.height()<=.01f)return new float[][]{fallback};
+            int detail=Math.max(32,Math.min(128,body.colliderDetail));
+            Bitmap bitmap=null;
+            try {
+                bitmap=Bitmap.createBitmap(detail,detail,Bitmap.Config.ARGB_8888);
+                Canvas raster=new Canvas(bitmap);
+                Path normalized=new Path(path);
+                Matrix map=new Matrix();
+                map.setRectToRect(bounds,new RectF(0f,0f,detail,detail),Matrix.ScaleToFit.FILL);
+                normalized.transform(map);
+                Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);
+                fill.setStyle(Paint.Style.FILL);fill.setColor(0xffffffff);
+                raster.drawPath(normalized,fill);
+                return buildMaskCollisionParts(body,bitmap,targetWidth,targetHeight,false);
+            } catch(Throwable ignored) {
+                return new float[][]{fallback};
+            } finally {
+                if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();
+            }
+        }
+
         private float[][] buildAlphaCollisionParts(Body body,Bitmap bitmap,float targetWidth,float targetHeight) {
-            float[] rectangle=new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
+            return buildMaskCollisionParts(body,bitmap,targetWidth,targetHeight,true);
+        }
+
+        private float[][] buildMaskCollisionParts(Body body,Bitmap bitmap,float targetWidth,float targetHeight,boolean markAlpha) {
+            float[] fallback=new float[]{-targetWidth*.5f,-targetHeight*.5f,targetWidth*.5f,-targetHeight*.5f,
                     targetWidth*.5f,targetHeight*.5f,-targetWidth*.5f,targetHeight*.5f};
             if(bitmap==null||bitmap.isRecycled()||bitmap.getWidth()<1||bitmap.getHeight()<1){
-                body.alphaSilhouette=false;body.alphaPieceCount=0;
-                return new float[][]{rectangle};
+                if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
+                return new float[][]{fallback};
             }
-            int gridW=Math.max(1,Math.min(64,bitmap.getWidth()));
-            int gridH=Math.max(1,Math.min(64,bitmap.getHeight()));
+            int detail=Math.max(32,Math.min(128,body.colliderDetail));
+            int gridW=Math.max(1,Math.min(detail,bitmap.getWidth()));
+            int gridH=Math.max(1,Math.min(detail,bitmap.getHeight()));
             boolean[] mask=new boolean[gridW*gridH];
             boolean anyOpaque=false,anyTransparent=false;
             int[] row=new int[bitmap.getWidth()];
@@ -1340,28 +1397,32 @@ public final class PluginsActivity extends Activity {
                 bitmap.getPixels(row,0,bitmap.getWidth(),0,py,bitmap.getWidth(),1);
                 for(int gx=0;gx<gridW;gx++){
                     int px=Math.min(bitmap.getWidth()-1,(int)((gx+.5f)*bitmap.getWidth()/gridW));
-                    boolean opaque=((row[px]>>>24)&0xff)>=32;
-                    mask[gy*gridW+gx]=opaque;
-                    anyOpaque|=opaque;anyTransparent|=!opaque;
+                    boolean solid=((row[px]>>>24)&0xff)>=32;
+                    mask[gy*gridW+gx]=solid;anyOpaque|=solid;anyTransparent|=!solid;
                 }
             }
             if(!anyOpaque||!anyTransparent){
-                body.alphaSilhouette=false;body.alphaPieceCount=0;
-                return new float[][]{rectangle};
+                if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
+                return new float[][]{fallback};
+            }
+            int radiusX=Math.min(16,Math.round(Math.abs(body.hitboxPadding)*gridW/Math.max(1f,targetWidth)));
+            int radiusY=Math.min(16,Math.round(Math.abs(body.hitboxPadding)*gridH/Math.max(1f,targetHeight)));
+            int signedX=body.hitboxPadding<0f?-radiusX:radiusX;
+            int signedY=body.hitboxPadding<0f?-radiusY:radiusY;
+            if(signedX!=0||signedY!=0)
+                mask=MatterMotionEngine.padAlphaMask(mask,gridW,gridH,signedX,signedY);
+            boolean anyAfter=false;
+            for(boolean pixel:mask)anyAfter|=pixel;
+            if(!anyAfter){
+                if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
+                return new float[][]{fallback};
             }
             float[][] parts=MatterMotionEngine.decomposeAlphaMask(mask,gridW,gridH,targetWidth,targetHeight,160);
             if(parts==null||parts.length==0){
-                body.alphaSilhouette=false;body.alphaPieceCount=0;
-                return new float[][]{rectangle};
+                if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
+                return new float[][]{fallback};
             }
-            List<Float> points=new ArrayList<>();
-            for(float[] part:parts)if(part!=null&&part.length>=6)for(float value:part)points.add(value);
-            if(points.size()<6){
-                body.alphaSilhouette=false;body.alphaPieceCount=0;
-                return new float[][]{rectangle};
-            }
-            body.alphaSilhouette=true;
-            body.alphaPieceCount=parts.length;
+            if(markAlpha){body.alphaSilhouette=true;body.alphaPieceCount=parts.length;}
             return parts;
         }
 
@@ -1705,15 +1766,20 @@ public final class PluginsActivity extends Activity {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffcc72);
                     canvas.drawRoundRect(rect,dp(5),dp(5),p);p.setStyle(Paint.Style.FILL);
                 }
-                if(showHitboxes&&b.localPolygon!=null&&b.localPolygon.length>=6) {
-                    Path hitbox=scratchPath;hitbox.reset();
-                    for(int vertex=0;vertex<b.localPolygon.length;vertex+=2){
-                        float hx=cx+b.localPolygon[vertex]*fitScale;
-                        float hy=cy+b.localPolygon[vertex+1]*fitScale;
-                        if(vertex==0)hitbox.moveTo(hx,hy);else hitbox.lineTo(hx,hy);
+                if(showHitboxes&&b.localConvexParts!=null) {
+                    p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);
+                    p.setStrokeWidth(dp(1.25f));p.setColor(0xff79d9b2);
+                    for(float[] part:b.localConvexParts) {
+                        if(part==null||part.length<6)continue;
+                        Path hitbox=scratchPath;hitbox.reset();
+                        for(int vertex=0;vertex<part.length;vertex+=2){
+                            float hx=cx+part[vertex]*fitScale;
+                            float hy=cy+part[vertex+1]*fitScale;
+                            if(vertex==0)hitbox.moveTo(hx,hy);else hitbox.lineTo(hx,hy);
+                        }
+                        hitbox.close();canvas.drawPath(hitbox,p);
                     }
-                    hitbox.close();p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);
-                    p.setStrokeWidth(dp(1.5f));p.setColor(0xff79d9b2);canvas.drawPath(hitbox,p);p.setStyle(Paint.Style.FILL);
+                    p.setStyle(Paint.Style.FILL);
                 }
                 if(i==selected) {
                     p.setStyle(Paint.Style.STROKE);p.setPathEffect(null);p.setStrokeWidth(dp(2));p.setColor(0xffffd8c5);
@@ -2021,37 +2087,51 @@ public final class PluginsActivity extends Activity {
             if(b==null)return;
             float width=b.halfW*2f,height=b.halfH*2f;
             b.alphaSilhouette=false;b.alphaPieceCount=0;
-            if(b.hitboxType==0){
-                if(b.shapePath!=null){
-                    b.localPolygon=buildLocalCollisionPolygon(b.shapePath,width,height);
-                    b.localConvexParts=buildLocalCollisionParts(b.shapePath,width,height);
+            if(b.hitboxType==0) {
+                if(b.shapePath!=null) {
+                    b.localConvexParts=buildPathCollisionParts(b,b.shapePath,width,height);
+                    b.localPolygon=convexHull(flattenCollisionParts(b.localConvexParts));
                 } else if(b.bitmap!=null) {
                     b.localConvexParts=buildAlphaCollisionParts(b,b.bitmap,width,height);
-                    List<Float> points=new ArrayList<>();
-                    for(float[] part:b.localConvexParts)for(float value:part)points.add(value);
-                    float[] all=new float[points.size()];
-                    for(int i=0;i<all.length;i++)all[i]=points.get(i);
-                    b.localPolygon=convexHull(all);
+                    b.localPolygon=convexHull(flattenCollisionParts(b.localConvexParts));
                 } else {
-                    b.localPolygon=buildLocalCollisionPolygon(null,width,height);
-                    b.localConvexParts=buildLocalCollisionParts(null,width,height);
+                    b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,
+                            b.halfW,b.halfH,-b.halfW,b.halfH};
+                    b.localConvexParts=new float[][]{b.localPolygon};
                 }
-            } else if(b.hitboxType==1){
-                b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,b.halfW,b.halfH,-b.halfW,b.halfH};
+            } else if(b.hitboxType==1) {
+                float paddedWidth=Math.max(2f,width+2f*b.hitboxPadding);
+                float paddedHeight=Math.max(2f,height+2f*b.hitboxPadding);
+                b.localPolygon=MatterMotionEngine.roundedRectangle(
+                        paddedWidth,paddedHeight,b.cornerRounding,6);
+                b.localConvexParts=new float[][]{b.localPolygon};
+            } else if(b.hitboxType==2||b.hitboxType==3) {
+                float rx=Math.max(1f,(b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfW)+b.hitboxPadding);
+                float ry=Math.max(1f,(b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfH)+b.hitboxPadding);
+                int count=Math.max(32,Math.min(128,b.colliderDetail));
+                b.localPolygon=new float[count*2];
+                for(int i=0;i<count;i++){
+                    double a=Math.PI*2d*i/count;
+                    b.localPolygon[i*2]=(float)Math.cos(a)*rx;
+                    b.localPolygon[i*2+1]=(float)Math.sin(a)*ry;
+                }
                 b.localConvexParts=new float[][]{b.localPolygon};
             } else {
-                int count=64;float rx=b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfW;
-                float ry=b.hitboxType==3?Math.min(b.halfW,b.halfH):b.halfH;
-                b.localPolygon=new float[count*2];
-                for(int i=0;i<count;i++){double a=Math.PI*2d*i/count;b.localPolygon[i*2]=(float)Math.cos(a)*rx;b.localPolygon[i*2+1]=(float)Math.sin(a)*ry;}
-                if(b.hitboxType==4)b.localPolygon=convexHull(b.localPolygon);
+                float[][] sourceParts;
+                if(b.shapePath!=null)sourceParts=buildPathCollisionParts(b,b.shapePath,width,height);
+                else if(b.bitmap!=null)sourceParts=buildAlphaCollisionParts(b,b.bitmap,width,height);
+                else sourceParts=new float[][]{new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,
+                        b.halfW,b.halfH,-b.halfW,b.halfH}};
+                b.localPolygon=radialPadConvexPolygon(convexHull(flattenCollisionParts(sourceParts)),b.hitboxPadding);
                 b.localConvexParts=new float[][]{b.localPolygon};
             }
             if(b.localPolygon==null||b.localPolygon.length<6)
-                b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,b.halfW,b.halfH,-b.halfW,b.halfH};
+                b.localPolygon=new float[]{-b.halfW,-b.halfH,b.halfW,-b.halfH,
+                        b.halfW,b.halfH,-b.halfW,b.halfH};
             if(b.localConvexParts==null||b.localConvexParts.length==0)
                 b.localConvexParts=new float[][]{b.localPolygon};
         }
+
         private void rebuildSelectedHitbox(){
             if(selected<0||selected>=bodies.size())return;
             Body b=bodies.get(selected);applyHitboxGeometry(b);
