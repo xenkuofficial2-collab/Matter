@@ -197,6 +197,27 @@ def apply_app() -> None:
         'extraRow3.addView(settingSlider("Sleep threshold",50,8,n->{world.sleepThreshold=n/10f;world.clearLiveSession();world.invalidate();persistWorldSettings();}),new LinearLayout.LayoutParams(0,-2,1));',
         "rebuild session when sleep threshold requires Java fallback")
 
+    # Keep fallback/Java collider contours in the same centred, aspect-preserving
+    # coordinate space as the visible Path and native contour sampler.
+    replace_once(ui,
+        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\\n                    PathMeasure measure=new PathMeasure(path,true);",
+        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\\n"
+        "                    float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\\n"
+        "                    PathMeasure measure=new PathMeasure(path,true);",
+        "uniform fit for primary local collider polygon")
+    replace_once(ui,
+        "            List<float[]> allParts=new ArrayList<>();\\n            PathMeasure measure=new PathMeasure(path,true);",
+        "            List<float[]> allParts=new ArrayList<>();\\n"
+        "            float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\\n"
+        "            PathMeasure measure=new PathMeasure(path,true);",
+        "uniform fit for every compound local collider contour")
+    ui_source=ui.read_text(encoding="utf-8")
+    old_xy="float x=(point[0]-bounds.centerX())*(targetWidth/bounds.width());\\n                    float y=(point[1]-bounds.centerY())*(targetHeight/bounds.height());"
+    new_xy="float x=(point[0]-bounds.centerX())*fitScale;\\n                    float y=(point[1]-bounds.centerY())*fitScale;"
+    if ui_source.count(old_xy)!=2:
+        raise SystemExit("Expected two non-uniform collider transforms, found "+str(ui_source.count(old_xy)))
+    ui.write_text(ui_source.replace(old_xy,new_xy),encoding="utf-8")
+
     final = ui.read_text(encoding="utf-8")
     required = [
         "e.gravityScale=gravityScale*b.gravityScale;",
@@ -205,10 +226,16 @@ def apply_app() -> None:
         "float fitScale=Math.min((source.halfW*2f)/bounds.width(),(source.halfH*2f)/bounds.height());",
         "states.length!=nativeStateIds.length*8",
         "target.collided=states[offset+7]!=0f;",
+        "float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());",
+
     ]
     for needle in required:
         if needle not in final:
             raise SystemExit("Newton deep physics postcondition missing: " + needle)
+    if final.count("float x=(point[0]-bounds.centerX())*fitScale;") != 2:
+        raise SystemExit("Both collider contour builders must use the preview's uniform fit")
+    if final.count("float y=(point[1]-bounds.centerY())*fitScale;") != 2:
+        raise SystemExit("Both collider contour builders must use the preview's uniform fit")
     if "definition.gravityScale=gravityScale*target.gravityScale;" in final:
         raise SystemExit("Global Newton gravity scale was applied twice to native bodies")
     if 'world.staticFriction=n/100f;world.clearLiveSession();' not in final:
