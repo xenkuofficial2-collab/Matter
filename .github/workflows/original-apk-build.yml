@@ -697,7 +697,7 @@ jobs:
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
 
           Native UI:
-          - Five docked work areas: Bodies, Motion, Joints, Global and Export, with a central viewport.
+          - Five tabbed work areas: Bodies, Motion, Joints, Global and Export, with a central viewport. This is a mobile adaptation, not a pixel-identical copy of Newton 4’s desktop docking layout.
           - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
           - Timeline bake writes position and rotation keys to target layers.
