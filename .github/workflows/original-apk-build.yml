@@ -204,9 +204,9 @@ jobs:
                   r"[ \t]*definition\.dampingRatio\s*=\s*std::max\(0\.0f,\s*std::min\(1\.0f,\s*dampingRatio\)\);"
               )
               replacement = """    const float springFrequency = std::max(0.0f, frequencyHz);
-    const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));
-    b2LinearStiffness(definition.stiffness, definition.damping,
-                      springFrequency, springDamping, a->second, b->second);"""
+              const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));
+              b2LinearStiffness(definition.stiffness, definition.damping,
+                                springFrequency, springDamping, a->second, b->second);"""
               source, replacements = pattern.subn(lambda match: replacement, source, count=1)
               if replacements != 1:
                   raise SystemExit("Box2D 2.4.0 distance-joint compatibility patch did not find exactly one API block")
