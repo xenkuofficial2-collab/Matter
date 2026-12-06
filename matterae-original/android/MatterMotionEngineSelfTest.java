@@ -434,7 +434,7 @@ public final class MatterMotionEngineSelfTest {
         portalWorld.addBody(traveller);
         portalWorld.stepFrame(1f/60f);
         check(portalWorld.teleportationPortalsEnabled()&&traveller.teleportable
-                        &&traveller.x>100f&&traveller.x<110f,
+                        &&traveller.x>=90f&&traveller.x<=100f,
                 "teleportable body did not wrap: x="+traveller.x
                         +" portal="+portalWorld.teleportationPortalsEnabled()
                         +" type="+traveller.physicsType()+" enabled="+traveller.enabled

@@ -689,10 +689,13 @@ public final class MatterMotionEngine {
                 if(teleportationPortals&&b.teleportable) {
                     float[] ext=rotatedExtents(b);
                     boolean crossed=false;
-                    if(wallLeft&&b.x+ext[0]<0f){b.x=width+ext[0];crossed=true;}
-                    else if(wallRight&&b.x-ext[0]>width){b.x=-ext[0];crossed=true;}
-                    if(wallTop&&b.y+ext[1]<0f){b.y=height+ext[1];crossed=true;}
-                    else if(wallBottom&&b.y-ext[1]>height){b.y=-ext[1];crossed=true;}
+                    // Reappear fully inside the opposite edge. Placing the centre
+                    // beyond the wall lets the ordinary solid-wall solver push it
+                    // back in on the following substep.
+                    if(wallLeft&&b.x+ext[0]<0f){b.x=width-ext[0];crossed=true;}
+                    else if(wallRight&&b.x-ext[0]>width){b.x=ext[0];crossed=true;}
+                    if(wallTop&&b.y+ext[1]<0f){b.y=height-ext[1];crossed=true;}
+                    else if(wallBottom&&b.y-ext[1]>height){b.y=ext[1];crossed=true;}
                     if(crossed){b.wake();b.worldPartsCache=null;continue;}
                 }
                 float[][] parts = worldParts(b);
