@@ -511,9 +511,18 @@ jobs:
           source = patch.read_text(encoding="utf-8")
           print("Newton integration patch SHA256:", hashlib.sha256(source.encode("utf-8")).hexdigest())
           print("Newton integration patch lines:", len(source.splitlines()))
-          for index, line in enumerate(source.splitlines(), 1):
-              if any(term in line.lower() for term in ("app anchor", "tuning/style", "replacement 1", "app tuning")):
-                  print(f"Newton patch line {index}: {line}")
+          source_lines = source.splitlines()
+          for index, line in enumerate(source_lines, 1):
+              if any(term in line.lower() for term in ("app anchor", "tuning/style", "replacement 1", "app tuning", "built-in identity")):
+                  lo=max(0,index-5);hi=min(len(source_lines),index+5)
+                  print(f"Newton patch context {index}:")
+                  for n in range(lo,hi):
+                      print(f"  {n+1}: {source_lines[n]}")
+          app_lines = Path("matterae-original/android/PluginsActivity.java").read_text(encoding="utf-8").splitlines()
+          print("Newton app identity strings after prior adapters:")
+          for index, line in enumerate(app_lines, 1):
+              if any(term in line for term in ("ID  ", "Matter Motion enabled", "Open Matter Motion", "Open Newton", "Newton engine enabled", "Newton 4")):
+                  print(f"  app {index}: {line.strip()}")
           PY
           python3 work/newton-single-plugin-fixes.py app
           # Re-run regression tests after the final anchor/aspect/solver patches are applied.
