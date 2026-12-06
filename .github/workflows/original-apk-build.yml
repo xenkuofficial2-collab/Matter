@@ -74,7 +74,7 @@ jobs:
           if sum(1 for line in lines if line.strip() == target) != 1:
               raise SystemExit("Shared web-plugin request code must be declared exactly once")
           source = "".join(lines)
-          # Name the native workspace for Newton 4 rather than the host project.
+          # Name the native workspace for Newton rather than the host project.
           replacements = (
               ('TextView name=label("Newton",22', 'TextView name=label("Newton 4",22'),
               ('toggle.setText("Newton engine enabled")', 'toggle.setText("Newton 4 engine enabled")'),
@@ -104,58 +104,6 @@ jobs:
           grep -F 'triangle collision was replaced by its rectangular bounding box' matterae-original/android/MatterMotionEngineSelfTest.java
           grep -F 'Mesh precision' matterae-original/android/PluginsActivity.java
           echo "Native Newton workspace source extraction: PASS"
-
-      - name: Prepare Newton Lite plugin and validate Planck.js
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/planck-package" dist
-          npm pack --silent planck@1.5.1 --pack-destination "$RUNNER_TEMP/planck-package"
-          tar -xzf "$RUNNER_TEMP/planck-package/planck-1.5.1.tgz" -C "$RUNNER_TEMP"
-          test -s "$RUNNER_TEMP/package/dist/planck.min.js"
-          cp "$RUNNER_TEMP/package/dist/planck.min.js" plugins/newton-lite/planck.min.js
-          if [ -f "$RUNNER_TEMP/package/LICENSE" ]; then
-            cp "$RUNNER_TEMP/package/LICENSE" plugins/newton-lite/PLANCK-LICENSE.txt
-          elif [ -f "$RUNNER_TEMP/package/LICENSE.md" ]; then
-            cp "$RUNNER_TEMP/package/LICENSE.md" plugins/newton-lite/PLANCK-LICENSE.txt
-          else
-            cat > plugins/newton-lite/PLANCK-LICENSE.txt <<'EOF'
-          Planck.js is distributed under the MIT License.
-          Copyright (c) Erin Catto and Ali Shakiba.
-          The full license text is included in the official Planck.js npm package.
-          https://www.npmjs.com/package/planck
-          EOF
-          fi
-          python3 - <<'PY'
-          from pathlib import Path
-          html = Path("plugins/newton-lite/index.html").read_text(encoding="utf-8")
-          start = html.rfind("<script>")
-          end = html.rfind("</script>")
-          if start < 0 or end <= start:
-              raise SystemExit("Could not find the Newton Lite inline script")
-          js = html[start + len("<script>"):end]
-          Path("/tmp/newton-lite-inline.js").write_text(js, encoding="utf-8")
-          PY
-          node --check /tmp/newton-lite-inline.js
-          node --check plugins/newton-lite/tests/smoke-test.cjs
-          node plugins/newton-lite/tests/smoke-test.cjs
-          mkdir -p dist/newton-lite
-          cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/planck.min.js plugins/newton-lite/PLANCK-LICENSE.txt dist/newton-lite/
-          (cd dist/newton-lite && zip -q -9 ../Newton-Lite-plugin.zip manifest.json index.html planck.min.js PLANCK-LICENSE.txt)
-          test -s dist/Newton-Lite-plugin.zip
-          python3 - <<'PY'
-          import zipfile
-          path = "dist/Newton-Lite-plugin.zip"
-          with zipfile.ZipFile(path) as archive:
-              names = set(archive.namelist())
-              required = {"manifest.json", "index.html", "planck.min.js", "PLANCK-LICENSE.txt"}
-              if not required.issubset(names):
-                  raise SystemExit("Newton Lite ZIP is missing a required root file")
-              if any(name.startswith("./") or name.startswith("/") or ".." in name.split("/") for name in names):
-                  raise SystemExit("Newton Lite ZIP contains a non-root or unsafe entry")
-          print("Newton Lite root-manifest ZIP structure: PASS")
-          PY
-          sha256sum dist/Newton-Lite-plugin.zip
 
       - name: Reassemble recovered APK entries for decoding
         shell: bash
@@ -223,6 +171,8 @@ jobs:
           # Apply the standalone runtime adapter to the C++/JNI/Java bridge.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py native
+          base64 --decode .github/patch/newton-single-plugin-fixes.py.gz.b64 | gzip -d > work/newton-single-plugin-fixes.py
+          python3 work/newton-single-plugin-fixes.py native
           python3 .github/patch/native-bulk-step-state.py native
 
           cmake -S native-newton -B work/native-host \
@@ -544,12 +494,16 @@ jobs:
           # Test the plugin-owned physics engine before packaging.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          # Wire the native contour solver into PhysicsView preview, live stepping and bake.
+          # Wire the native contour solver into the Newton viewport and timeline keyframe simulation.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py app
           python3 .github/patch/native-bulk-step-state.py app
           # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
           python3 .github/patch/newton-body-props-layout.py
+          python3 work/newton-single-plugin-fixes.py app
+          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
+          ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
+          ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
           grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' matterae-original/android/PluginsActivity.java
           grep -F 'workspacePages[1].addView(inspector)' matterae-original/android/PluginsActivity.java
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
@@ -565,31 +519,6 @@ jobs:
 
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
-          # Bundle Newton Lite into the APK; it is installed on first opening of Plugins.
-          mkdir -p work/keyflaw-decoded/assets
-          cp dist/Newton-Lite-plugin.zip work/keyflaw-decoded/assets/newton-lite-plugin.zip
-          test -s work/keyflaw-decoded/assets/newton-lite-plugin.zip
-          mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
-          cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
-
-          java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
-          (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
-          unzip -tq dist/Keyflaw-parallel-unsigned.apk
-          grep -F 'android:name="com.ryn.keyflaw.MainActivity"' work/keyflaw-decoded/AndroidManifest.xml
-          ! grep -F 'com.ryn.keyflaw.pluginhost.MainActivity' work/keyflaw-decoded/AndroidManifest.xml
-          grep -F '.class public final Lcom/ryn/keyflaw/MainActivity;' work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/MainActivity.smali
-          python3 - <<'PY'
-          import io
-          import zipfile
-          with zipfile.ZipFile("dist/Keyflaw-parallel-unsigned.apk") as apk:
-              embedded = apk.read("assets/newton-lite-plugin.zip")
-          with zipfile.ZipFile(io.BytesIO(embedded)) as plugin:
-              names = set(plugin.namelist())
-              required = {"manifest.json", "index.html", "planck.min.js", "PLANCK-LICENSE.txt"}
-              if not required.issubset(names):
-                  raise SystemExit("Bundled Newton Lite plugin is incomplete")
-          print("Bundled Newton Lite APK asset: PASS")
-          PY
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'MatterMotionEngine'
           strings dist/classes5.dex | grep -F 'rotationDegrees'
@@ -707,15 +636,6 @@ jobs:
           compression-level: 0
           retention-days: 30
 
-      - name: Upload Newton Lite plugin ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: newton-lite-plugin
-          path: dist/Newton-Lite-plugin.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
-
       - name: Package Claude review source bundle
         shell: bash
         run: |
@@ -729,15 +649,12 @@ jobs:
           cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
           cp matterae-original/android/HostApi.java dist/claude-matter-motion/
           cp matterae-original/android/PluginWebActivity.java dist/claude-matter-motion/
-          cp plugins/newton-lite/manifest.json dist/claude-matter-motion/
-          cp plugins/newton-lite/index.html dist/claude-matter-motion/
-          cp plugins/newton-lite/INSTALL.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
           cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
           git rev-parse HEAD > dist/claude-matter-motion/REPOSITORY-COMMIT.txt
           cat > dist/claude-matter-motion/README.txt <<'EOF'
-          Matter Motion / Keyflaw source-review bundle
+          Newton / Keyflaw source-review bundle
 
           Contents:
           - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/bake bridge.
@@ -766,7 +683,7 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="dist/matter-motion-incremental-patch"
-          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch" "$PATCH/plugins/newton-lite"
+          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch"
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
@@ -774,20 +691,20 @@ jobs:
           cp matterae-original/android/PluginRegistry.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/HostApi.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginWebActivity.java "$PATCH/matterae-original/android/"
-          cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/INSTALL.md "$PATCH/plugins/newton-lite/"
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
           cp .github/patch/native-bulk-step-state.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
           cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-feature-batch.py "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Newton 4 — Keyflow incremental patch
+          # Newton — Keyflow incremental patch
 
           Apply all included paths at the repository root. This ZIP contains only the incremental Newton workspace changes and the source-bundle files required to apply them; it is not a full application or APK.
 
@@ -799,25 +716,23 @@ jobs:
           - matterae-original/android/PluginRegistry.java
           - matterae-original/android/HostApi.java
           - matterae-original/android/PluginWebActivity.java
-          - plugins/newton-lite/manifest.json
-          - plugins/newton-lite/index.html
-          - plugins/newton-lite/INSTALL.md
           - PLUGIN-HOST-INSTALL.md
 
           Build integration:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
-          - .github/patch/newton-feature-batch.py, which applies the Newton 4 geometry/body-property changes to the recovered source bundle.
+          - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
           - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
+          - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
           - Native text glyph-outline collision and generic custom vector-path discovery; 256px mesh precision and up to 512 compound pieces.
           - Newton body density, initial linear/angular velocity, linear damping, preview color and hidden-but-colliding bodies.
           - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
-          - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview/bake sessions; unsupported advanced scene features use the existing Java fallback.
+          - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview and timeline simulation sessions; unsupported advanced scene features use the existing Java fallback.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
-          - Timeline bake writes position and rotation keys to target layers.
+          - Newton writes standard position and rotation keyframes to target layers.
 
           Physics/regression coverage:
           - Point-contact tipping from rest for symmetric bodies.
