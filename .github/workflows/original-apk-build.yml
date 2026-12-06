@@ -172,6 +172,8 @@ jobs:
           python3 .github/patch/newton-fixture-merge.py native
           base64 --decode .github/patch/newton-joint-parity.py.gz.b64 | gzip -d > work/newton-joint-parity.py
           python3 work/newton-joint-parity.py native
+          base64 --decode .github/patch/newton-native-magnetism.py.gz.b64 | gzip -d > work/newton-native-magnetism.py
+          python3 work/newton-native-magnetism.py native
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -536,6 +538,7 @@ jobs:
           # invalidate native worlds when unsupported world controls change.
           python3 .github/patch/newton-deep-physics.py app
           python3 work/newton-joint-parity.py app
+          python3 work/newton-native-magnetism.py app
           # Re-run regression tests after the final anchor/aspect/solver patches are applied.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
@@ -753,6 +756,7 @@ jobs:
           cp .github/patch/newton-deep-physics.py "$PATCH/.github/patch/"
           cp .github/patch/newton-fixture-merge.py "$PATCH/.github/patch/"
           cp .github/patch/newton-joint-parity.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-magnetism.py.gz.b64 "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -783,6 +787,7 @@ jobs:
           - .github/patch/newton-deep-physics.py, which forwards real Box2D contacts to the preview, aligns contour geometry, preserves global gravity scale and routes unsupported settings to the compatibility solver.
           - .github/patch/newton-fixture-merge.py, which merges adjacent triangulation cells into convex Box2D fixtures to remove internal-edge contacts and reduce fixture counts.
           - .github/patch/newton-joint-parity.py.gz.b64, which enables real Box2D Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld joints; Blob uses the same Spring links, and unsupported joint controls explicitly retain the Java fallback.
+          - .github/patch/newton-native-magnetism.py.gz.b64, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -800,7 +805,7 @@ jobs:
           - Convex fixture seam regression: round contours are merged from individual triangles into a bounded number of convex fixtures without filling polygon holes.
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
           - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
-          - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies and representable Distance/Spring/Rope/Pin/Pivot/Piston/Wheel/Weld joints through native Box2D; unsupported advanced settings retain the Java fallback.
+          - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies, representable Distance/Spring/Rope/Pin/Pivot/Piston/Wheel/Weld joints, and magnetism-compatible body pairs through native Box2D; unsupported advanced settings retain the Java fallback.
           - Preview and timeline simulation use one bulk JNI step/snapshot call per frame instead of per-body state calls.
 
           InputStream and timeline update fixes:
@@ -808,7 +813,7 @@ jobs:
           - Newton settings are read fully before UTF-8 decoding.
           - Applying keyframes can be repeated. Failed updates roll back without discarding the previous successful keyframe-update undo snapshot.
 
-          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes and representable Box2D joint families; unsupported joint controls, advanced Newton-specific behaviors, sensor zones and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
+          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes, representable Box2D joint families and magnetism body-pair interactions; unsupported joint controls, advanced Newton-specific behaviors, sensor zones and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
           (cd dist && zip -q -9 -r Newton-Keyflow-Incremental-Patch.zip newton-incremental-patch)
           sha256sum dist/Newton-Keyflow-Incremental-Patch.zip
