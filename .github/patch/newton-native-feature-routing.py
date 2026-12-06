@@ -1,18 +1,28 @@
 #!/usr/bin/env python3
-"""Remove stale native fallback gates for sensor and animator bodies."""
+"""Assert the native route admits sensor, animator and AEmatic-compatible bodies."""
 from pathlib import Path
 p=Path("matterae-original/android/PluginsActivity.java")
 s=p.read_text(encoding="utf-8")
 pairs=[
 ("||target.sensor||target.sleeping||target.waterlike","||target.sleeping||target.waterlike","sensor body fallback gate"),
 ("||target.teleportable||target.animatorMask!=0||target.exportContacts","||target.teleportable||target.exportContacts","animator body fallback gate"),
+("if(type< MatterMotionEngine.NEWTON_DYNAMIC||type>MatterMotionEngine.NEWTON_KINEMATIC",
+ "if(type< MatterMotionEngine.NEWTON_DYNAMIC||(type>MatterMotionEngine.NEWTON_KINEMATIC&&type!=MatterMotionEngine.NEWTON_AEMATIC)",
+ "AEmatic type gate"),
+("||target.hasAematicTarget||","||","AEmatic target fallback gate"),
 ]
 for old,new,label in pairs:
     if old in s:
         if s.count(old)!=1: raise SystemExit(label+": ambiguous")
         s=s.replace(old,new,1)
     if old in s: raise SystemExit(label+": gate still active")
-if "||target.sleeping||target.waterlike" not in s: raise SystemExit("sensor route predicate missing")
-if "||target.teleportable||target.exportContacts" not in s: raise SystemExit("animator route predicate missing")
+if "(type>MatterMotionEngine.NEWTON_KINEMATIC&&type!=MatterMotionEngine.NEWTON_AEMATIC)" not in s:
+    raise SystemExit("native route still excludes AEmatic body type")
+if "||target.hasAematicTarget" in s:
+    raise SystemExit("native route still excludes sampled AEmatic targets")
+if "||target.sleeping||target.waterlike" not in s:
+    raise SystemExit("sensor native route predicate missing")
+if "||target.teleportable||target.exportContacts" not in s:
+    raise SystemExit("animator native route predicate missing")
 p.write_text(s,encoding="utf-8")
-print("Native sensor and animator route gates: PASS")
+print("Native sensor, animator and AEmatic route gates: PASS")
