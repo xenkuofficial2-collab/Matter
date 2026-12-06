@@ -501,7 +501,9 @@ jobs:
           # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
           python3 .github/patch/newton-body-props-layout.py
           python3 work/newton-single-plugin-fixes.py app
-          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspacePages[2].addView(inspector)' matterae-original/android/PluginsActivity.java
+          grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
           ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
           grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
