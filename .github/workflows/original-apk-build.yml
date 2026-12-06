@@ -496,6 +496,18 @@ jobs:
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           # Wire the native contour solver into the Newton viewport and timeline keyframe simulation.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
+          # Identify any stale source anchors in the app-mode native runtime adapter.
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          patch = Path("work/native-runtime-batch.py")
+          source = patch.read_text(encoding="utf-8")
+          print("Native runtime app patch SHA256:", hashlib.sha256(source.encode("utf-8")).hexdigest())
+          print("Native runtime app patch lines:", len(source.splitlines()))
+          for index, line in enumerate(source.splitlines(), 1):
+              if any(term in line.lower() for term in ("tuning", "style", "app anchor", "replacement", "replace_once")):
+                  print(f"Native runtime patch line {index}: {line}")
+          PY
           python3 work/native-runtime-batch.py app
           python3 .github/patch/native-bulk-step-state.py app
           # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
