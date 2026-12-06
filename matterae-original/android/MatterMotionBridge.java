@@ -616,6 +616,12 @@ public final class MatterMotionBridge {
             backup.add(new UndoLayer(layerIds[i],keyProps,tracks,transformProps,values));
         }
 
+        // Keep the prior successful bake's undo boundary until this transaction
+        // commits. A failed replacement is rolled back and must not destroy it.
+        List<UndoLayer> previousUndo=lastUndo;
+        WeakReference<Object> previousUndoComposition=undoComposition;
+        WeakReference<Object> previousUndoKeyframes=undoKeyframes;
+        WeakReference<Object> previousUndoTransforms=undoTransforms;
         try {
             for(int i=0;i<layerIds.length;i++) {
                 long start=Math.max(0L,inPoints[i]);
@@ -646,11 +652,26 @@ public final class MatterMotionBridge {
             rememberUndoOwner();
             return layerIds.length;
         } catch(Throwable failure) {
+            boolean rollbackSucceeded=false;
             try {
                 restoreNative(backup,keys,transforms,setTrack,setTransform);
                 notifyHostProjectEdited();
+                rollbackSucceeded=true;
             } catch(Throwable rollbackFailure) { failure.addSuppressed(rollbackFailure); }
-            clearLastUndo();
+            // Retain the previous one-step Undo only if rollback restored the same
+            // live project stores. Otherwise discard it rather than applying it to
+            // a different or partially restored project later.
+            if(rollbackSucceeded && previousUndo!=null && !previousUndo.isEmpty()
+                    &&previousUndoComposition.get()==composition.get()
+                    &&previousUndoKeyframes.get()==keyframeStore.get()
+                    &&previousUndoTransforms.get()==transformStore.get()) {
+                lastUndo=previousUndo;
+                undoComposition=previousUndoComposition;
+                undoKeyframes=previousUndoKeyframes;
+                undoTransforms=previousUndoTransforms;
+            } else {
+                clearLastUndo();
+            }
             if(failure instanceof java.lang.reflect.InvocationTargetException
                     &&((java.lang.reflect.InvocationTargetException)failure).getCause()!=null)
                 failure=((java.lang.reflect.InvocationTargetException)failure).getCause();

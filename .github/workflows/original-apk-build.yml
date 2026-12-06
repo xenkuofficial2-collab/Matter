@@ -54,6 +54,9 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          git apply --check .github/patch/newton-dock-layout.patch
+          git apply .github/patch/newton-dock-layout.patch
+          echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
           # Keep the shared web-plugin request code declared once; the extracted
           # Newton workspace adds settings import/export but reuses this constant.
           python3 - <<'PY'
@@ -91,6 +94,8 @@ jobs:
           grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' matterae-original/android/PluginsActivity.java
           grep -F 'NEWTON_AEMATIC' matterae-original/android/MatterMotionEngine.java
           grep -F 'NEWTON_TRIGGermatic' matterae-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' matterae-original/android/MatterMotionEngine.java
+          grep -F 'final boolean dockedPanels=screenWidthDp>=720' matterae-original/android/PluginsActivity.java
+          grep -F 'compound collider filled a transparent hole during collision solving' matterae-original/android/MatterMotionEngineSelfTest.java
           echo "Native Newton workspace source extraction: PASS"
 
       - name: Prepare Newton Lite plugin and validate Planck.js
@@ -668,6 +673,7 @@ jobs:
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/MatterMotionBridge.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginRegistry.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/HostApi.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginWebActivity.java "$PATCH/matterae-original/android/"
@@ -675,15 +681,17 @@ jobs:
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
+          cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Native Newton workspace incremental patch
+          # MatterAE + Newton incremental patch
 
-          Apply all included paths at the repository root. This ZIP contains only the files required for the native Newton workspace and its source-bundle build integration; it is not a full application or APK.
+          Apply all included paths at the repository root. This ZIP contains only the incremental Newton workspace changes and the source-bundle files required to apply them; it is not a full application or APK.
 
           Included changed/new source files:
           - matterae-original/android/PluginsActivity.java
           - matterae-original/android/MatterMotionEngine.java
           - matterae-original/android/MatterMotionEngineSelfTest.java
+          - matterae-original/android/MatterMotionBridge.java
           - matterae-original/android/PluginRegistry.java
           - matterae-original/android/HostApi.java
           - matterae-original/android/PluginWebActivity.java
@@ -704,13 +712,14 @@ jobs:
 
           Physics/regression coverage:
           - Point-contact tipping from rest for symmetric bodies.
+          - Compound alpha-silhouette regression: transparent holes remain passable while opaque pieces register collisions.
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
           - Full engine self-test runs in CI before Android packaging.
 
           InputStream and bake fixes:
           - The ZIP reader no longer closes the caller-owned Android document stream.
           - Newton settings are read fully before UTF-8 decoding.
-          - Bake / replace motion can be run repeatedly without manual Undo. Undo restores the state immediately before the latest successful bake.
+          - Bake / replace motion can be run repeatedly without manual Undo. Failed replacements roll back without discarding the previous successful bake Undo snapshot.
 
           Remaining gaps are documented in PLUGIN-HOST-INSTALL.md. CI success is not a substitute for Android 12 device testing.
           EOF

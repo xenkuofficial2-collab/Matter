@@ -1,0 +1,180 @@
+--- a/matterae-original/android/PluginsActivity.java
++++ b/matterae-original/android/PluginsActivity.java
+@@ -611,7 +611,6 @@
+                 }).show();
+     }
+
+-    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;
+
+
+     private void pickWebPlugin() {
+         try {
+@@ -688,14 +687,17 @@
+             if(i>0)tabParams.leftMargin=dp(4);
+             workspaceNav.addView(tab,tabParams);
+         }
++        // Compact-phone tab container; wide layouts attach these same panels directly
++        // to the dock columns below instead of giving them a second parent.
+         FrameLayout workspaceHost=new FrameLayout(this);
+-        for(int i=0;i<workspaceScrolls.length;i++){
+-            workspaceHost.addView(workspaceScrolls[i],new FrameLayout.LayoutParams(-1,-1));
+-            workspaceScrolls[i].setVisibility(i==0?View.VISIBLE:View.GONE);
+-        }
+         status=label("Ready · selected bodies move; all other visible bodies remain colliders",11,0xffb8c3d1);
+         LinearLayout.LayoutParams globalStatusP=new LinearLayout.LayoutParams(-1,-2);
+         globalStatusP.bottomMargin=dp(5);
++        final int screenWidthDp=Math.round(getResources().getDisplayMetrics().widthPixels/
++                getResources().getDisplayMetrics().density);
++        // Newton's full dock layout is enabled when there is enough horizontal space.
++        // Compact portrait phones keep the exact same work areas behind the panel bar.
++        final boolean dockedPanels=screenWidthDp>=720;
+         root=workspaceShell;
+         LinearLayout stage=panel();
+         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
+@@ -709,9 +711,10 @@
+         world.setProjectLayers(projectLayers);
+         world.setActiveLayerIds(activeLayerIds);
+         loadProjectArtwork(projectLayers);
+-        float screenDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
+-        int previewWidth=Math.max(dp(200),(int)(screenDp-dp(58)));
+-        int previewHeight=Math.max(dp(170),Math.min(dp(250),(int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
++        int displayWidthPx=getResources().getDisplayMetrics().widthPixels;
++        int previewWidth=Math.max(dp(200),dockedPanels?(int)(displayWidthPx*.43f):displayWidthPx-dp(58));
++        int previewHeight=Math.max(dp(dockedPanels?190:170),Math.min(dp(dockedPanels?420:250),
++                (int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
+         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,previewHeight);wp.topMargin=dp(10);
+         stage.addView(world,wp);
+         LinearLayout viewportTools=new LinearLayout(this);viewportTools.setOrientation(0);
+@@ -726,11 +729,37 @@
+         }),new LinearLayout.LayoutParams(0,dp(34),1));
+         viewportTools.addView(action("Fit view",()->{world.fitComposition();world.invalidate();}),new LinearLayout.LayoutParams(0,dp(34),1));
+         spaceButtons(viewportTools);stage.addView(viewportTools);
+-        root.addView(stage,new LinearLayout.LayoutParams(-1,-2));
+-        workspaceShell.addView(workspaceNav,new LinearLayout.LayoutParams(-1,-2));
+-        workspaceShell.addView(status,globalStatusP);
+-        int workspaceHeight=Math.max(dp(300),getResources().getDisplayMetrics().heightPixels-dp(510));
+-        workspaceShell.addView(workspaceHost,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        if(dockedPanels){
++            LinearLayout leftDock=new LinearLayout(this);leftDock.setOrientation(1);
++            LinearLayout centreDock=new LinearLayout(this);centreDock.setOrientation(1);
++            LinearLayout rightDock=new LinearLayout(this);rightDock.setOrientation(1);
++            for(ScrollView scroll:workspaceScrolls)scroll.setVisibility(View.VISIBLE);
++            leftDock.addView(workspaceScrolls[0],new LinearLayout.LayoutParams(-1,0,1.15f));
++            leftDock.addView(workspaceScrolls[3],new LinearLayout.LayoutParams(-1,0,.85f));
++            centreDock.addView(stage,new LinearLayout.LayoutParams(-1,-2));
++            centreDock.addView(workspaceScrolls[1],new LinearLayout.LayoutParams(-1,0,1f));
++            rightDock.addView(workspaceScrolls[2],new LinearLayout.LayoutParams(-1,0,1.15f));
++            rightDock.addView(workspaceScrolls[4],new LinearLayout.LayoutParams(-1,0,.85f));
++            LinearLayout dockRow=new LinearLayout(this);dockRow.setOrientation(0);
++            dockRow.setGravity(android.view.Gravity.TOP);
++            LinearLayout.LayoutParams leftP=new LinearLayout.LayoutParams(0,-1,1f);leftP.rightMargin=dp(4);
++            LinearLayout.LayoutParams centreP=new LinearLayout.LayoutParams(0,-1,1.9f);centreP.leftMargin=dp(2);centreP.rightMargin=dp(2);
++            LinearLayout.LayoutParams rightP=new LinearLayout.LayoutParams(0,-1,1f);rightP.leftMargin=dp(4);
++            dockRow.addView(leftDock,leftP);dockRow.addView(centreDock,centreP);dockRow.addView(rightDock,rightP);
++            workspaceShell.addView(status,globalStatusP);
++            int workspaceHeight=Math.max(dp(420),getResources().getDisplayMetrics().heightPixels-dp(180));
++            workspaceShell.addView(dockRow,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        }else{
++            root.addView(stage,new LinearLayout.LayoutParams(-1,-2));
++            workspaceShell.addView(workspaceNav,new LinearLayout.LayoutParams(-1,-2));
++            workspaceShell.addView(status,globalStatusP);
++            for(int i=0;i<workspaceScrolls.length;i++){
++                workspaceHost.addView(workspaceScrolls[i],new FrameLayout.LayoutParams(-1,-1));
++                workspaceScrolls[i].setVisibility(i==0?View.VISIBLE:View.GONE);
++            }
++            int workspaceHeight=Math.max(dp(300),getResources().getDisplayMetrics().heightPixels-dp(510));
++            workspaceShell.addView(workspaceHost,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        }
+
+         root=workspacePages[0];
+         LinearLayout layerSectionHeader=new LinearLayout(this);layerSectionHeader.setOrientation(0);
+--- a/matterae-original/android/MatterMotionEngineSelfTest.java
++++ b/matterae-original/android/MatterMotionEngineSelfTest.java
+@@ -98,6 +98,34 @@
+         check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
+         check(!holeCovered,"transparent hole was incorrectly treated as solid");
+         check(islandCovered,"disconnected opaque island was lost");
++
++        // Test the generated compound geometry in the actual solver, not only its area.
++        // A body fully inside a transparent hole must pass through; the same body must
++        // collide when moved onto an opaque part of that silhouette.
++        boolean[] ringMask=new boolean[maskW*maskH];
++        for(int y=1;y<=7;y++)for(int x=1;x<=7;x++)ringMask[y*maskW+x]=true;
++        for(int y=3;y<=5;y++)for(int x=3;x<=5;x++)ringMask[y*maskW+x]=false;
++        float[][] ringParts=MatterMotionEngine.decomposeAlphaMask(ringMask,maskW,maskH,90f,90f,64);
++        float[] ringHull={-35f,-35f,35f,-35f,35f,35f,-35f,35f};
++        MatterMotionEngine.World throughHole=new MatterMotionEngine.World(240f,200f)
++                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
++        MatterMotionEngine.Body ring=body("ring-wall",120f,100f,45f,45f,1);
++        ring.setPolygon(ringHull,ringParts);
++        MatterMotionEngine.Body holeBody=body("hole-body",120f,100f,4f,4f,0);
++        throughHole.addBody(ring).addBody(holeBody);
++        throughHole.stepFrame(1f/60f);
++        check(!holeBody.collided && Math.abs(holeBody.x-120f)<.01f && Math.abs(holeBody.y-100f)<.01f,
++                "compound collider filled a transparent hole during collision solving");
++
++        MatterMotionEngine.World ontoSilhouette=new MatterMotionEngine.World(240f,200f)
++                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
++        MatterMotionEngine.Body secondRing=body("ring-wall-contact",120f,100f,45f,45f,1);
++        secondRing.setPolygon(ringHull,ringParts);
++        MatterMotionEngine.Body silhouetteBody=body("silhouette-body",150f,100f,4f,4f,0);
++        ontoSilhouette.addBody(secondRing).addBody(silhouetteBody);
++        ontoSilhouette.stepFrame(1f/60f);
++        check(silhouetteBody.collided,
++                "compound collider did not detect contact with an opaque silhouette region");
+         boolean[] onePixel=new boolean[25];onePixel[12]=true;
+         boolean[] expanded=MatterMotionEngine.padAlphaMask(onePixel,5,5,1,1);
+         check(expanded[12]&&expanded[11]&&expanded[13]&&expanded[7]&&expanded[17],
+@@ -614,7 +642,7 @@
+         check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
+                 "pivot anchors did not remain coincident");
+
+-        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints with angular limits, point-contact tipping from rest, body portals, contact export, forces, sensors and bounds)");
++        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints with angular limits, point-contact tipping from rest, alpha-silhouette holes and opaque contacts, body portals, contact export, forces, sensors and bounds)");
+     }
+
+
+--- a/PLUGIN-HOST-INSTALL.md
++++ b/PLUGIN-HOST-INSTALL.md
+@@ -1,25 +1,48 @@
+-# Newton Lite — Keyflaw plugin host
++# MatterAE + Newton — Keyflaw Plugin Host
+
++This parallel-install build keeps the original MatterAE / Matter Motion workflow and adds expanded Newton physics controls in the same native engine workspace. It extends the recovered Keyflaw editor rather than replacing it. The optional Planck.js web plugin remains separate under Experimental Web Plugins.
+
++## Install and open
+
++1. Install Keyflaw Plugin Host from the latest successful keyflaw-parallel-install-apk workflow artifact.
++2. Open the Keyflaw editor and load a project.
++3. Open More → Plugins and choose Open MatterAE / Newton.
+
++The parallel app uses package ID com.ryn.keyflaw.pluginhost. CI currently generates a signing key per run, so a later APK may not update-install over a previous Plugin Host build signed with a different key. Back up project data before replacing an older test build. Do not uninstall the original Keyflaw app.
+
++## Native workspace layout
+
++The native screen has five work areas—Bodies, Motion, Joints, Global and Export—with a central composition viewport. On wide layouts (720 dp or wider), the work areas stay docked around the viewport: Bodies and Global on the left, Viewport and Motion in the centre, and Joints and Export on the right. Narrow portrait phones retain a compact panel bar so the same controls remain usable on a phone.
+
++The preview reads live Keyflaw composition layers and renders source artwork/geometry when available. Layers not selected for simulation remain static collision blockers; the explicit Inactive body mode removes a layer from simulation and collision. Physics starts paused so authored placements can be checked before pressing Play.
+
++## Implemented native foundation
+
++- Deterministic fixed-step physics shared by preview, seeking and bake.
++- Dynamic, static, kinematic, dormant, AEmatic, dead and triggermatic body roles.
++- Density/friction/restitution, gravity and damping, fixed rotation, collision groups and masks, sensors, contact export, forces, magnetism, buoyancy, grenade behavior, teleportable bodies, portals and solver controls.
++- Circle/box and sampled vector/alpha-mask collision geometry with compound convex pieces, rotation-aware contacts, friction and angular response.
++- Distance, spring, rope, pin, pivot, piston, wheel, weld and approximate blob-style joints, with supported motors and linear/angular limits.
++- Float, Wiggle and Orbit procedural animator foundations.
++- Native Keyflaw position/rotation keyframe bake and one-step plugin undo.
++- Newton settings import/export, plugin registry and optional offline Newton Lite fallback.
+
++## Bake / replace behavior
+
++You do not need to Undo a previous bake before baking another target. Each successful bake writes only to its selected target layer IDs and replaces X/Y/rotation keys inside the new bake's time range; other layers and keys outside that range are retained. Undo restores the project state immediately before the latest successful bake. A failed later bake rolls back its partial writes and retains the preceding successful bake's Undo snapshot when the same project remains active. This is a one-step plugin undo, not yet a complete integration with Keyflaw's Actions History.
+
++## Remaining Newton 4 parity work
+
++The Samples Browser, scene snapshot management, a complete Actions History/undo stack, Separate Shapes workflow, keyframe animation of physics parameters, preferences/autosave behavior, New Composition and Motion Blur export options, exact Blob-joint behavior, deeper concave/compound collision parity and full Keyflaw compositor parity for all effects/masks/blend modes remain incomplete. The alpha-mask/vector collision path is silhouette-aware but uses sampled/convex pieces; it is not claimed to be bit-for-bit identical to MatterAE's geometry solver.
+
++## Verification limits
+
++The GitHub Actions workflow extracts the existing Newton source bundle, applies the incremental workspace/collision regression patch, compiles the native engine and Android host, runs native-engine and web-plugin smoke tests, rebuilds/signs the APK and packages a small incremental patch. CI success does not replace installing and testing on the Android 12 phone. Visual parity, project save/reopen, complex collisions, repeated multi-target baking and on-device undo still require physical-device confirmation.

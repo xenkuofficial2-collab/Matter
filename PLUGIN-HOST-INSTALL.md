@@ -1,30 +1,40 @@
 # MatterAE + Newton — Keyflaw Plugin Host
 
-This parallel-install app keeps the original MatterAE / Matter Motion workflow and adds the expanded Newton physics controls in the same native engine workspace. The Plugins hub labels the shared native entry **MatterAE + Newton**. The optional Planck.js web plugin remains separate under Experimental Web Plugins.
+This parallel-install build keeps the original MatterAE / Matter Motion workflow and adds expanded Newton physics controls in the same native engine workspace. It extends the recovered Keyflaw editor rather than replacing it. The optional Planck.js web plugin remains separate under Experimental Web Plugins.
 
-## Install
+## Install and open
 
-1. Install **Keyflaw Plugin Host** from the latest successful build.
-2. Open the app and enter the Keyflaw editor.
-3. Open **More → Plugins**.
-4. Choose **Open MatterAE / Newton** to open the native physics workspace.
+1. Install Keyflaw Plugin Host from the latest successful keyflaw-parallel-install-apk workflow artifact.
+2. Open the Keyflaw editor and load a project.
+3. Open More → Plugins and choose Open MatterAE / Newton.
 
-The parallel app uses package ID `com.ryn.keyflaw.pluginhost`. If an earlier Plugin Host test build is installed, Android may require that older Plugin Host package to be uninstalled first because each CI build uses a new signing key. Do not uninstall the original Keyflaw app or a separate Claude test APK.
+The parallel app uses package ID com.ryn.keyflaw.pluginhost. CI currently generates a signing key per run, so a later APK may not update-install over a previous Plugin Host build signed with a different key. Back up project data before replacing an older test build. Do not uninstall the original Keyflaw app.
 
-## Native workspace
+## Native workspace layout
 
-The native screen has five tabbed work areas—**Bodies**, **Motion**, **Joints**, **Global**, and **Export**—with a central composition viewport. This is a mobile adaptation of Newton's workspace, not a pixel-identical recreation of the desktop dock layout.
+The native screen has five work areas—Bodies, Motion, Joints, Global and Export—with a central composition viewport. On wide layouts (720 dp or wider), the work areas stay docked around the viewport: Bodies and Global on the left, Viewport and Motion in the centre, and Joints and Export on the right. Narrow portrait phones retain a compact panel bar so the same controls remain usable on a phone.
 
-Implemented controls include Newton body roles (dynamic, static, kinematic, dormant, AEmatic, dead and triggermatic), density/friction/restitution, gravity and damping, fixed rotation, collision groups and masks, sensors, contact export, silhouette/convex colliders, forces, magnetism, water-like buoyancy, grenade behavior, teleportable bodies and portals. Joint tools include distance, spring, rope, pin, pivot, piston, wheel, weld and blob-style constraints, with motor and supported linear/angular limits. Global controls include gravity and solver parameters. Export bakes position and rotation keys to selected project layers.
+The preview reads live Keyflaw composition layers and renders source artwork/geometry when available. Layers not selected for simulation remain static collision blockers; the explicit Inactive body mode removes a layer from simulation and collision. Physics starts paused so authored placements can be checked before pressing Play.
 
-**Bake / replace motion** allows a second bake without manual Undo. A successful bake replaces keys in its time range for its target layers. The one-step Undo restores the state immediately before the latest successful bake.
+## Implemented native foundation
 
-## InputStream fix
+- Deterministic fixed-step physics shared by preview, seeking and bake.
+- Dynamic, static, kinematic, dormant, AEmatic, dead and triggermatic body roles.
+- Density/friction/restitution, gravity and damping, fixed rotation, collision groups and masks, sensors, contact export, forces, magnetism, buoyancy, grenade behavior, teleportable bodies, portals and solver controls.
+- Circle/box and sampled vector/alpha-mask collision geometry with compound convex pieces, rotation-aware contacts, friction and angular response.
+- Distance, spring, rope, pin, pivot, piston, wheel, weld and approximate blob-style joints, with supported motors and linear/angular limits.
+- Float, Wiggle and Orbit procedural animator foundations.
+- Native Keyflaw position/rotation keyframe bake and one-step plugin undo.
+- Newton settings import/export, plugin registry and optional offline Newton Lite fallback.
 
-The web-plugin ZIP installer no longer closes the caller-owned Android document stream internally. The activity owns and closes the stream once. Newton settings import reads the complete stream before UTF-8 decoding, with a 2 MB size limit and a clearer error message if Android cannot open the selected document.
+## Bake / replace behavior
 
-## Remaining Newton 4 gaps
+You do not need to Undo a previous bake before baking another target. Each successful bake writes only to its selected target layer IDs and replaces X/Y/rotation keys inside the new bake's time range; other layers and keys outside that range are retained. Undo restores the project state immediately before the latest successful bake. A failed later bake rolls back its partial writes and retains the preceding successful bake's Undo snapshot when the same project remains active. This is a one-step plugin undo, not yet a complete integration with Keyflaw's Actions History.
 
-This is an expanded native implementation, not yet full Newton 4 parity. The Samples Browser, scene snapshot management, a complete Actions History/undo stack, the Separate Shapes workflow, keyframe animation of physics parameters, preferences/autosave behavior, and New Composition/Motion Blur export options remain incomplete. Blob constraints are an approximation rather than Newton's exact Blob joint.
+## Remaining Newton 4 parity work
 
-CI verified source extraction, JavaScript plugin smoke test, native engine regression test, Android Java compilation, APK packaging, launcher metadata and APK signature. Android 12 runtime behavior, visual parity, complex project playback and real bake/undo on your device still need device verification.
+The Samples Browser, scene snapshot management, a complete Actions History/undo stack, Separate Shapes workflow, keyframe animation of physics parameters, preferences/autosave behavior, New Composition and Motion Blur export options, exact Blob-joint behavior, deeper concave/compound collision parity and full Keyflaw compositor parity for all effects/masks/blend modes remain incomplete. The alpha-mask/vector collision path is silhouette-aware but uses sampled/convex pieces; it is not claimed to be bit-for-bit identical to MatterAE's geometry solver.
+
+## Verification limits
+
+The GitHub Actions workflow extracts the existing Newton source bundle, applies the incremental workspace/collision regression patch, compiles the native engine and Android host, runs native-engine and web-plugin smoke tests, rebuilds/signs the APK and packages a small incremental patch. CI success does not replace installing and testing on the Android 12 phone. Visual parity, project save/reopen, complex collisions, repeated multi-target baking and on-device undo still require physical-device confirmation.
