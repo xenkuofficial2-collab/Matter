@@ -168,7 +168,36 @@ def apply_app():
     new_cleanup = "nativeWorld=null;nativeIds.clear();nativeEnabled.clear();nativeStateBodies.clear();nativeStateIds=new int[0];nativeActive=false;"
     if text.count(old_cleanup) != 1:
         raise SystemExit(f"native close cleanup anchor expected once, found {text.count(old_cleanup)}")
-    path.write_text(text.replace(old_cleanup, new_cleanup, 1), encoding="utf-8")
+    text = text.replace(old_cleanup, new_cleanup, 1)
+
+    old_fail = """            private boolean failNative() {
+                if(nativeWorld!=null)nativeWorld.close();
+                nativeWorld=null;nativeIds.clear();nativeEnabled.clear();return false;
+            }"""
+    new_fail = """            private boolean failNative() {
+                if(nativeWorld!=null)nativeWorld.close();
+                nativeWorld=null;nativeIds.clear();nativeEnabled.clear();
+                nativeStateBodies.clear();nativeStateIds=new int[0];return false;
+            }"""
+    replace_once(path, old_fail, new_fail, "native state-order cleanup on wall failure")
+
+    old_catch = """                    if(nativeWorld!=null)nativeWorld.close();
+                    nativeWorld=null;nativeIds.clear();nativeEnabled.clear();
+                    return false;
+                }
+            }
+
+            private boolean failNative() {"""
+    new_catch = """                    if(nativeWorld!=null)nativeWorld.close();
+                    nativeWorld=null;nativeIds.clear();nativeEnabled.clear();
+                    nativeStateBodies.clear();nativeStateIds=new int[0];
+                    return false;
+                }
+            }
+
+            private boolean failNative() {"""
+    replace_once(path, old_catch, new_catch, "native state-order cleanup on constructor failure")
+    path.write_text(text, encoding="utf-8")
 
 
 if MODE in ("native", "all"):
