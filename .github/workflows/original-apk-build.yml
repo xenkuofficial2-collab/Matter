@@ -42,6 +42,46 @@ jobs:
             -o "$RUNNER_TEMP/apktool.jar"
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
 
+      - name: Prepare Newton Lite plugin and validate Planck.js
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/planck-package" dist
+          npm pack --silent planck@1.5.1 --pack-destination "$RUNNER_TEMP/planck-package"
+          tar -xzf "$RUNNER_TEMP/planck-package/planck-1.5.1.tgz" -C "$RUNNER_TEMP"
+          test -s "$RUNNER_TEMP/package/dist/planck.min.js"
+          cp "$RUNNER_TEMP/package/dist/planck.min.js" plugins/newton-lite/planck.min.js
+          if [ -f "$RUNNER_TEMP/package/LICENSE" ]; then
+            cp "$RUNNER_TEMP/package/LICENSE" plugins/newton-lite/PLANCK-LICENSE.txt
+          elif [ -f "$RUNNER_TEMP/package/LICENSE.md" ]; then
+            cp "$RUNNER_TEMP/package/LICENSE.md" plugins/newton-lite/PLANCK-LICENSE.txt
+          else
+            cat > plugins/newton-lite/PLANCK-LICENSE.txt <<'EOF'
+          Planck.js is distributed under the MIT License.
+          Copyright (c) Erin Catto and Ali Shakiba.
+          The full license text is included in the official Planck.js npm package.
+          https://www.npmjs.com/package/planck
+          EOF
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          html = Path("plugins/newton-lite/index.html").read_text(encoding="utf-8")
+          start = html.rfind("<script>")
+          end = html.rfind("</script>")
+          if start < 0 or end <= start:
+              raise SystemExit("Could not find the Newton Lite inline script")
+          js = html[start + len("<script>"):end]
+          Path("/tmp/newton-lite-inline.js").write_text(js, encoding="utf-8")
+          PY
+          node --check /tmp/newton-lite-inline.js
+          node --check plugins/newton-lite/tests/smoke-test.cjs
+          node plugins/newton-lite/tests/smoke-test.cjs
+          mkdir -p dist/newton-lite
+          cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/planck.min.js plugins/newton-lite/PLANCK-LICENSE.txt dist/newton-lite/
+          (cd dist/newton-lite && zip -q -9 -r ../Newton-Lite-plugin.zip .)
+          test -s dist/Newton-Lite-plugin.zip
+          sha256sum dist/Newton-Lite-plugin.zip
+
       - name: Reassemble recovered APK entries for decoding
         shell: bash
         run: |
@@ -109,14 +149,18 @@ jobs:
               if close < 0:
                   raise SystemExit("Could not locate manifest opening tag end")
               s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
-          activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
-                      'android:exported="false" android:theme="@style/Theme.Keyflaw" '
-                      'android:screenOrientation="unspecified"/>\n')
-          if "com.ryn.keyflaw.plugins.PluginsActivity" not in s:
-              marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
-              if marker not in s:
-                  raise SystemExit("Could not find FileProvider insertion point")
-              s = s.replace(marker, activity + marker, 1)
+          activity_rows = [
+              ('com.ryn.keyflaw.plugins.PluginsActivity',
+               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
+              ('com.ryn.keyflaw.plugins.PluginWebActivity',
+               '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
+          ]
+          marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
+          if marker not in s:
+              raise SystemExit("Could not find FileProvider insertion point")
+          for class_name, activity in activity_rows:
+              if 'android:name="' + class_name + '"' not in s:
+                  s = s.replace(marker, activity + marker, 1)
           p.write_text(s, encoding="utf-8")
           ET.parse(p)
 
@@ -317,13 +361,17 @@ jobs:
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
           cp dist/plugin-dex/classes.dex dist/classes5.dex
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
 
           grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
+          grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
@@ -439,6 +487,15 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+      - name: Upload Newton Lite plugin ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: newton-lite-plugin
+          path: dist/Newton-Lite-plugin.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
       - name: Package Claude review source bundle
         shell: bash
         run: |
@@ -449,6 +506,12 @@ jobs:
           cp matterae-original/android/MatterMotionEngineSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
+          cp matterae-original/android/HostApi.java dist/claude-matter-motion/
+          cp matterae-original/android/PluginWebActivity.java dist/claude-matter-motion/
+          cp plugins/newton-lite/manifest.json dist/claude-matter-motion/
+          cp plugins/newton-lite/index.html dist/claude-matter-motion/
+          cp plugins/newton-lite/INSTALL.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
           cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
@@ -483,20 +546,30 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="dist/matter-motion-incremental-patch"
-          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows"
+          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/plugins/newton-lite"
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PluginRegistry.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/HostApi.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PluginWebActivity.java "$PATCH/matterae-original/android/"
+          cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/INSTALL.md "$PATCH/plugins/newton-lite/"
+          cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Matter Motion incremental patch
+          # Newton Lite plugin host incremental patch
 
-          Apply the included paths at the repository root. This ZIP contains only files changed by this update; it is not a full application or APK.
+          Apply the included paths at the repository root. This ZIP contains only the plugin-host and plugin files for this branch; it is not a full application or APK.
 
           Included changed files:
-          - matterae-original/android/MatterMotionEngine.java
-          - matterae-original/android/MatterMotionEngineSelfTest.java
           - matterae-original/android/PluginsActivity.java
+          - matterae-original/android/PluginRegistry.java
+          - matterae-original/android/HostApi.java
+          - matterae-original/android/PluginWebActivity.java
+          - plugins/newton-lite/manifest.json
+          - plugins/newton-lite/index.html
+          - plugins/newton-lite/INSTALL.md
+          - PLUGIN-HOST-INSTALL.md
           - .github/workflows/original-apk-build.yml
 
           Physics and collision changes:
