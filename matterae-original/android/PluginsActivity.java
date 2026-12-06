@@ -2215,7 +2215,8 @@ public final class PluginsActivity extends Activity {
                         .sleepThreshold(sleepThreshold)
                         .solverIterations(solverIterations)
                         .solverControls(solverSubsteps,timeDivider,collisionTolerance)
-                        .bounds(wallLeft,wallTop,wallRight,wallBottom);
+                        .bounds(wallLeft,wallTop,wallRight,wallBottom)
+                        .teleportationPortals(teleportWalls);
                 for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
                     String id=nativeBody.id;
@@ -2235,7 +2236,9 @@ public final class PluginsActivity extends Activity {
                 engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold)
                         .solverIterations(solverIterations)
-                        .bounds(wallLeft,wallTop,wallRight,wallBottom);
+                        .solverControls(solverSubsteps,timeDivider,collisionTolerance)
+                        .bounds(wallLeft,wallTop,wallRight,wallBottom)
+                        .teleportationPortals(teleportWalls);
                 Set<Body> releaseAfterStep=Collections.newSetFromMap(new IdentityHashMap<Body,Boolean>());
                 float integrationSeconds=Math.max(.0001f,dt*timeScale);
                 for(Body source:sourceBodies){

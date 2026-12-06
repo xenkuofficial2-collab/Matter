@@ -258,6 +258,7 @@ public final class MatterMotionEngine {
         private float sleepThreshold = .8f, sleepSpeedThreshold = 5f, sleepAngularThreshold = .08f;
         private float boundaryRoughness = .0025f;
         private boolean wallLeft=true,wallTop=true,wallRight=true,wallBottom=true;
+        private boolean teleportationPortals;
         private int solverIterations = 6, solverSubsteps = 2;
         private float timeDivider = 1f, collisionTolerance = 50f;
 
@@ -313,6 +314,12 @@ public final class MatterMotionEngine {
         /** Enable or disable the four solid composition edges independently. */
         public World bounds(boolean left,boolean top,boolean right,boolean bottom) {
             wallLeft=left;wallTop=top;wallRight=right;wallBottom=bottom;
+            return this;
+        }
+
+        /** Enabled walls become looping portals for bodies marked teleportable. */
+        public World teleportationPortals(boolean enabled) {
+            teleportationPortals=enabled;
             return this;
         }
 
@@ -677,6 +684,15 @@ public final class MatterMotionEngine {
             for (Body b : bodies) {
                 if (!b.enabled || b.physicsType()==NEWTON_STATIC || b.physicsType()==NEWTON_KINEMATIC
                         || b.isDead() || b.isInactive() || b.sleeping) continue;
+                if(teleportationPortals&&b.teleportable) {
+                    float[] ext=rotatedExtents(b);
+                    boolean crossed=false;
+                    if(wallLeft&&b.x+ext[0]<0f){b.x=width+ext[0];crossed=true;}
+                    else if(wallRight&&b.x-ext[0]>width){b.x=-ext[0];crossed=true;}
+                    if(wallTop&&b.y+ext[1]<0f){b.y=height+ext[1];crossed=true;}
+                    else if(wallBottom&&b.y-ext[1]>height){b.y=-ext[1];crossed=true;}
+                    if(crossed){b.wake();b.worldPartsCache=null;continue;}
+                }
                 float[][] parts = worldParts(b);
                 if(wallLeft)solveBoundary(b, parts,  1f,  0f, 0f);
                 if(wallRight)solveBoundary(b, parts, -1f,  0f, width);

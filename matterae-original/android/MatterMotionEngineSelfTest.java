@@ -426,6 +426,21 @@ public final class MatterMotionEngineSelfTest {
                 &&Math.abs(solverWorld.collisionTolerance()-75f)<.001f,
                 "Newton solver controls did not retain requested settings");
 
+        MatterMotionEngine.World portalWorld=new MatterMotionEngine.World(100f,80f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f)
+                .bounds(true,true,true,true).teleportationPortals(true);
+        MatterMotionEngine.Body traveller=new MatterMotionEngine.Body("portal-traveller",-12f,40f,4f,4f);
+        traveller.teleportable=true;
+        portalWorld.addBody(traveller);
+        portalWorld.stepFrame(1f/60f);
+        check(traveller.x>100f&&traveller.x<110f,
+                "teleportable body did not wrap to the opposite composition edge");
+        MatterMotionEngine.Body solidTraveller=new MatterMotionEngine.Body("solid-traveller",-12f,20f,4f,4f);
+        portalWorld.addBody(solidTraveller);
+        portalWorld.stepFrame(1f/60f);
+        check(solidTraveller.x>=4f,
+                "body without teleportable enabled incorrectly passed through the wall");
+
         MatterMotionEngine.World pistonWorld=new MatterMotionEngine.World(400f,240f)
                 .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
         MatterMotionEngine.Body pistonA=new MatterMotionEngine.Body("piston-a",100f,100f,10f,10f);
