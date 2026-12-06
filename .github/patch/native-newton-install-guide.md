@@ -1,3 +1,17 @@
+# Native runtime backend — implementation status
+
+The build now includes an independent Android-native rigid-body backend built from Box2D 2.4.0 and Poly2Tri. It does not require the proprietary Newton SDK and is not Motion Boutique's original Newton binary or source code.
+
+For eligible scenes, the Keyflow PhysicsView simulation session sends body contours to the native backend through JNI. The same session path is used by live preview, frame preview and bake. Vector Path contours are sampled from the original Android Path, nested rings are classified geometrically as outer contours/holes, and Poly2Tri triangulates the result into Box2D fixtures.
+
+The native route currently supports ordinary Dynamic, Static and Kinematic rigid bodies, gravity, velocity, density, friction, restitution, rotation/fixed rotation, damping, collision filters and composition boundary walls. The native route is selected only when the scene is compatible. Scenes using joints, sensors/zones, portals, waterlike, grenade, magnetism, AEmatic/Triggermatic, exported contacts or other unsupported Newton-specific behaviors continue through the existing Java implementation. This fallback is deliberate and avoids silently dropping those behaviors.
+
+The native source and adapter are in `native-newton/`; `.github/patch/native-runtime-batch.py.gz.b64` is the idempotent build-time patch that adds native JNI controls and connects eligible SimulationSession instances. The workflow builds and tests the host C++ core, cross-compiles the Android `arm64-v8a` library, includes it in the APK, and compiles the Java bridge.
+
+This is a functional native physics backend milestone, not complete Newton 4 parity. Exact contour edge cases, alpha-mask-only media, all Keyflow custom shape classes, native joints/sensors/forces, Android 12 runtime behavior and full device interaction remain to be verified or implemented.
+
+---
+
 # Newton 4 — Keyflow native integration
 
 The native Newton workspace extends the existing Keyflow editor. It does not replace or rebuild Keyflow. The separate Planck.js/Newton Lite page remains an optional fallback; the native workspace is the primary implementation target.
