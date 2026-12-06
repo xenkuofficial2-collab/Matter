@@ -698,36 +698,9 @@ activity_path.write_text(activity,encoding="utf-8")
 
 
 
-# Keep low bounce as the default. Anchor conversion is deliberately owned by
-# newton-single-plugin-fixes.py so it is applied once after native runtime setup.
-engine_path = ROOT / "MatterMotionEngine.java"
-engine = engine_path.read_text(encoding="utf-8")
-engine = replace_once(engine,
-    "private float timeScale = 1f, airFriction = .01f, restitution = .65f;",
-    "private float timeScale = 1f, airFriction = .01f, restitution = .08f;",
-    "Low-bounce world default")
-engine_path.write_text(engine,encoding="utf-8")
-
-activity_path = ROOT / "PluginsActivity.java"
-activity = activity_path.read_text(encoding="utf-8")
-activity = replace_once(activity,
-    "float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;",
-    "float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.08f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;",
-    "Low-bounce Newton workspace default")
-activity = replace_once(activity,
-"""        world.bounce=p.getFloat("bounce",world.bounce);world.friction=p.getFloat("friction",world.friction);""",
-"""        float storedBounce=p.getFloat("bounce",world.bounce);
-        // .65 was the old unintended default. Migrate it once to the non-bouncy default.
-        if(Math.abs(storedBounce-.65f)<.0001f) {
-            storedBounce=.08f;p.edit().putFloat("bounce",storedBounce).apply();
-        }
-        world.bounce=storedBounce;world.friction=p.getFloat("friction",world.friction);""",
-    "Persisted world bounce default migration")
-activity = replace_once(activity,
-"""                bounce=.65f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;sleepThreshold=.8f;""",
-"""                bounce=.08f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;sleepThreshold=.8f;""",
-    "Reset Newton world bounce default")
-activity_path.write_text(activity,encoding="utf-8")
+# World tuning defaults are applied by the final Newton integration pass,
+# after native-runtime-batch.py has matched and adapted the original settings code.
+# Do not rewrite PluginsActivity's saved-settings block before that adapter runs.
 
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
