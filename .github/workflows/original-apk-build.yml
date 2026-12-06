@@ -172,30 +172,7 @@ jobs:
           python3 .github/patch/newton-fixture-merge.py native
           base64 --decode .github/patch/newton-joint-parity.py.gz.b64 | gzip -d > work/newton-joint-parity.py
           python3 work/newton-joint-parity.py native
-          base64 --decode .github/patch/newton-native-magnetism.py.gz.b64 | gzip -d > work/newton-native-magnetism.py
-          python3 work/newton-native-magnetism.py native
-          # Box2D 2.4.0 supports scalar * vector, not vector * scalar.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("native-newton/src/newton_engine.cpp")
-          s = p.read_text(encoding="utf-8")
-          pairs = [
-              ("velocity += unit * (deltaVelocity / kPixelsPerMetre);",
-               "velocity += (deltaVelocity / kPixelsPerMetre) * unit;"),
-              ("sourceVelocity -= unit * (deltaVelocity / kPixelsPerMetre);",
-               "sourceVelocity -= (deltaVelocity / kPixelsPerMetre) * unit;"),
-          ]
-          for old, new in pairs:
-              count = s.count(old)
-              if count == 1:
-                  s = s.replace(old, new, 1)
-              elif count == 0 and new in s:
-                  continue
-              else:
-                  raise SystemExit("Magnetism Box2D vector expression mismatch: " + old)
-          p.write_text(s, encoding="utf-8")
-          print("Box2D magnetism vector operators: PASS")
-          PY
+          python3 .github/patch/newton-native-magnetism.py native
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -560,7 +537,7 @@ jobs:
           # invalidate native worlds when unsupported world controls change.
           python3 .github/patch/newton-deep-physics.py app
           python3 work/newton-joint-parity.py app
-          python3 work/newton-native-magnetism.py app
+          python3 .github/patch/newton-native-magnetism.py app
           python3 - <<'PY'
           from pathlib import Path
           p = Path("matterae-original/android/PluginsActivity.java")
@@ -792,7 +769,7 @@ jobs:
           cp .github/patch/newton-deep-physics.py "$PATCH/.github/patch/"
           cp .github/patch/newton-fixture-merge.py "$PATCH/.github/patch/"
           cp .github/patch/newton-joint-parity.py.gz.b64 "$PATCH/.github/patch/"
-          cp .github/patch/newton-native-magnetism.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-magnetism.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -823,7 +800,7 @@ jobs:
           - .github/patch/newton-deep-physics.py, which forwards real Box2D contacts to the preview, aligns contour geometry, preserves global gravity scale and routes unsupported settings to the compatibility solver.
           - .github/patch/newton-fixture-merge.py, which merges adjacent triangulation cells into convex Box2D fixtures to remove internal-edge contacts and reduce fixture counts.
           - .github/patch/newton-joint-parity.py.gz.b64, which enables real Box2D Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld joints; Blob uses the same Spring links, and unsupported joint controls explicitly retain the Java fallback.
-          - .github/patch/newton-native-magnetism.py.gz.b64, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
+          - .github/patch/newton-native-magnetism.py, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
