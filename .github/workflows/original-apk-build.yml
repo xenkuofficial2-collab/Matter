@@ -514,6 +514,10 @@ jobs:
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
           cp dist/plugin-dex/classes.dex dist/classes5.dex
+          # Rebuild the decoded original app, then append Newton's fifth DEX.
+          java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
+          unzip -tq dist/Keyflaw-parallel-unsigned.apk
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
@@ -532,6 +536,8 @@ jobs:
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/arm64-v8a/libkeyflow_newton.so'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/native-newton-licenses/BOX2D-LICENSE.txt'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/native-newton-licenses/POLY2TRI-LICENSE.txt'
           ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton-lite-plugin.zip'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
