@@ -381,7 +381,28 @@ public final class PluginsActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
         p.topMargin=dp(15);p.bottomMargin=dp(8);root.addView(v,p);
     }
-    @Override public void onCreate(Bundle b) { super.onCreate(b);getWindow().setStatusBarColor(0xff10151d);getWindow().setNavigationBarColor(0xff10151d);home(); }
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(0xff10151d);
+        getWindow().setNavigationBarColor(0xff10151d);
+        ensureBundledNewtonLite();
+        home();
+    }
+
+    private void ensureBundledNewtonLite() {
+        android.content.SharedPreferences prefs=getSharedPreferences("plugin-registry",MODE_PRIVATE);
+        if(prefs.getBoolean("newton-lite.bundled-checked",false))return;
+        try {
+            if(PluginRegistry.find(this,"newton-lite")==null) {
+                try(java.io.InputStream input=getAssets().open("newton-lite-plugin.zip")) {
+                    PluginRegistry.installZip(this,input);
+                }
+            }
+            prefs.edit().putBoolean("newton-lite.bundled-checked",true).apply();
+        } catch(Exception e) {
+            Toast.makeText(this,"Newton Lite setup failed: "+e.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
 
     private void home() {
         editor=false;

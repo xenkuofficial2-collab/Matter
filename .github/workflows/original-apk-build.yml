@@ -121,37 +121,59 @@ jobs:
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
 
-          # Keep component class names bound to the original DEX namespace while
-          # changing only the Android application ID and provider authorities.
+          # Change the Android application ID without renaming DEX classes.
+          # Implementation classes stay under com.ryn.keyflaw; only package-bound
+          # authorities and the signature permission move to the parallel app ID.
           python3 - <<'PY'
           from pathlib import Path
           import re
           import xml.etree.ElementTree as ET
+
           p = Path("work/keyflaw-decoded/AndroidManifest.xml")
           s = p.read_text(encoding="utf-8")
+
+          # Resolve package-relative implementation class names against the
+          # original DEX namespace before changing the manifest package attribute.
           for attr in ("name", "targetActivity", "parentActivityName"):
               s = re.sub(
-                  rf'android:{attr}="\.(?=[A-Za-z_$])',
+                  rf'android:{attr}="\\.(?=[A-Za-z_$])',
                   rf'android:{attr}="com.ryn.keyflaw.',
                   s,
               )
-          s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.pluginhost")
-          # Restore the app's fully-qualified implementation classes to their
-          # original DEX namespace after the broad authority/metadata replacement.
-          s = re.sub(
-              r'(android:(?:name|targetActivity|parentActivityName)=")com\.ryn\.keyflaw\.matterae\.',
-              r'\1com.ryn.keyflaw.',
-              s,
-          )
-          # The app ID changes, but implementation class names remain in the
-          # original namespace. Keep signature permission and activity wiring valid.
-          s = s.replace(
-              "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-              "com.ryn.keyflaw.pluginhost.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-          )
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", android[1:-1])
+          root = ET.fromstring(s)
+          root.set("package", "com.ryn.keyflaw.pluginhost")
+
+          old_permission = "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          new_permission = "com.ryn.keyflaw.pluginhost.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          permission_tags = {"permission", "uses-permission", "uses-permission-sdk-23"}
+
+          for element in root.iter():
+              tag = element.tag.rsplit("}", 1)[-1]
+              if tag in permission_tags and element.get(android + "name") == old_permission:
+                  element.set(android + "name", new_permission)
+              if element.get(android + "permission") == old_permission:
+                  element.set(android + "permission", new_permission)
+
+              # Provider authorities must be unique across the parallel installs.
+              authorities = element.get(android + "authorities")
+              if authorities:
+                  updated = []
+                  for authority in authorities.split(";"):
+                      if authority == "com.ryn.keyflaw" or authority.startswith("com.ryn.keyflaw."):
+                          authority = "com.ryn.keyflaw.pluginhost" + authority[len("com.ryn.keyflaw"):]
+                      updated.append(authority)
+                  element.set(android + "authorities", ";".join(updated))
+
+          tree = ET.ElementTree(root)
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+          ET.parse(p)
+
           # Apktool stores SDK values in apktool.yml but this recovered manifest
-          # omitted the uses-sdk element. Android's PackageParser needs the SDK
-          # declaration explicitly in the rebuilt binary manifest.
+          # omitted uses-sdk. Add the declaration for the rebuilt binary manifest.
+          s = p.read_text(encoding="utf-8")
           if "<uses-sdk " not in s:
               anchor = 'package="com.ryn.keyflaw.pluginhost"'
               pos = s.find(anchor)
@@ -160,12 +182,12 @@ jobs:
               close = s.find(">", pos)
               if close < 0:
                   raise SystemExit("Could not locate manifest opening tag end")
-              s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
+              s = s[:close + 1] + '\\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
           activity_rows = [
               ('com.ryn.keyflaw.plugins.PluginsActivity',
-               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
+               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\\n'),
               ('com.ryn.keyflaw.plugins.PluginWebActivity',
-               '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
+               '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\\n'),
           ]
           marker = '    <provider android:authorities="com.ryn.keyflaw.pluginhost.fileprovider"'
           if marker not in s:
@@ -174,7 +196,17 @@ jobs:
               if 'android:name="' + class_name + '"' not in s:
                   s = s.replace(marker, activity + marker, 1)
           p.write_text(s, encoding="utf-8")
-          ET.parse(p)
+          parsed = ET.parse(p).getroot()
+          class_names = {
+              node.get("{http://schemas.android.com/apk/res/android}name")
+              for node in parsed.iter()
+              if node.get("{http://schemas.android.com/apk/res/android}name")
+          }
+          if "com.ryn.keyflaw.MainActivity" not in class_names:
+              raise SystemExit("Launcher implementation class was renamed or lost")
+          if "com.ryn.keyflaw.pluginhost.MainActivity" in class_names:
+              raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
+
 
           # Give the parallel install a distinctive warm-sand / rose app icon.
           # It is an adaptive icon with a clean monogram and motion orbit.
@@ -385,9 +417,29 @@ jobs:
 
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
+          # Bundle Newton Lite into the APK; it is installed on first opening of Plugins.
+          mkdir -p work/keyflaw-decoded/assets
+          cp dist/Newton-Lite-plugin.zip work/keyflaw-decoded/assets/newton-lite-plugin.zip
+          test -s work/keyflaw-decoded/assets/newton-lite-plugin.zip
+
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
+          grep -F 'android:name="com.ryn.keyflaw.MainActivity"' work/keyflaw-decoded/AndroidManifest.xml
+          ! grep -F 'com.ryn.keyflaw.pluginhost.MainActivity' work/keyflaw-decoded/AndroidManifest.xml
+          grep -F '.class public final Lcom/ryn/keyflaw/MainActivity;' work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/MainActivity.smali
+          python3 - <<'PY'
+          import io
+          import zipfile
+          with zipfile.ZipFile("dist/Keyflaw-parallel-unsigned.apk") as apk:
+              embedded = apk.read("assets/newton-lite-plugin.zip")
+          with zipfile.ZipFile(io.BytesIO(embedded)) as plugin:
+              names = set(plugin.namelist())
+              required = {"manifest.json", "index.html", "planck.min.js", "PLANCK-LICENSE.txt"}
+              if not required.issubset(names):
+                  raise SystemExit("Bundled Newton Lite plugin is incomplete")
+          print("Bundled Newton Lite APK asset: PASS")
+          PY
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'MatterMotionEngine'
           strings dist/classes5.dex | grep -F 'rotationDegrees'
@@ -484,6 +536,7 @@ jobs:
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
           grep -F "package: name='com.ryn.keyflaw.pluginhost'" dist/package-info.txt
           grep -F "application-label:'Keyflaw Plugin Host'" dist/package-info.txt
+          grep -F "launchable-activity: name='com.ryn.keyflaw.MainActivity'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
           grep -F "targetSdkVersion:'31'" dist/package-info.txt
           "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
