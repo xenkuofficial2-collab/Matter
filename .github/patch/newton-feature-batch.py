@@ -633,7 +633,7 @@ for old,new,label in [
     ('if(!syncingWorldControls){world.showOutsideComp=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle outside composition");world.showOutsideComp=value;', "Record outside preview"),
 ]:
     if old in activity:
-        activity=act_replace(activity,old,new,label)
+        act_replace(old,new,label)
 
 activity_path.write_text(activity,encoding="utf-8")
 
