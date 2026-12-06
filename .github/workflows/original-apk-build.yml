@@ -194,23 +194,25 @@ jobs:
 
           # Fix distance-joint fields for the pinned Box2D 2.4.0 API.
           python3 - <<'PY'
-          import re
           from pathlib import Path
           p = Path("native-newton/src/newton_engine.cpp")
-          source = p.read_text(encoding="utf-8")
-          if "b2LinearStiffness(definition.stiffness" not in source:
-              pattern = re.compile(
-                  r"(?m)^[ \t]*definition\.frequencyHz\s*=\s*std::max\(0\.0f,\s*frequencyHz\);\r?\n"
-                  r"[ \t]*definition\.dampingRatio\s*=\s*std::max\(0\.0f,\s*std::min\(1\.0f,\s*dampingRatio\)\);"
-              )
-              replacement = """    const float springFrequency = std::max(0.0f, frequencyHz);
-              const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));
-              b2LinearStiffness(definition.stiffness, definition.damping,
-                                springFrequency, springDamping, a->second, b->second);"""
-              source, replacements = pattern.subn(lambda match: replacement, source, count=1)
-              if replacements != 1:
-                  raise SystemExit("Box2D 2.4.0 distance-joint compatibility patch did not find exactly one API block")
-          p.write_text(source, encoding="utf-8")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          if not any("b2LinearStiffness(definition.stiffness" in line for line in lines):
+              frequency = [i for i, line in enumerate(lines) if "definition.frequencyHz" in line]
+              if len(frequency) != 1:
+                  raise SystemExit("Box2D distance-joint frequency assignment expected once, found " + str(len(frequency)))
+              i = frequency[0]
+              if i + 1 >= len(lines) or "definition.dampingRatio" not in lines[i + 1]:
+                  raise SystemExit("Box2D distance-joint damping assignment did not immediately follow frequency")
+              indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+              lines[i:i + 2] = [
+                  indent + "const float springFrequency = std::max(0.0f, frequencyHz);",
+                  indent + "const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));",
+                  indent + "b2LinearStiffness(definition.stiffness, definition.damping,",
+                  indent + "                  springFrequency, springDamping, a->second, b->second);"
+              ]
+          p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
           cmake = Path("native-newton/CMakeLists.txt")
           config = cmake.read_text(encoding="utf-8")
           if "set(CMAKE_POSITION_INDEPENDENT_CODE ON)" not in config:
