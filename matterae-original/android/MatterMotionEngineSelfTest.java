@@ -209,6 +209,27 @@ public final class MatterMotionEngineSelfTest {
         for (int i = 0; i < 30; i++) contacts.stepFrame(1f / 60f);
         check(left.collided || right.collided || Math.abs(left.vx) < 100f, "body contact did not resolve");
 
+        // A sharp star resting on another pointed body must not remain
+        // in an exactly symmetric, mathematically impossible balance.
+        MatterMotionEngine.World pointStack=new MatterMotionEngine.World(300f,260f)
+                .settings(0f,900f,1f,.35f,.45f,.65f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pointSupport=body("point-support",150f,165f,30f,15f,1);
+        float[] supportTriangle=new float[]{-30f,15f,30f,15f,0f,-15f};
+        pointSupport.setPolygon(supportTriangle,new float[][]{supportTriangle});
+        MatterMotionEngine.Body pointStar=body("point-star",150f,122f,28f,28f,0);
+        float[] pointStarShape=new float[16];
+        for(int i=0;i<8;i++){
+            double angle=-Math.PI*.5d+i*Math.PI/4d;
+            float radius=(i&1)==0?28f:11f;
+            pointStarShape[i*2]=(float)Math.cos(angle)*radius;
+            pointStarShape[i*2+1]=(float)Math.sin(angle)*radius;
+        }
+        pointStar.setPolygon(pointStarShape,null);
+        pointStack.addBody(pointSupport).addBody(pointStar);
+        for(int i=0;i<120;i++)pointStack.stepFrame(1f/60f);
+        check(Math.abs(pointStar.angularVelocity)>.005f,
+                "star balanced on a pointed body instead of tipping under gravity");
+
         MatterMotionEngine.World joints = new MatterMotionEngine.World(500, 300)
                 .settings(0f, 0f, 1f, .4f, .2f, .3f, .01f);
         MatterMotionEngine.Body a = body("a", 180, 100, 10, 10, 0);

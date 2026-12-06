@@ -164,7 +164,8 @@ public final class MatterMotionEngine {
         public final ConstraintType type;
         public final float ax, ay, bx, by, length, stiffness, damping, relativeAngle;
         public final float axisX, axisY, minTranslation, maxTranslation, motorSpeed, maxMotorForce, maxMotorTorque;
-        public final boolean collideConnected, limitEnabled, motorEnabled;
+        public final float minAngle,maxAngle;
+        public final boolean collideConnected, limitEnabled, motorEnabled,angleLimitEnabled;
 
         public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
                           float ax, float ay, float bx, float by, float length,
@@ -180,6 +181,31 @@ public final class MatterMotionEngine {
                           boolean collideConnected, float axisX, float axisY,
                           boolean limitEnabled, float minTranslation, float maxTranslation,
                           boolean motorEnabled, float motorSpeed, float maxMotorForce) {
+            this(id,bodyA,bodyB,type,ax,ay,bx,by,length,stiffness,damping,relativeAngle,
+                    collideConnected,axisX,axisY,limitEnabled,minTranslation,maxTranslation,
+                    motorEnabled,motorSpeed,maxMotorForce,maxMotorForce,false,
+                    -(float)Math.PI,(float)Math.PI);
+        }
+
+        public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
+                          float ax, float ay, float bx, float by, float length,
+                          float stiffness, float damping, float relativeAngle,
+                          boolean collideConnected, float axisX, float axisY,
+                          boolean limitEnabled, float minTranslation, float maxTranslation,
+                          boolean motorEnabled, float motorSpeed, float maxMotorForce, float maxMotorTorque) {
+            this(id,bodyA,bodyB,type,ax,ay,bx,by,length,stiffness,damping,relativeAngle,
+                    collideConnected,axisX,axisY,limitEnabled,minTranslation,maxTranslation,
+                    motorEnabled,motorSpeed,maxMotorForce,maxMotorTorque,false,
+                    -(float)Math.PI,(float)Math.PI);
+        }
+
+        public Constraint(String id, String bodyA, String bodyB, ConstraintType type,
+                          float ax, float ay, float bx, float by, float length,
+                          float stiffness, float damping, float relativeAngle,
+                          boolean collideConnected, float axisX, float axisY,
+                          boolean limitEnabled, float minTranslation, float maxTranslation,
+                          boolean motorEnabled, float motorSpeed, float maxMotorForce, float maxMotorTorque,
+                          boolean angleLimitEnabled,float minAngle,float maxAngle) {
             this.id = id == null ? "joint" : id;
             this.bodyA = bodyA == null ? "" : bodyA;
             this.bodyB = bodyB == null ? "" : bodyB;
@@ -199,7 +225,10 @@ public final class MatterMotionEngine {
             this.motorEnabled=motorEnabled;
             this.motorSpeed=motorSpeed;
             this.maxMotorForce=Math.max(0f,maxMotorForce);
-            this.maxMotorTorque=Math.max(0f,maxMotorForce);
+            this.maxMotorTorque=Math.max(0f,maxMotorTorque);
+            this.angleLimitEnabled=angleLimitEnabled;
+            this.minAngle=Math.min(minAngle,maxAngle);
+            this.maxAngle=Math.max(minAngle,maxAngle);
         }
 
         public static Constraint between(String id, Body a, Body b, ConstraintType type) {
@@ -606,6 +635,16 @@ public final class MatterMotionEngine {
                         if (ia > 0f) a.angle += angleError * ia / it;
                         if (ib > 0f) b.angle -= angleError * ib / it;
                     }
+                } else if(c.angleLimitEnabled
+                        &&(c.type==ConstraintType.PIVOT||c.type==ConstraintType.WHEEL)) {
+                    float relativeAngle=wrapAngle((b.angle-a.angle)-c.relativeAngle);
+                    float limitedAngle=clamp(relativeAngle,c.minAngle,c.maxAngle);
+                    float angleError=(relativeAngle-limitedAngle)*c.stiffness;
+                    float ia=a.inverseInertia(),ib=b.inverseInertia(),it=ia+ib;
+                    if(it>EPSILON&&Math.abs(angleError)>EPSILON){
+                        if(ia>0f)a.angle+=angleError*ia/it;
+                        if(ib>0f)b.angle-=angleError*ib/it;
+                    }
                 }
                 float relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
                 float dampImpulse = relative * c.damping / total;
@@ -708,12 +747,23 @@ public final class MatterMotionEngine {
             applyImpulse(b, c.nx * impulse, c.ny * impulse, rbx, rby);
             float tx = rvx - vn * c.nx, ty = rvy - vn * c.ny;
             float tl = (float)Math.sqrt(tx * tx + ty * ty);
-            if (tl < EPSILON) return;
-            tx /= tl; ty /= tl;
+            if (tl < EPSILON) { tx=-c.ny;ty=c.nx; }
+            else { tx /= tl; ty /= tl; }
             float rat = cross(rax, ray, tx, ty), rbt = cross(rbx, rby, tx, ty);
             float td = total + rat * rat * a.inverseInertia() + rbt * rbt * b.inverseInertia();
             if (td <= EPSILON) return;
             float jt = -(rvx * tx + rvy * ty) / td;
+            float supportLimitA=Math.max(1.5f,Math.min(a.halfWidth,a.halfHeight)*.06f);
+            float supportLimitB=Math.max(1.5f,Math.min(b.halfWidth,b.halfHeight)*.06f);
+            boolean pointContact=c.supportSpanA<=supportLimitA||c.supportSpanB<=supportLimitB;
+            float relativeTangent=rvx*tx+rvy*ty;
+            boolean nearRest=Math.abs(relativeTangent)<2.0f
+                    &&Math.abs(a.angularVelocity)<.08f&&Math.abs(b.angularVelocity)<.08f;
+            if(boundaryRoughness>0f&&pointContact&&nearRest){
+                String pair=a.id.compareTo(b.id)<=0?a.id+"|"+b.id:b.id+"|"+a.id;
+                int direction=(pair.hashCode()&1)==0?1:-1;
+                jt+=impulse*boundaryRoughness*direction;
+            }
             float sf = (float)Math.sqrt(Math.max(0f, staticFriction * a.staticFriction * b.staticFriction));
             float df = (float)Math.sqrt(Math.max(0f, friction * a.friction * b.friction));
             float maxStatic = impulse * sf;
@@ -895,14 +945,19 @@ public final class MatterMotionEngine {
                 extreme = maximum ? Math.max(extreme, projection) : Math.min(extreme, projection);
             }
             float sx = 0f, sy = 0f;
+            float tangentX=-ny,tangentY=nx;
+            float minT=Float.POSITIVE_INFINITY,maxT=Float.NEGATIVE_INFINITY;
             int count = 0;
             for (int i = 0; i < vertices.length; i += 2) {
                 float projection = vertices[i] * nx + vertices[i + 1] * ny;
                 if (Math.abs(projection - extreme) <= .05f) {
                     sx += vertices[i]; sy += vertices[i + 1]; count++;
+                    float tangentProjection=vertices[i]*tangentX+vertices[i+1]*tangentY;
+                    minT=Math.min(minT,tangentProjection);maxT=Math.max(maxT,tangentProjection);
                 }
             }
-            return count == 0 ? new float[] {0f, 0f} : new float[] {sx / count, sy / count};
+            return count == 0 ? new float[] {0f, 0f, Float.POSITIVE_INFINITY}
+                    : new float[] {sx / count, sy / count, Math.max(0f,maxT-minT)};
         }
 
         private Contact sat(float[] a, float[] b, Body ba, Body bb) {
@@ -913,7 +968,7 @@ public final class MatterMotionEngine {
             float[] onA = supportPoint(a, result[0], result[1], true);
             float[] onB = supportPoint(b, result[0], result[1], false);
             return new Contact(result[0], result[1], result[2],
-                    (onA[0] + onB[0]) * .5f, (onA[1] + onB[1]) * .5f);
+                    (onA[0] + onB[0]) * .5f, (onA[1] + onB[1]) * .5f,onA[2],onB[2]);
         }
 
         private boolean axes(float[] source, float[] a, float[] b, float[] best) {
@@ -963,9 +1018,10 @@ public final class MatterMotionEngine {
     }
 
     private static final class Contact {
-        final float nx, ny, depth, px, py;
-        Contact(float nx, float ny, float depth, float px, float py) {
+        final float nx, ny, depth, px, py, supportSpanA, supportSpanB;
+        Contact(float nx, float ny, float depth, float px, float py,float supportSpanA,float supportSpanB) {
             this.nx = nx; this.ny = ny; this.depth = depth; this.px = px; this.py = py;
+            this.supportSpanA=supportSpanA;this.supportSpanB=supportSpanB;
         }
     }
 
