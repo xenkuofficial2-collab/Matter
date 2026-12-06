@@ -317,6 +317,100 @@ if "triangle collision was replaced by its rectangular bounding box" not in sour
 path.write_text(source, encoding="utf-8")
 
 # Post-conditions make partial/incorrect patching fail early in CI.
+
+# Newton settings use a compressed, versioned .nwt container. Version-1 JSON exports
+# from earlier plugin builds remain importable.
+activity_path = ROOT / "PluginsActivity.java"
+activity = activity_path.read_text(encoding="utf-8")
+
+activity = replace_once(
+    activity,
+    '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,"newton-settings.json");',
+    '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Newton-Settings.nwt");',
+    "NWT save picker",
+)
+activity = replace_once(
+    activity,
+    '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json");',
+    '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/octet-stream","application/json"});',
+    "NWT load picker",
+)
+activity = replace_once(
+    activity,
+    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",1);',
+    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
+    "NWT settings version",
+)
+activity = replace_once(
+    activity,
+    '''        try(java.io.OutputStream output=getContentResolver().openOutputStream(uri,"w")){
+            if(output==null)throw new java.io.IOException("Cannot open the selected destination");
+            output.write(rootJson.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));output.flush();
+        }''',
+    '''        byte[] json=rootJson.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        java.io.ByteArrayOutputStream fileBytes=new java.io.ByteArrayOutputStream();
+        fileBytes.write(new byte[]{'N','W','T','4'});
+        try(java.util.zip.DeflaterOutputStream compressed=new java.util.zip.DeflaterOutputStream(fileBytes)){
+            compressed.write(json);compressed.finish();
+        }
+        try(java.io.OutputStream output=getContentResolver().openOutputStream(uri,"w")){
+            if(output==null)throw new java.io.IOException("Cannot open the selected destination");
+            output.write(fileBytes.toByteArray());output.flush();
+        }''',
+    "NWT compression writer",
+)
+anchor='''        // Decode only after the complete byte stream has been read; UTF-8 characters
+        // can span InputStream read buffers and must not be decoded chunk-by-chunk.
+        String raw=new String(settingsBytes,java.nio.charset.StandardCharsets.UTF_8);'''
+expanded='''        // NWT4 is this plugin's compressed settings container. Older plugin JSON
+        // files remain accepted for backwards compatibility.
+        if(settingsBytes.length>=4&&settingsBytes[0]=='N'&&settingsBytes[1]=='W'
+                &&settingsBytes[2]=='T'&&settingsBytes[3]=='4'){
+            try(java.util.zip.InflaterInputStream inflated=new java.util.zip.InflaterInputStream(
+                    new java.io.ByteArrayInputStream(settingsBytes,4,settingsBytes.length-4));
+                java.io.ByteArrayOutputStream decoded=new java.io.ByteArrayOutputStream()){
+                byte[] buffer=new byte[8192];int n;long total=0L;
+                while((n=inflated.read(buffer))!=-1){
+                    if(n==0)continue;
+                    total+=n;
+                    if(total>2L*1024L*1024L)throw new java.io.IOException("Decompressed settings exceed 2 MB");
+                    decoded.write(buffer,0,n);
+                }
+                settingsBytes=decoded.toByteArray();
+            } catch(java.io.IOException failure){
+                throw new java.io.IOException("The .nwt settings file is damaged or uses an unsupported version",failure);
+            }
+        }
+        // Decode only after the complete byte stream has been read.
+        String raw=new String(settingsBytes,java.nio.charset.StandardCharsets.UTF_8);'''
+activity = replace_once(activity, anchor, expanded, "NWT compressed settings reader")
+activity = replace_once(
+    activity,
+    '        if(!"keyflaw.newton.settings".equals(rootJson.optString("format"))||rootJson.optInt("version",0)!=1)',
+    '        int settingsVersion=rootJson.optInt("version",0);\n        if(!"keyflaw.newton.settings".equals(rootJson.optString("format"))||(settingsVersion!=1&&settingsVersion!=2))',
+    "NWT settings version reader",
+)
+activity = replace_once(
+    activity,
+    '        replacePreferences("matter-motion.world-settings",rootJson.getJSONObject("world"));',
+    '        recordNewtonAction("Load Newton settings");\n        replacePreferences("matter-motion.world-settings",rootJson.getJSONObject("world"));',
+    "Record settings import in history",
+)
+activity = replace_once(
+    activity,
+    'settingsFiles.addView(action("Save Newton settings (.json)",this::pickSettingsExport)',
+    'settingsFiles.addView(action("Save Newton settings (.nwt)",this::pickSettingsExport)',
+    "NWT save label",
+)
+activity = replace_once(
+    activity,
+    'settingsFiles.addView(action("Load Newton settings (.json)",this::pickSettingsImport)',
+    'settingsFiles.addView(action("Load Newton settings (.nwt / JSON)",this::pickSettingsImport)',
+    "NWT load label",
+)
+activity_path.write_text(activity, encoding="utf-8")
+
+
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
     "Bridge generic vectors": "findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
