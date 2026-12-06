@@ -446,9 +446,9 @@ public final class MatterMotionEngineSelfTest {
         pivotWorld.addBody(pivotA).addBody(pivotB).addConstraint(pivotJoint);
         for(int i=0;i<60;i++)pivotWorld.stepFrame(1f/60f);
         float pivotAx=pivotA.x+pivotJoint.ax*(float)Math.cos(pivotA.angle)-pivotJoint.ay*(float)Math.sin(pivotA.angle);
-        float pivotAy=pivotA.y+pivot.ax*(float)Math.sin(pivotA.angle)+pivot.ay*(float)Math.cos(pivotA.angle);
+        float pivotAy=pivotA.y+pivotJoint.ax*(float)Math.sin(pivotA.angle)+pivotJoint.ay*(float)Math.cos(pivotA.angle);
         float pivotBx=pivotB.x+pivotJoint.bx*(float)Math.cos(pivotB.angle)-pivotJoint.by*(float)Math.sin(pivotB.angle);
-        float pivotBy=pivotB.y+pivot.bx*(float)Math.sin(pivotB.angle)+pivot.by*(float)Math.cos(pivotB.angle);
+        float pivotBy=pivotB.y+pivotJoint.bx*(float)Math.sin(pivotB.angle)+pivotJoint.by*(float)Math.cos(pivotB.angle);
         check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
                 "pivot anchors did not remain coincident");
 
