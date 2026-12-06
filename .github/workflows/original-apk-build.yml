@@ -506,6 +506,8 @@ jobs:
           grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
           ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
+          mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
+          cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
