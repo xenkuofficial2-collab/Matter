@@ -208,8 +208,6 @@ jobs:
               raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
           if parsed.get("package") != "com.ryn.keyflaw.pluginhost":
               raise SystemExit("Parallel application ID was not applied")
-          PY
-
           # Give the parallel install a distinctive warm-sand / rose app icon.
           # It is an adaptive icon with a clean monogram and motion orbit.
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
