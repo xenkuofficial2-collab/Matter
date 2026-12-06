@@ -54,14 +54,8 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
-          # Restore the maintained native Newton sources after unpacking the baseline bundle.
-          cp .github/patch/newton-MatterMotionBridge.java matterae-original/android/MatterMotionBridge.java
-          cp .github/patch/newton-PluginsActivity.java matterae-original/android/PluginsActivity.java
-          cp .github/patch/newton-MatterMotionEngine.java matterae-original/android/MatterMotionEngine.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
-          cp .github/patch/newton-MatterMotionEngineSelfTest.java matterae-original/android/MatterMotionEngineSelfTest.java
-          cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
           cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
           echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
           # Keep the shared web-plugin request code declared once; the extracted
@@ -79,13 +73,12 @@ jobs:
           if sum(1 for line in lines if line.strip() == target) != 1:
               raise SystemExit("Shared web-plugin request code must be declared exactly once")
           source = "".join(lines)
-          # Retain the familiar MatterAE/Matter Motion name while exposing the
-          # expanded Newton controls in the same native engine workspace.
+          # Name the native workspace for Newton 4 rather than the host project.
           replacements = (
-              ('TextView name=label("Newton",22', 'TextView name=label("MatterAE + Newton",22'),
-              ('toggle.setText("Newton engine enabled")', 'toggle.setText("MatterAE / Newton engine enabled")'),
-              ('action("Open Newton  ›",this::physics)', 'action("Open MatterAE / Newton  ›",this::physics)'),
-              ('ID  matter-motion     HOST API  1.0', 'ID  matter-motion + newton     HOST API  1.0'),
+              ('TextView name=label("Newton",22', 'TextView name=label("Newton 4",22'),
+              ('toggle.setText("Newton engine enabled")', 'toggle.setText("Newton 4 engine enabled")'),
+              ('action("Open Newton  ›",this::physics)', 'action("Open Newton 4  ›",this::physics)'),
+              ('ID  matter-motion     HOST API  1.0', 'ID  newton-4     HOST API  1.0'),
           )
           for old, new in replacements:
               if source.count(old) != 1:
@@ -93,8 +86,10 @@ jobs:
               source = source.replace(old, new, 1)
           p.write_text(source, encoding="utf-8")
           print("Plugin request-code declaration: PASS")
-          print("MatterAE + Newton shared native entry: PASS")
+          print("Newton 4 native plugin entry: PASS")
           PY
+          python3 .github/patch/newton-feature-batch.py
+          echo "Newton 4 text/custom geometry and mesh precision patch: PASS"
           test -s matterae-original/android/PluginsActivity.java
           test -s matterae-original/android/MatterMotionEngine.java
           test -s matterae-original/android/MatterMotionEngineSelfTest.java
@@ -693,11 +688,8 @@ jobs:
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
-          cp .github/patch/newton-MatterMotionBridge.java "$PATCH/.github/patch/"
-          cp .github/patch/newton-PluginsActivity.java "$PATCH/.github/patch/"
-          cp .github/patch/newton-MatterMotionEngine.java "$PATCH/.github/patch/"
-          cp .github/patch/newton-MatterMotionEngineSelfTest.java "$PATCH/.github/patch/"
           cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
+          cp .github/patch/newton-feature-batch.py "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
           # Newton 4 — Keyflow incremental patch
 
@@ -719,7 +711,7 @@ jobs:
           Build integration:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
-          - .github/patch/newton-MatterMotionBridge.java, newton-PluginsActivity.java, newton-MatterMotionEngine.java and newton-MatterMotionEngineSelfTest.java
+          - .github/patch/newton-feature-batch.py, which applies the Newton 4 geometry/body-property changes to the recovered source bundle.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -740,7 +732,7 @@ jobs:
           - Newton settings are read fully before UTF-8 decoding.
           - Bake / replace motion can be run repeatedly without manual Undo. Failed replacements roll back without discarding the previous successful bake Undo snapshot.
 
-          Remaining gaps are documented in PLUGIN-HOST-INSTALL.md. CI success is not a substitute for Android 12 device testing.
+          Remaining Newton 4 parity work is documented in PLUGIN-HOST-INSTALL.md. CI success is not a substitute for Android 12 device testing.
           EOF
 
       - name: Upload incremental Matter Motion patch

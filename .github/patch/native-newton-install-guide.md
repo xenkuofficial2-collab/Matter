@@ -1,25 +1,26 @@
 # Newton 4 — Keyflow native integration
 
-This is an incremental Newton-style physics workspace integrated into the existing Keyflow editor. It is not a rebuilt Keyflow application. The separate Planck.js/Newton Lite page remains an optional fallback; the native workspace is the main implementation.
+The native Newton workspace extends the existing Keyflow editor. It does not replace or rebuild Keyflow. The separate Planck.js/Newton Lite page remains an optional fallback; this work targets the native Newton 4-style workspace.
 
-## Current geometry and bodies
+## Geometry and body properties
 
-- Keyflow native vector paths are read from known path factories and a bounded reflective path-discovery pass for other shape-source classes.
-- Text layers are converted into glyph-outline paths for physics rather than using their text-layer rectangle. When Keyflow exposes a font/typeface value, the outline helper uses it; otherwise it uses Android's sans-serif fallback. Exact font parity still needs device verification.
-- Vector paths and alpha silhouettes are rasterized into compound convex collision pieces. Mesh precision is adjustable from 32 to 256 samples, with a maximum of 512 pieces per body. Transparent holes and disconnected opaque regions remain represented.
-- The collision engine tests actual polygon pieces with SAT; it is not intended to use a body's rectangular display bounds as the shape collider.
-- Newton body properties include body type, density, friction, bounciness, gravity scale, linear/angular damping, initial linear/angular velocity, collision group/mask, fixed rotation, AEmatic tension/damping, sensors/triggermatic behavior, magnetism, waterlike buoyancy, grenade behavior, contact export and teleportable bodies.
-- Preview-only body color and hidden-body state are available. Hiding a body in the preview does not disable its physics.
-- Solver controls include substeps, time divider and collision tolerance. Existing bake/replace behavior is retained.
+- Custom Keyflow vector/shape sources are first read through the known native path factories, then through a bounded search for embedded Path data on other shape-source models.
+- Text layers are converted into glyph-outline paths for collision instead of using the whole text layer rectangle. The helper attempts to use a Typeface exposed by the source model and falls back to Android sans-serif when the native font cannot be recovered. Exact font metrics and text wrapping still need physical-device verification.
+- Vector paths and alpha silhouettes are converted into compound convex collision pieces. The Mesh Precision control raises the raster sampling detail from 32 to 256, and the decomposition piece budget is bounded at 512. Transparent holes and detached regions remain represented.
+- The solver tests the convex polygon pieces with SAT. A triangle regression explicitly checks that a body inside the triangle's bounding rectangle but outside its actual contour does not collide.
+- The current path/alpha mesh is still raster-mask decomposition into convex rectangles. It is more shape-aware than a rectangular proxy, but is not yet Newton's poly2tri contour triangulation. Very intricate glyphs or multiple nested contours can still need performance and precision work.
+- Newton body properties already present in this integration include Density, Friction, Bounciness, Mesh Precision, initial velocity magnitude/direction, angular velocity, linear/angular damping, gravity scale, body types, collision groups/masks, fixed rotation, AEmatic controls, sensors/triggermatic behavior, magnetism, waterlike buoyancy, grenade behavior, contact export, teleportable bodies and preview-only Hidden/Color options.
+- Layer width, height, scale, rotation and anchor come from the Keyflow layer transform and determine the shape's dimensions and placement. The Newton 4 manual does not define a separate “body proportions” property.
+- Existing working bake/replace behavior is preserved; this batch does not change the bake path.
 
 ## Verification
 
-The CI build checks the Java engine regression suite, including a triangle-vs-rectangle false-positive test, a transparent-hole collision test and opaque-silhouette contact. It compiles the Keyflow bridge and Newton workspace, builds/signs/verifies the parallel-install APK, and packages an incremental source patch.
+The native engine self-test compiles and passes locally. It includes the existing transparent-hole and opaque-contact checks plus the new triangle-versus-bounding-rectangle regression. The GitHub Actions workflow also applies the new source patch, compiles the native bridge/workspace, runs the engine test, builds and signs the parallel-install APK, verifies it and packages an incremental source patch.
 
-CI does not verify the Android 12 device's actual Keyflow project font rendering, every custom shape class or performance with dense text meshes. Those still require physical-device testing.
+CI does not verify Android 12 rendering of every Keyflow font/custom source class or the performance of high-detail text meshes. Those require physical-device testing.
 
-## Newton 4 parity still being implemented
+## Remaining Newton 4 parity work
 
-The supplied Newton 4.0 user guide is the feature reference. Outstanding items include full body-specific portal destinations and velocity/rotation policies; a dedicated multi-body Blob joint; complete joint property keyframes and property graph editing; full Actions History and multi-level undo/redo; scene snapshots; .nwt/XML settings import/export and autosave; Samples Browser; multi-path Shapes Separation; gravity capture/inherit-from workflows; full wall settings; Randomizer; preferences; and Apply Result options for composition copy and motion blur.
+The supplied Newton 4.0 guide remains the feature specification. Remaining areas include a true contour triangulator for complex concave/multi-hole paths; full Blob-joint area preservation; joint property keyframing/graphs; complete Actions History with multi-level undo/redo; scene snapshots; .nwt/XML settings load/save and autosave; Samples Browser; multi-shape layer separation; gravity capture/inherit/apply workflows; full composition-wall settings; Randomizer; preferences; and Apply Result options such as copying to a new composition and motion blur.
 
-These are explicit remaining implementation tasks, not controls being claimed as finished.
+These are open implementation tasks, not features being claimed as complete.
