@@ -105,7 +105,7 @@ def native():
                 || !body->IsAwake()) continue;
         const float spring = std::max(0.01f, target.tension) * 18.0f;
         const float dampingFactor = std::max(0.0f, target.damping) * 8.0f;
-        const b2Vec2 gravity = impl_->world.GetGravity() * body->GetGravityScale();
+        const b2Vec2 gravity = body->GetGravityScale() * impl_->world.GetGravity();
         const b2Vec2 velocity = body->GetLinearVelocity();
         const b2Vec2 postGravity = velocity + bounded * gravity;
         const b2Vec2 positionPixels = kPixelsPerMetre * body->GetPosition();
