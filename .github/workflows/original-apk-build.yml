@@ -500,6 +500,18 @@ jobs:
           python3 .github/patch/native-bulk-step-state.py app
           # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
           python3 .github/patch/newton-body-props-layout.py
+          # Print the exact app-mode replacement labels before applying the compressed patch.
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          patch = Path("work/newton-single-plugin-fixes.py")
+          source = patch.read_text(encoding="utf-8")
+          print("Newton integration patch SHA256:", hashlib.sha256(source.encode("utf-8")).hexdigest())
+          print("Newton integration patch lines:", len(source.splitlines()))
+          for index, line in enumerate(source.splitlines(), 1):
+              if any(term in line.lower() for term in ("app anchor", "tuning/style", "replacement 1", "app tuning")):
+                  print(f"Newton patch line {index}: {line}")
+          PY
           python3 work/newton-single-plugin-fixes.py app
           # Re-run regression tests after the final anchor/aspect/solver patches are applied.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
