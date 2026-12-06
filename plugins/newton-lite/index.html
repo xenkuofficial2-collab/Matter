@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Newton Lite</title>
+<style>
+:root{--bg:#10141b;--panel:#181e28;--line:#2a3342;--ink:#e6eaf0;--dim:#8b97a8;--accent:#5aa9ff;--joint:#ffb454;--bad:#ff7a7a;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:12px 12px 40px}
+canvas{width:100%;display:block;background:#000;border:1px solid var(--line);border-radius:10px;touch-action:none}
+.bar,.tabs{display:flex;gap:6px;margin:8px 0}.bar>*,.tabs>*{flex:1}
+button,select,input[type=number]{font:inherit;color:var(--ink);background:#232c3a;border:1px solid var(--line);border-radius:9px;padding:9px 8px;min-height:40px}
+button:active{background:#2d394b}button.on,.tabs button.on{background:var(--accent);color:#07121f;border-color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
+.row{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer}
+.row.sel{border-color:var(--accent);background:#1d2a3c}.row.off{opacity:.5}.row small{color:var(--dim)}.row .grow{flex:1;min-width:0}
+.row .grow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+label.s{display:block;margin:8px 0 0;color:var(--dim);font-size:12px}label.s span{float:right;color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.status{color:var(--dim);font-size:12px;margin-top:6px;min-height:18px}.status.err{color:var(--bad)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}h2{font-size:14px;margin:0 0 6px}p.note{color:var(--dim);font-size:12px;margin:6px 0 0}
+</style></head><body><main>
+<canvas id="stage"></canvas>
+<div class="bar"><button id="play">Play</button><button id="reset">Reset</button><button id="close">Close</button></div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+<div class="status" id="status">Loading…</div>
+</main>
+<script src="planck.min.js"></script>
+<script>
+"use strict";
+const S = 1/50;                       // 50 composition px = 1 metre
+const $ = s => document.querySelector(s);
+const mock = {                        // lets you test in a desktop browser with no Keyflaw host
+  getInfo:()=>JSON.stringify({ok:true,width:1080,height:1920,fps:30,durationSeconds:4}),
+  getLayers:()=>JSON.stringify({ok:true,selected:[],layers:[
+    {id:"a",name:"Box A",type:"SOLID",width:200,height:200,rotation:0,centerX:300,centerY:300,offsetX:0,offsetY:0,inPointMs:0,outPointMs:4000,usable:true,fill:-5000000},
+    {id:"b",name:"Box B",type:"SOLID",width:260,height:160,rotation:0,centerX:700,centerY:500,offsetX:0,offsetY:0,inPointMs:0,outPointMs:4000,usable:true,fill:-9000000}]}),
+  getLayerImage:()=>JSON.stringify({ok:false}),bake:()=>JSON.stringify({ok:true,baked:2,keys:0}),
+  hasUndo:()=>false,undo:()=>JSON.stringify({ok:true,restored:0}),close:()=>{}};
+const K = window.Keyflaw || mock;
+const call = (fn,...a)=>{ try{ return JSON.parse(K[fn](...a)); }catch(e){ return {ok:false,error:String(e)}; } };
+
+let info, layers=[], props={}, joints=[], world, bodies={}, imgs={}, sel=null, running=false, tab="Bodies", frame=0, last=0, acc=0;
+const cfg = {gx:0, gy:980, timeScale:1, walls:true, duration:4};
+const TYPES=["dynamic","static","kinematic"], JTYPES=["Distance","Spring","Pivot","Weld"];
+
+const defProps = ()=>({active:true,type:"dynamic",density:1,friction:.3,bounce:.5,ld:0,ad:0,gs:1,group:0,sensor:false,rotate:false});
+const say=(m,err)=>{const s=$("#status");s.textContent=m;s.className="status"+(err?" err":"");};
+
+/* ---------- simulation ---------- */
+function build(){
+  const W=info.width,H=info.height;
+  world=new planck.World({gravity:planck.Vec2(cfg.gx*S,cfg.gy*S)});
+  bodies={};
+  if(cfg.walls){
+    const g=world.createBody({type:"static"});
+    [[0,0,0,H],[W,0,W,H],[0,H,W,H]].forEach(e=>g.createFixture(planck.Edge(planck.Vec2(e[0]*S,e[1]*S),planck.Vec2(e[2]*S,e[3]*S)),{friction:.5}));
+  }
+  for(const l of layers){
+    const p=props[l.id]; if(!p.active||!l.usable) continue;
+    const b=world.createBody({type:p.type,position:planck.Vec2(l.centerX*S,l.centerY*S),angle:l.rotation*Math.PI/180,
+      linearDamping:p.ld,angularDamping:p.ad,gravityScale:p.gs,fixedRotation:!p.rotate,allowSleep:false});
+    const bit=1<<p.group;
+    b.createFixture(planck.Box(l.width*S/2,l.height*S/2),{density:p.type==="dynamic"?p.density:0,friction:p.friction,restitution:p.bounce,
+      isSensor:p.sensor,filterCategoryBits:bit,filterMaskBits:p.group===0?0xFFFF:(1|bit)});
+    b.layerId=l.id; bodies[l.id]=b;
+  }
+  for(const j of joints){
+    const A=bodies[j.a]; if(!A) continue;
+    let B=bodies[j.b];
+    if(j.b==="world"||!B){ B=world.createBody({type:"static",position:A.getPosition()}); }
+    const pa=A.getPosition(), pb=B.getPosition();
+    const mid=planck.Vec2((pa.x+pb.x)/2,(pa.y+pb.y)/2);
+    let jt;
+    if(j.type==="Distance"||j.type==="Spring"){
+      const len=Math.max(.02,planck.Vec2.distance(pa,pb));
+      jt=planck.DistanceJoint({length:len,frequencyHz:j.type==="Spring"?j.freq:0,dampingRatio:j.damp,collideConnected:j.collide},A,pa,B,pb);
+    } else if(j.type==="Pivot"){
+      jt=planck.RevoluteJoint({collideConnected:j.collide},A,B,j.b==="world"?pa:mid);
+      A.setFixedRotation(false); if(B.isDynamic()) B.setFixedRotation(false);
+    } else {
+      jt=planck.WeldJoint({frequencyHz:j.freq0,dampingRatio:j.damp,collideConnected:j.collide},A,B,mid);
+    }
+    world.createJoint(jt);
+  }
+  frame=0;acc=0;last=0;
+}
+function stepFrame(){                 // one composition frame, identical for preview and bake
+  const sub=3,dt=cfg.timeScale/(info.fps*sub);
+  for(let i=0;i<sub;i++) world.step(dt,8,3);
+  frame++;
+}
+function pos(id){const p=bodies[id].getPosition();return [p.x/S,p.y/S];}
+
+/* ---------- drawing ---------- */
+const cv=$("#stage"),cx=cv.getContext("2d");
+function draw(){
+  const W=info.width,H=info.height,r=Math.min(devicePixelRatio||1,2);
+  const w=cv.clientWidth; cv.width=w*r; cv.height=w*H/W*r; cv.style.height=(w*H/W)+"px";
+  const k=cv.width/W; cx.setTransform(k,0,0,k,0,0); cx.clearRect(0,0,W,H);
+  for(const l of layers){
+    const b=bodies[l.id]; if(!b) continue;
+    const [x,y]=pos(l.id),a=b.getAngle();
+    cx.save();cx.translate(x,y);cx.rotate(a);cx.scale(l.flipX?-1:1,l.flipY?-1:1);
+    const im=imgs[l.id];
+    if(im&&im.complete&&im.naturalWidth) cx.drawImage(im,-l.width/2,-l.height/2,l.width,l.height);
+    else{cx.fillStyle=props[l.id].type==="static"?"#33465e":"#4a5f7a";cx.fillRect(-l.width/2,-l.height/2,l.width,l.height);}
+    cx.restore();
+    cx.save();cx.translate(x,y);cx.rotate(a);
+    cx.lineWidth=(l.id===sel?5:2)/k;cx.strokeStyle=l.id===sel?"#5aa9ff":(props[l.id].sensor?"#c08cff":"#ffffff44");
+    if(props[l.id].sensor)cx.setLineDash([10/k,6/k]);
+    cx.strokeRect(-l.width/2,-l.height/2,l.width,l.height);cx.restore();
+  }
+  cx.strokeStyle="#ffb454";cx.lineWidth=3/k;
+  for(let j=world.getJointList();j;j=j.getNext()){
+    const a=j.getAnchorA(),b=j.getAnchorB();
+    cx.beginPath();cx.moveTo(a.x/S,a.y/S);cx.lineTo(b.x/S,b.y/S);cx.stroke();
+    cx.beginPath();cx.arc(a.x/S,a.y/S,7/k,0,7);cx.stroke();
+  }
+}
+function loop(t){
+  if(running){
+    if(last)acc+=Math.min(.05,(t-last)/1000); last=t;
+    while(acc>=1/info.fps){stepFrame();acc-=1/info.fps;}
+  } else last=0;
+  draw(); requestAnimationFrame(loop);
+}
+
+/* ---------- UI ---------- */
+function slider(parent,label,min,max,step,get,set,fmt){
+  const l=document.createElement("label");l.className="s";const v=document.createElement("span");
+  const i=document.createElement("input");i.type="range";i.min=min;i.max=max;i.step=step;i.value=get();
+  const show=()=>v.textContent=(fmt?fmt(+i.value):i.value);show();
+  i.oninput=()=>{set(+i.value);show();};i.onchange=()=>build();   // rebuild on release
+  l.append(label,v);parent.append(l,i);
+}
+function select(parent,opts,val,set){
+  const s=document.createElement("select");opts.forEach(o=>{const e=document.createElement("option");e.value=o.v??o;e.textContent=o.t??o;s.append(e);});
+  s.value=val;s.onchange=()=>set(s.value);parent.append(s);return s;
+}
+function h(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+
+const TABS={
+  Bodies(v){
+    const p=h("div","panel");p.append(h("h2",null,"Layers in physics"));
+    for(const l of layers){
+      const pr=props[l.id],row=h("div","row"+(l.id===sel?" sel":"")+(pr.active?"":" off"));
+      const g=h("div","grow");g.append(h("b",null,l.name),h("small",null,l.usable?`${Math.round(l.width)}×${Math.round(l.height)} px · ${pr.type}`:"no readable bounds"));
+      const t=h("button",pr.active?"on":"",pr.active?"On":"Off");t.style.flex="none";t.style.width="56px";
+      t.onclick=e=>{e.stopPropagation();pr.active=!pr.active;build();render();};
+      row.append(g,t);row.onclick=()=>{sel=l.id;render();};p.append(row);
+    }
+    v.append(p);
+    if(!sel){v.append(h("p","note","Tap a layer to edit its body."));return;}
+    const pr=props[sel],q=h("div","panel");q.append(h("h2",null,"Body properties"));
+    const two=h("div","two");
+    select(two,TYPES,pr.type,x=>{pr.type=x;build();render();});
+    select(two,[0,1,2,3,4,5,6,7].map(n=>({v:n,t:n?"Group "+n:"Collides with all"})),pr.group,x=>{pr.group=+x;build();});
+    q.append(two);
+    slider(q,"Density",.1,10,.1,()=>pr.density,x=>pr.density=x);
+    slider(q,"Friction",0,1,.05,()=>pr.friction,x=>pr.friction=x);
+    slider(q,"Bounciness",0,1,.05,()=>pr.bounce,x=>pr.bounce=x);
+    slider(q,"Linear damping",0,5,.1,()=>pr.ld,x=>pr.ld=x);
+    slider(q,"Angular damping",0,5,.1,()=>pr.ad,x=>pr.ad=x);
+    slider(q,"Gravity scale",-2,3,.1,()=>pr.gs,x=>pr.gs=x);
+    const tg=h("div","two");tg.style.marginTop="10px";
+    const sn=h("button",pr.sensor?"on":"","Sensor");sn.onclick=()=>{pr.sensor=!pr.sensor;build();render();};
+    const ro=h("button",pr.rotate?"on":"","Rotate");ro.onclick=()=>{pr.rotate=!pr.rotate;build();render();};
+    tg.append(sn,ro);q.append(tg);
+    q.append(h("p","note","Bake writes position and rotation keys to the original selected layers."));
+    v.append(q);
+  },
+  Joints(v){
+    const p=h("div","panel");p.append(h("h2",null,"Add joint"));
+    const act=layers.filter(l=>props[l.id].active&&l.usable);
+    if(act.length<1){p.append(h("p","note","Turn on at least one layer first."));v.append(p);return;}
+    const nj={type:"Distance",a:act[0].id,b:"world"};
+    const lay=act.map(l=>({v:l.id,t:l.name}));
+    const two=h("div","two");
+    select(two,JTYPES,nj.type,x=>nj.type=x);select(two,lay,nj.a,x=>nj.a=x);p.append(two);
+    const other=h("div");other.style.marginTop="8px";
+    select(other,[{v:"world",t:"Pinned to the world"},...lay],"world",x=>nj.b=x);p.append(other);
+    const add=h("button",null,"Add joint");add.style.marginTop="8px";add.style.width="100%";
+    add.onclick=()=>{if(nj.b===nj.a){say("Pick two different bodies",1);return;}
+      joints.push({id:Date.now()+"",type:nj.type,a:nj.a,b:nj.b,freq:4,damp:.3,freq0:0,collide:false});build();render();};
+    p.append(add);v.append(p);
+    const list=h("div","panel");list.append(h("h2",null,"Joints ("+joints.length+")"));
+    for(const j of joints){
+      const nm=id=>id==="world"?"World":(layers.find(l=>l.id===id)||{}).name;
+      const row=h("div","row");const g=h("div","grow");g.append(h("b",null,j.type+": "+nm(j.a)+" → "+nm(j.b)));
+      const del=h("button",null,"Remove");del.style.flex="none";del.onclick=()=>{joints=joints.filter(x=>x!==j);build();render();};
+      row.append(g,del);list.append(row);
+      if(j.type==="Spring"){slider(list,"Stiffness (Hz)",.5,20,.5,()=>j.freq,x=>j.freq=x);slider(list,"Damping",0,1,.05,()=>j.damp,x=>j.damp=x);}
+      if(j.type==="Weld"){slider(list,"Softness (Hz, 0 = rigid)",0,20,.5,()=>j.freq0,x=>j.freq0=x);}
+    }
+    v.append(list);
+  },
+  World(v){
+    const p=h("div","panel");p.append(h("h2",null,"World"));
+    slider(p,"Gravity Y",-3000,3000,10,()=>cfg.gy,x=>{cfg.gy=x;world.setGravity(planck.Vec2(cfg.gx*S,cfg.gy*S));});
+    slider(p,"Gravity X",-3000,3000,10,()=>cfg.gx,x=>{cfg.gx=x;world.setGravity(planck.Vec2(cfg.gx*S,cfg.gy*S));});
+    slider(p,"Time scale",.1,3,.05,()=>cfg.timeScale,x=>cfg.timeScale=x,x=>x.toFixed(2)+"×");
+    const w=h("button",cfg.walls?"on":"","Walls and floor");w.style.marginTop="10px";w.style.width="100%";
+    w.onclick=()=>{cfg.walls=!cfg.walls;build();render();};p.append(w);
+    const pr=h("div","two");pr.style.marginTop="8px";
+    [["Earth",980],["Moon",163],["Space",0],["Up",-300]].forEach(([n,g])=>{const b=h("button",null,n);b.onclick=()=>{cfg.gy=g;cfg.gx=0;build();render();};pr.append(b);});
+    p.append(pr);v.append(p);
+  },
+  Bake(v){
+    const p=h("div","panel");p.append(h("h2",null,"Bake to timeline"));
+    p.append(h("p","note","Simulates every composition frame and writes position keys into one collapsed group."));
+    const d=document.createElement("input");d.type="number";d.step="0.1";d.min="0.1";d.value=cfg.duration;d.style.width="100%";d.style.marginTop="8px";
+    d.onchange=()=>cfg.duration=+d.value;p.append(d);
+    const go=h("button","on","Bake "+Object.keys(bodies).length+" layer(s)");go.style.cssText="width:100%;margin-top:8px";go.onclick=bake;
+    const un=h("button",null,"Undo last bake");un.style.cssText="width:100%;margin-top:6px";un.disabled=!K.hasUndo();
+    un.onclick=()=>{const r=call("undo");say(r.ok?"Restored "+r.restored+" layer(s)":r.error,!r.ok);render();};
+    p.append(go,un);v.append(p);
+  }
+};
+function render(){
+  const t=$("#tabs");t.replaceChildren();
+  Object.keys(TABS).forEach(n=>{const b=h("button",n===tab?"on":"",n);b.onclick=()=>{tab=n;render();};t.append(b);});
+  const v=$("#view");v.replaceChildren();TABS[tab](v);
+}
+
+/* ---------- bake ---------- */
+function bake(){
+  running=false;$("#play").textContent="Play";
+  const ids=Object.keys(bodies); if(!ids.length){say("No active layers to bake",1);return;}
+  if(!(cfg.duration>0)){say("Enter a valid duration",1);return;}
+  build();
+  const fps=info.fps,frames=Math.ceil(cfg.duration*fps),samples=frames+1;
+  const times=[],xs=ids.map(()=>[]),ys=ids.map(()=>[]),rotations=ids.map(()=>[]);
+  const off=ids.map(id=>layers.find(l=>l.id===id));
+  for(let f=0;f<samples;f++){
+    times.push(Math.round(f*1000/fps));
+    ids.forEach((id,i)=>{
+      const [x,y]=pos(id);
+      // Convert viewport-centred body coordinates to Keyflaw's composition-centred native origin.
+      xs[i].push(x-off[i].offsetX-info.width/2);
+      ys[i].push(y-off[i].offsetY-info.height/2);
+      rotations[i].push(bodies[id].getAngle()*180/Math.PI);
+    });
+    if(f<frames) stepFrame();
+  }
+  const r=call("bake",JSON.stringify(ids),JSON.stringify(times),JSON.stringify(xs),
+      JSON.stringify(ys),JSON.stringify(rotations));
+  say(r.ok?`Baked ${r.baked} layer(s), ${samples} keys each at ${fps} fps`:"Bake failed: "+r.error,!r.ok);
+  build();render();
+}
+
+/* ---------- start ---------- */
+function init(){
+  if(typeof planck==="undefined"){say("planck.min.js is missing from the plugin folder",1);return;}
+  info=call("getInfo");if(!info.ok){say(info.error,1);return;}
+  const L=call("getLayers");if(!L.ok){say(L.error,1);return;}
+  layers=L.layers;
+  layers.forEach(l=>{props[l.id]=defProps();});
+  (L.selected||[]).forEach(id=>{if(props[id])props[id].active=true;});
+  if(L.selected&&L.selected.length) layers.forEach(l=>{props[l.id].active=L.selected.includes(l.id);});
+  layers.forEach(l=>{if(!l.hasImage)return;const r=call("getLayerImage",l.id);if(r.ok){const i=new Image();i.src=r.dataUrl;imgs[l.id]=i;}});
+  build();render();
+  $("#play").onclick=()=>{running=!running;$("#play").textContent=running?"Pause":"Play";};
+  $("#reset").onclick=()=>{running=false;$("#play").textContent="Play";build();};
+  $("#close").onclick=()=>K.close();
+  cv.addEventListener("pointerdown",e=>{
+    const r=cv.getBoundingClientRect(),k=info.width/r.width,x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k;
+    sel=null;for(const l of layers){if(!bodies[l.id])continue;const [px,py]=pos(l.id);
+      if(Math.abs(x-px)<=l.width/2&&Math.abs(y-py)<=l.height/2)sel=l.id;}
+    tab="Bodies";render();
+  });
+  say(`${layers.length} layer(s) · ${info.width}×${info.height} · ${info.fps} fps`);
+  requestAnimationFrame(loop);
+}
+init();
+</script></body></html>

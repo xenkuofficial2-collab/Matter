@@ -402,6 +402,28 @@ public final class PluginsActivity extends Activity {
         toggle.setOnCheckedChangeListener((v,on)->{prefs.edit().putBoolean("matter-motion.enabled",on).apply();open.setEnabled(on);});
         root.addView(card);
 
+        section("WEB PLUGINS");
+        List<PluginRegistry.Plugin> installedWebPlugins=PluginRegistry.scan(this);
+        if(installedWebPlugins.isEmpty()) {
+            root.addView(label("No web plugins installed. Install a ZIP package to add one here.",12,0xffaeb9c8));
+        }
+        for(PluginRegistry.Plugin webPlugin:installedWebPlugins) {
+            LinearLayout webCard=panel();
+            TextView webName=label(webPlugin.name+"  v"+webPlugin.version,16,0xfff4f0eb);
+            webName.setTypeface(null,1);webCard.addView(webName);
+            webCard.addView(label(webPlugin.description,12,0xffaeb9c8));
+            LinearLayout webActions=new LinearLayout(this);webActions.setOrientation(0);
+            webActions.addView(action("Open",()->PluginWebActivity.launch(this,webPlugin.id)),
+                    new LinearLayout.LayoutParams(0,-2,1));
+            webActions.addView(action("Remove",()->{
+                PluginRegistry.uninstall(this,webPlugin.id);
+                Toast.makeText(this,"Removed "+webPlugin.name,Toast.LENGTH_SHORT).show();
+                home();
+            }),new LinearLayout.LayoutParams(0,-2,1));
+            spaceButtons(webActions);webCard.addView(webActions);root.addView(webCard);
+        }
+        root.addView(action("Install plugin (.zip)",this::pickWebPlugin));
+
         section("VIDEO EXPORT");
         LinearLayout exportCard=panel();
         TextView exportTitle=label("High-quality video export",16,0xfff4f0eb);exportTitle.setTypeface(null,1);exportCard.addView(exportTitle);
@@ -418,6 +440,36 @@ public final class PluginsActivity extends Activity {
         projectCard.addView(label(MatterMotionBridge.selectionSummary(),12,0xffaeb9c8));
         root.addView(projectCard);
         root.addView(action("Back to Keyflaw",this::finish));
+    }
+
+    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;
+
+    private void pickWebPlugin() {
+        try {
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*")
+                    .putExtra(Intent.EXTRA_MIME_TYPES,new String[]{
+                            "application/zip","application/x-zip-compressed","application/octet-stream"
+                    });
+            startActivityForResult(pick,REQUEST_INSTALL_WEB_PLUGIN);
+        } catch(Exception e) {
+            Toast.makeText(this,"Could not open the file picker: "+e.getMessage(),Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=REQUEST_INSTALL_WEB_PLUGIN||resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+        try(InputStream input=getContentResolver().openInputStream(data.getData())) {
+            if(input==null)throw new java.io.IOException("The selected ZIP could not be opened");
+            String id=PluginRegistry.installZip(this,input);
+            Toast.makeText(this,"Installed plugin: "+id,Toast.LENGTH_LONG).show();
+            home();
+        } catch(Exception e) {
+            Toast.makeText(this,"Plugin install failed: "+e.getMessage(),Toast.LENGTH_LONG).show();
+            home();
+        }
     }
 
     private void physics() {
