@@ -223,6 +223,7 @@ jobs:
           # Apply the standalone runtime adapter to the C++/JNI/Java bridge.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py native
+          python3 .github/patch/native-bulk-step-state.py native
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -546,6 +547,7 @@ jobs:
           # Wire the native contour solver into PhysicsView preview, live stepping and bake.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py app
+          python3 .github/patch/native-bulk-step-state.py app
           # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
           python3 .github/patch/newton-body-props-layout.py
           grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' matterae-original/android/PluginsActivity.java
@@ -778,6 +780,7 @@ jobs:
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
+          cp .github/patch/native-bulk-step-state.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -805,6 +808,7 @@ jobs:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
           - .github/patch/newton-feature-batch.py, which applies the Newton 4 geometry/body-property changes to the recovered source bundle.
+          - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -821,6 +825,7 @@ jobs:
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
           - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
           - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies through the native backend; advanced Newton-specific behaviors and joints remain on the Java fallback.
+          - Preview and bake use one bulk JNI step/snapshot call per frame instead of per-body state calls.
 
           InputStream and bake fixes:
           - The ZIP reader no longer closes the caller-owned Android document stream.
