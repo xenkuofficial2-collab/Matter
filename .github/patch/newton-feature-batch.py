@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply the Newton 4 geometry/body-property batch to the reconstructed native source bundle."""
 from pathlib import Path
+import re
 
 ROOT = Path("matterae-original/android")
 
@@ -41,19 +42,26 @@ for imp, after in [
 ]:
     source = add_import(source, imp, after)
 
-source = replace_once(
-    source,
-    """            Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
-            if(shapePath!=null) {""",
-    """            Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
-            // Newton treats text as real contours. Keyflaw's text model supplies
-            // content and bounds separately, so build glyph outlines rather than
-            // silently assigning the text layer's bounding rectangle as its body.
-            if(shapePath==null&&!text.trim().isEmpty())
-                shapePath=buildNativeTextPath(text,width,height,source);
-            if(shapePath!=null) {""",
-    "Text glyph path insertion",
+path_pattern = re.compile(
+    r"(?m)^([ \t]*)(?:final[ \t]+)?Path[ \t]+shapePath[ \t]*=[ \t]*"
+    r"buildNativeShapePath\([ \t]*source[ \t]*,[ \t]*sourceClass[ \t]*,"
+    r"[ \t]*width[ \t]*,[ \t]*height[ \t]*\)[ \t]*;[ \t]*$"
 )
+path_matches = list(path_pattern.finditer(source))
+if len(path_matches) == 1:
+    match = path_matches[0]
+    indent = match.group(1)
+    insertion = (
+        indent + "Path shapePath=buildNativeShapePath(source,sourceClass,width,height);\n"
+        + indent + "// Newton treats text as glyph contours, not as a text-layer rectangle.\n"
+        + indent + "if(shapePath==null&&!text.trim().isEmpty())\n"
+        + indent + "    shapePath=buildNativeTextPath(text,width,height,source);"
+    )
+    source = source[:match.start()] + insertion + source[match.end():]
+elif len(path_matches) == 0 and "buildNativeTextPath(text,width,height,source)" in source:
+    pass
+else:
+    raise SystemExit(f"Text path anchor expected once, found {len(path_matches)}")
 
 start = source.find("    private static Path buildNativeShapePath(")
 end = source.find("    private static int readNativeFillColor(", start)
