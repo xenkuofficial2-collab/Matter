@@ -14,7 +14,7 @@ def app():
     p="matterae-original/android/PluginsActivity.java"
     # Locate the native body-type guard after the workspace reconstruction patches.
     # The factory's surrounding method name varies between recovered source revisions.
-    text=p.read_text(encoding="utf-8")
+    text=(ROOT/p).read_text(encoding="utf-8")
     guardStart=text.find("if(type<")
     if guardStart<0:
         candidates=[line.strip() for line in text.splitlines() if "NEWTON_KINEMATIC" in line]
@@ -30,7 +30,7 @@ def app():
     guard=guard.replace("||target.hasAematicTarget","")
     if "target.hasAematicTarget" in guard: raise SystemExit("sampled AEmatic target still forces Java fallback: "+guard)
     text=text[:guardStart]+guard+text[guardEnd+3:]
-    p.write_text(text,encoding="utf-8")
+    (ROOT/p).write_text(text,encoding="utf-8")
     put(p,"                        definition.animatorTime=target.animatorTime;\n","""                        definition.animatorTime=target.animatorTime;
                         definition.hasAematicTarget=target.hasAematicTarget;
                         definition.aematicTargetX=target.aematicTargetX;
