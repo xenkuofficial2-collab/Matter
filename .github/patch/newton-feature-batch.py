@@ -228,6 +228,12 @@ if "private static Path findEmbeddedPath(" not in source:
 
 '''
     source = source[:start] + methods + source[end:]
+bad_text_call = "paint.getTextPath(line,0,line.length,0f,baseline,outline);"
+good_text_call = "paint.getTextPath(line,0,line.length(),0f,baseline,outline);"
+if bad_text_call in source:
+    source = replace_once(source, bad_text_call, good_text_call, "Text glyph String.length call")
+elif good_text_call not in source and "buildNativeTextPath" in source:
+    raise SystemExit("Text glyph outline helper found but getTextPath call was not recognized")
 path.write_text(source, encoding="utf-8")
 
 # Newton body controls: density label, named mesh precision, higher collider sampling.
