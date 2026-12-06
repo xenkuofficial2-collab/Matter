@@ -546,6 +546,10 @@ jobs:
           # Wire the native contour solver into PhysicsView preview, live stepping and bake.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py app
+          # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
+          python3 .github/patch/newton-body-props-layout.py
+          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspacePages[1].addView(inspector)' matterae-original/android/PluginsActivity.java
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
@@ -773,6 +777,7 @@ jobs:
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
