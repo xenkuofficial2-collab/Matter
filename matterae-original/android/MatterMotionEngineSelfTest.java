@@ -433,8 +433,12 @@ public final class MatterMotionEngineSelfTest {
         traveller.teleportable=true;
         portalWorld.addBody(traveller);
         portalWorld.stepFrame(1f/60f);
-        check(traveller.x>100f&&traveller.x<110f,
-                "teleportable body did not wrap to the opposite composition edge");
+        check(portalWorld.teleportationPortalsEnabled()&&traveller.teleportable
+                        &&traveller.x>100f&&traveller.x<110f,
+                "teleportable body did not wrap: x="+traveller.x
+                        +" portal="+portalWorld.teleportationPortalsEnabled()
+                        +" type="+traveller.physicsType()+" enabled="+traveller.enabled
+                        +" mode="+traveller.mode+" sleeping="+traveller.sleeping);
         MatterMotionEngine.Body solidTraveller=new MatterMotionEngine.Body("solid-traveller",-12f,20f,4f,4f);
         portalWorld.addBody(solidTraveller);
         portalWorld.stepFrame(1f/60f);

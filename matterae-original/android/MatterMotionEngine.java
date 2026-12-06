@@ -323,6 +323,8 @@ public final class MatterMotionEngine {
             return this;
         }
 
+        public boolean teleportationPortalsEnabled(){return teleportationPortals;}
+
         /** Seconds a nearly motionless dynamic body must remain below the sleep speeds. Zero disables automatic sleep. */
         public World sleepThreshold(float seconds) {
             sleepThreshold = clamp(seconds, 0f, 10f);
