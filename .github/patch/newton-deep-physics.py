@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Deep Newton correctness patch: native contacts, collider parity, and settings routing."""
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path.cwd()
@@ -212,11 +213,19 @@ def apply_app() -> None:
         "            PathMeasure measure=new PathMeasure(path,true);",
         "uniform fit for every compound local collider contour")
     ui_source=ui.read_text(encoding="utf-8")
-    old_xy="float x=(point[0]-bounds.centerX())*(targetWidth/bounds.width());\n                    float y=(point[1]-bounds.centerY())*(targetHeight/bounds.height());"
-    new_xy="float x=(point[0]-bounds.centerX())*fitScale;\n                    float y=(point[1]-bounds.centerY())*fitScale;"
-    if ui_source.count(old_xy)!=2:
-        raise SystemExit("Expected two non-uniform collider transforms, found "+str(ui_source.count(old_xy)))
-    ui.write_text(ui_source.replace(old_xy,new_xy),encoding="utf-8")
+    collider_pattern=re.compile(
+        r"(?m)^(?P<indent>[ \t]*)float x=\(point\[0\]-bounds\.centerX\(\)\)\*\(targetWidth/bounds\.width\(\)\);\n"
+        r"(?P=indent)float y=\(point\[1\]-bounds\.centerY\(\)\)\*\(targetHeight/bounds\.height\(\)\);"
+    )
+    matches=list(collider_pattern.finditer(ui_source))
+    if len(matches)!=2:
+        raise SystemExit("Expected two non-uniform collider transforms, found "+str(len(matches)))
+    ui_source=collider_pattern.sub(
+        lambda match: match.group("indent")+"float x=(point[0]-bounds.centerX())*fitScale;\n"
+                +match.group("indent")+"float y=(point[1]-bounds.centerY())*fitScale;",
+        ui_source
+    )
+    ui.write_text(ui_source,encoding="utf-8")
 
     final = ui.read_text(encoding="utf-8")
     required = [
