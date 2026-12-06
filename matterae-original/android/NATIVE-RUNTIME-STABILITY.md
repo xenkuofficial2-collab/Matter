@@ -29,3 +29,13 @@ Clean-source patch generation passed. The generated output contains exactly one 
 The prior CI run passed native C++ compilation and the Java physics regression suite but failed the app Java compile because the generated session referenced a missing enabled-state cache field. The generator now explicitly inserts and validates that field. The next workflow must still prove the full Java/native app compile, APK signing and verification.
 
 CI does not test real Android 12 playback, long bake duration, memory pressure, or editor interactions on-device. Do not treat these as verified until the APK is exercised on the phone.
+
+## Bake and preview throughput pass
+
+The native route now batches simulation stepping and state transfer:
+- Java computes the same bounded substep count as before, then passes it with the cached native body IDs through one JNI call.
+- Native C++ executes each solver substep and packs all requested position, rotation, linear/angular velocity and awake states into one float array.
+- Java updates its cached body references from that array. It no longer allocates one seven-float array and crosses JNI once per body for every frame.
+- The ID-to-body order is created once per simulation session and is cleared on close/failure.
+
+This reduces JNI transition and allocation overhead as body count and bake frame count grow. The change does not skip output frames, reduce solver iterations or change requested substep quality. Actual bake-time improvement still needs a phone-side benchmark with a representative project.
