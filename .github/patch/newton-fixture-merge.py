@@ -21,6 +21,11 @@ def apply_native() -> None:
     test = ROOT / "native-newton/tests/newton_core_test.cpp"
 
     replace_once(header,
+        "    int bodyCount() const;\\n",
+        "    int bodyCount() const;\\n    int fixtureCount(int id) const;\\n",
+        "expose fixture count for regression tests")
+
+    replace_once(header,
         "    int bodyCount() const;\n",
         "    int bodyCount() const;\n    int fixtureCount(int id) const;\n",
         "expose fixture count for regression tests")
