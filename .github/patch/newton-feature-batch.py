@@ -659,7 +659,7 @@ test = replace_once(
     '        MatterMotionEngine.Body traveler=body("traveler",80f,40f,5f,5f,0);traveler.vy=100f;traveler.teleportable=true;',
     "Enable teleportable flag for portal traveler test",
 )
-anchor = '        check(traveler.vy>0f,"portal did not preserve the traveler\\'s current velocity mode");'
+anchor = """        check(traveler.vy>0f,"portal did not preserve the traveler's current velocity mode");"""
 if "non-teleportable body incorrectly passed through a body-to-body portal" not in test:
     test = replace_once(
         test,
