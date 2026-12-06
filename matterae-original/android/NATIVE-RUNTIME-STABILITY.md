@@ -1,18 +1,31 @@
 # Native runtime stabilization — 2026-12-06
 
-This patch keeps the native Box2D/Poly2Tri backend on the existing Keyflow simulation path and hardens the build-time Java generator.
+This incremental patch keeps the Box2D/Poly2Tri backend on Keyflow's existing simulation path and corrects the native session generator.
 
-## Included changes
+## Included runtime changes
 
-- Prevent redundant enable calls from waking settled Box2D bodies.
-- Bound per-frame catch-up and native substep counts to avoid unbounded preview stalls.
-- Make collider contour sampling follow Mesh Precision and reject invalid or excessive mesh input before native fixture creation.
-- Combine per-body restitution with the global Bounce setting; reduce the default material bounce while preserving intentional high-bounce presets.
-- Dispatch native status updates through the UI thread and close one-shot/bake native sessions on cleanup paths.
-- Add a generator-side idempotent declaration check for the native enabled-state cache before writing the final SimulationSession source.
+- Avoid redundant enabled-state calls that wake sleeping bodies.
+- Bound preview catch-up work and native substep counts.
+- Use Mesh Precision for contour sampling and reject non-finite, excessive or degenerate mesh input before native fixture creation.
+- Combine body restitution with the global Bounce setting and lower the default material bounce while retaining the intentionally springy preset.
+- Dispatch native status updates on the UI thread and close native worlds created for frame preview and bake in cleanup paths.
+- Add an idempotent generator-side declaration for the native enabled-state cache, with a hard check that exactly one declaration exists.
+
+## Workspace layout
+
+The compact phone workspace now separates the layer list from the inspector:
+- **BODIES** — layer/body selection and playback controls.
+- **BODY PROPS** — selected-body properties, geometry and motion settings.
+- **JOINTS** — joint tools and properties.
+- **WORLD** — global simulation controls.
+- **BAKE** — output and timeline bake controls.
+
+This avoids cramming layer management and the full body inspector into one long page. The existing wide docked workspace continues to use the corresponding panels.
 
 ## Verification status
 
-The generator was applied to a clean source workspace and the enabled-state declaration count was verified as exactly one. The prior CI run passed the native C++ build and engine regression tests but failed the Android Java compile because the generated session referenced a missing enabled-state cache field. This update addresses that exact compile failure.
+Clean-source patch generation passed. The generated output contains exactly one native enabled-state cache declaration, and the updated tab mapping plus separate Body Props page were checked in the generated source.
 
-The next CI build must pass the Android Java/native integration compile and signed APK checks before the APK is considered ready. Real Android 12 playback, long bake, app-memory behaviour and editor UI interactions still require device testing.
+The prior CI run passed native C++ compilation and the Java physics regression suite but failed the app Java compile because the generated session referenced a missing enabled-state cache field. The generator now explicitly inserts and validates that field. The next workflow must still prove the full Java/native app compile, APK signing and verification.
+
+CI does not test real Android 12 playback, long bake duration, memory pressure, or editor interactions on-device. Do not treat these as verified until the APK is exercised on the phone.
