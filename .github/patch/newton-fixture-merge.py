@@ -154,6 +154,67 @@ void mergeAdjacentConvexPolygons(std::vector<std::vector<b2Vec2>>* polygons) {
     }
 }
 
+bool tryCreateCircleFixture(b2Body* body, const std::vector<Vec2>& contour,
+                             const b2FixtureDef& prototype) {
+    // Only classify a sufficiently sampled, nearly perfect full circle. Ellipses,
+    // rounded rectangles, text, irregular artwork and contours with holes continue
+    // through the polygon/Poly2Tri path below.
+    if (!body || contour.size() < 16 || contour.size() > 512) return false;
+
+    double centerX = 0.0;
+    double centerY = 0.0;
+    for (const Vec2& point : contour) {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y)) return false;
+        centerX += point.x;
+        centerY += point.y;
+    }
+    centerX /= static_cast<double>(contour.size());
+    centerY /= static_cast<double>(contour.size());
+
+    std::vector<float> angles;
+    angles.reserve(contour.size());
+    double radiusSum = 0.0;
+    float minRadius = std::numeric_limits<float>::max();
+    float maxRadius = 0.0f;
+    for (const Vec2& point : contour) {
+        const float dx = point.x - static_cast<float>(centerX);
+        const float dy = point.y - static_cast<float>(centerY);
+        const float radius = std::sqrt(dx * dx + dy * dy);
+        if (!std::isfinite(radius) || radius <= 0.5f) return false;
+        radiusSum += radius;
+        minRadius = std::min(minRadius, radius);
+        maxRadius = std::max(maxRadius, radius);
+        angles.push_back(std::atan2(dy, dx));
+    }
+
+    const float radius = static_cast<float>(radiusSum / contour.size());
+    if (!std::isfinite(radius) || radius <= 0.5f
+            || maxRadius - minRadius > std::max(0.20f, radius * 0.01f)) return false;
+
+    std::sort(angles.begin(), angles.end());
+    constexpr float twoPi = 6.28318530717958647692f;
+    float largestAngularGap = 0.0f;
+    for (std::size_t i = 0; i < angles.size(); ++i) {
+        float next = angles[(i + 1) % angles.size()];
+        if (i + 1 == angles.size()) next += twoPi;
+        largestAngularGap = std::max(largestAngularGap, next - angles[i]);
+    }
+    if (largestAngularGap > 0.50f) return false;
+
+    constexpr double pi = 3.14159265358979323846;
+    const double areaRatio = std::abs(signedArea(contour)) / (pi * radius * radius);
+    if (!std::isfinite(areaRatio) || areaRatio < 0.96 || areaRatio > 1.02) return false;
+
+    b2CircleShape circle;
+    circle.m_p.Set(static_cast<float>(centerX / kPixelsPerMetre),
+                   static_cast<float>(centerY / kPixelsPerMetre));
+    circle.m_radius = radius / kPixelsPerMetre;
+    b2FixtureDef fixture = prototype;
+    fixture.shape = &circle;
+    body->CreateFixture(&fixture);
+    return true;
+}
+
 """
     replace_once(engine, helper_marker, helpers + helper_marker,
                  "insert convex fixture merge helpers")
@@ -233,6 +294,27 @@ void mergeAdjacentConvexPolygons(std::vector<std::vector<b2Vec2>>* polygons) {
                  "replace one-fixture-per-triangle generation")
 
     replace_once(engine,
+        "    for (std::size_t outerIndex = 0; outerIndex < rings.size(); ++outerIndex) {\n"
+        "        if ((rings[outerIndex].depth & 1) != 0) continue;\n\n"
+        "        std::vector<std::unique_ptr<p2t::Point>> pointStorage;",
+        "    for (std::size_t outerIndex = 0; outerIndex < rings.size(); ++outerIndex) {\n"
+        "        if ((rings[outerIndex].depth & 1) != 0) continue;\n"
+        "        bool hasDirectHole = false;\n"
+        "        for (std::size_t holeIndex = 0; holeIndex < rings.size(); ++holeIndex) {\n"
+        "            if (rings[holeIndex].parent == static_cast<int>(outerIndex)\n"
+        "                    && rings[holeIndex].depth == rings[outerIndex].depth + 1) {\n"
+        "                hasDirectHole = true;\n"
+        "                break;\n"
+        "            }\n"
+        "        }\n"
+        "        if (!hasDirectHole && tryCreateCircleFixture(body, rings[outerIndex].points, fixtureDefinition)) {\n"
+        "            ++fixtureCount;\n"
+        "            continue;\n"
+        "        }\n\n"
+        "        std::vector<std::unique_ptr<p2t::Point>> pointStorage;",
+        "use exact Box2D circle fixture for near-perfect circular contours")
+
+    replace_once(engine,
         "int World::bodyCount() const {\n    return impl_ ? static_cast<int>(impl_->bodies.size()) : 0;\n}\n",
         "int World::bodyCount() const {\n    return impl_ ? static_cast<int>(impl_->bodies.size()) : 0;\n}\n\n"
         "int World::fixtureCount(int id) const {\n"
@@ -247,9 +329,8 @@ void mergeAdjacentConvexPolygons(std::vector<std::vector<b2Vec2>>* polygons) {
 
     test_marker = '    check(pointContactWorld.addBody(pointCircle), "circle apex fixture creation");'
     test_add = test_marker + '\n    const int circleFixtureCount = pointContactWorld.fixtureCount(41);\n' + \
-        '    std::cerr << "Newton circle fixture count after merge: " << circleFixtureCount << \'\\n\';\n' + \
-        '    check(circleFixtureCount <= 14, "convex circle must merge internal triangulation seams");'
-    replace_once(test, test_marker, test_add, "assert round collider fixtures are merged")
+        '    check(circleFixtureCount == 1, "near-perfect circular contour should use one exact Box2D circle fixture");'
+    replace_once(test, test_marker, test_add, "assert near-perfect circles use one exact fixture")
 
 if MODE in ("native", "all"):
     apply_native()
