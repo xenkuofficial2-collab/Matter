@@ -759,7 +759,7 @@ public final class PluginsActivity extends Activity {
 
         advancedBodyPanel.addView(label("GRENADE",10,0xffc99f8e));
         layerGrenadeEnabledControl=worldCheck("Enable explosion after fuse",false,(button,value)->{
-            if(!syncingLayerControls)updateSelectedBody(body->{body.grenadeEnabled=value;body.grenadeDetonated=false;});
+            if(!syncingLayerControls)updateSelectedBody(body->body.grenadeEnabled=value);
         });
         advancedBodyPanel.addView(layerGrenadeEnabledControl);
         LinearLayout grenadeRowA=new LinearLayout(this);grenadeRowA.setOrientation(0);
