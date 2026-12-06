@@ -160,7 +160,7 @@ def apply_native() -> None:
         '    bool sawTriangleContact=false;float firstContactY=0.0f;\n'
         '    for(int i=0;i<240;i++){pointContactWorld.resetContactEvents();pointContactWorld.step(1.0f/60.0f,8,3);BodyState state;check(pointContactWorld.getState(41,&state),"triangle contact state");if(state.collided&&!sawTriangleContact){sawTriangleContact=true;firstContactY=state.y;}}\n'
         '    check(sawTriangleContact, "circle must report a real contact with the triangle contour");\n'
-        '    check(std::abs(firstContactY-384.0f)<8.0f, "circle must contact the triangle apex, not its bounding rectangle");\n'
+        '    check(std::abs(firstContactY-336.0f)<8.0f, "circle centre must meet the triangle apex at apexY-radius, not its bounding rectangle");\n'
         '    // Body gravity scale is a linear multiplier, not a squared one.\n'
         '    World gravityScaleWorld(0.0f, 980.0f);\n'
         '    BodyDefinition fullGravity = box(50, BodyType::Dynamic, 100.0f, 200.0f, 6.0f, 6.0f);\n'
