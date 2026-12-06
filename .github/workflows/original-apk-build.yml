@@ -68,8 +68,22 @@ jobs:
               raise SystemExit(f"Expected one or two shared plugin request declarations, found {len(matches)}")
           if sum(1 for line in lines if line.strip() == target) != 1:
               raise SystemExit("Shared web-plugin request code must be declared exactly once")
-          p.write_text("".join(lines), encoding="utf-8")
+          source = "".join(lines)
+          # Retain the familiar MatterAE/Matter Motion name while exposing the
+          # expanded Newton controls in the same native engine workspace.
+          replacements = (
+              ('TextView name=label("Newton",22', 'TextView name=label("MatterAE + Newton",22'),
+              ('toggle.setText("Newton engine enabled")', 'toggle.setText("MatterAE / Newton engine enabled")'),
+              ('action("Open Newton  ›",this::physics)', 'action("Open MatterAE / Newton  ›",this::physics)'),
+              ('ID  matter-motion     HOST API  1.0', 'ID  matter-motion + newton     HOST API  1.0'),
+          )
+          for old, new in replacements:
+              if source.count(old) != 1:
+                  raise SystemExit("Expected exactly one native tool-hub label: " + old)
+              source = source.replace(old, new, 1)
+          p.write_text(source, encoding="utf-8")
           print("Plugin request-code declaration: PASS")
+          print("MatterAE + Newton shared native entry: PASS")
           PY
           test -s matterae-original/android/PluginsActivity.java
           test -s matterae-original/android/MatterMotionEngine.java
