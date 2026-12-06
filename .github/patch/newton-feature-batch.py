@@ -215,7 +215,7 @@ if "private static Path findEmbeddedPath(" not in source:
         Path outline=new Path();
         float baseline=-metrics.ascent;
         for(String line:lines) {
-            if(!line.isEmpty())paint.getTextPath(line,0,line.length,0f,baseline,outline);
+            if(!line.isEmpty())paint.getTextPath(line,0,line.length(),0f,baseline,outline);
             baseline+=lineAdvance;
         }
         RectF bounds=new RectF();outline.computeBounds(bounds,true);
