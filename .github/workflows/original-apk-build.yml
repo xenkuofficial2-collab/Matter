@@ -169,6 +169,7 @@ jobs:
           # Add real Box2D contacts, preserve the event bit through JNI, and
           # exercise the circle-on-triangle contact reported in the user capture.
           python3 .github/patch/newton-deep-physics.py native
+          python3 .github/patch/newton-fixture-merge.py native
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -743,6 +744,7 @@ jobs:
           cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
           cp .github/patch/newton-deep-physics.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-fixture-merge.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -771,6 +773,7 @@ jobs:
           - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
           - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.
           - .github/patch/newton-deep-physics.py, which forwards real Box2D contacts to the preview, aligns contour geometry, preserves global gravity scale and routes unsupported settings to the compatibility solver.
+          - .github/patch/newton-fixture-merge.py, which merges adjacent triangulation cells into convex Box2D fixtures to remove internal-edge contacts and reduce fixture counts.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -785,6 +788,7 @@ jobs:
           - Point-contact tipping from rest for symmetric bodies.
           - Compound alpha-silhouette regression: transparent holes remain passable while opaque pieces register collisions.
           - Actual Box2D contact-event regression, including a circle landing on a triangle apex; contact flags are carried through bulk JNI state.
+          - Convex fixture seam regression: round contours are merged from individual triangles into a bounded number of convex fixtures without filling polygon holes.
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
           - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
           - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies through the native backend; advanced Newton-specific behaviors and joints remain on the Java fallback.
