@@ -54,6 +54,25 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          # Keep the shared web-plugin request code declared once; the extracted
+          # Newton workspace adds settings import/export but reuses this constant.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          s = p.read_text(encoding="utf-8")
+          declaration = "    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;\\n"
+          count = s.count(declaration)
+          if count == 2:
+              first = s.find(declaration)
+              second = s.find(declaration, first + len(declaration))
+              s = s[:second] + s[second + len(declaration):]
+          elif count != 1:
+              raise SystemExit(f"Expected one or two shared plugin request declarations, found {count}")
+          if s.count(declaration) != 1:
+              raise SystemExit("Shared web-plugin request code must be declared exactly once")
+          p.write_text(s, encoding="utf-8")
+          print("Plugin request-code declaration: PASS")
+          PY
           test -s matterae-original/android/PluginsActivity.java
           test -s matterae-original/android/MatterMotionEngine.java
           test -s matterae-original/android/MatterMotionEngineSelfTest.java
