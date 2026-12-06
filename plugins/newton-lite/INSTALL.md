@@ -1,24 +1,18 @@
-# Newton Lite — bundled Keyflaw plugin
+# Newton Lite web plugin (experimental fallback)
 
-Newton Lite is included in the Keyflaw Plugin Host APK and is installed automatically the first time you open the Plugins screen. No separate ZIP import is required.
+This is the optional offline Planck.js plugin listed under **Web Plugins**. It is separate from the main native Newton workspace.
 
-The standalone ZIP is also published as a backup/manual-install package.
+## Install
 
-## Phase 1 features
+The web plugin is bundled in Keyflaw Plugin Host and installed automatically when you first open **More → Plugins**. No separate ZIP import is required. A standalone ZIP is also published as a backup/manual-install package.
 
-- Bodies: dynamic, static and kinematic rectangles; density, friction, restitution, linear/angular damping, gravity scale, sensors and collision groups.
-- Joints: distance, spring, pivot and weld, between bodies or pinned to the world.
-- World: X/Y gravity, time scale, Earth/Moon/Space/Up presets, walls and floor.
-- Preview and bake: simulate at composition frame rate and write native X/Y and rotation keyframes through MatterMotionBridge.
+## Phase 1 scope
 
-## Permissions
+- Dynamic, static and kinematic rectangle bodies with density, friction, restitution, damping, gravity scale, sensors and collision groups.
+- Distance, spring, pivot and weld joints.
+- X/Y gravity, time scale, presets, walls and floor.
+- Preview and position/rotation keyframe bake through the native bridge.
 
-- layers.read — read layer names, dimensions, bounds, timing and selected layer IDs.
-- media.read — request a downsampled image preview for a project layer.
-- keyframes.write — bake transform tracks and undo the last native bake.
+## Limits
 
-The host stores installed web plugins under the app's private files/plugins/ directory. ZIP traversal is rejected, extraction is bounded, unknown permissions are rejected, and replacing a plugin is rolled back if validation fails.
-
-## Current limits
-
-Hitboxes in this first plugin phase are rectangles; alpha-mask and vector contours are not yet supported. Advanced Newton body and joint features remain in the native Newton implementation. CI compilation and JavaScript smoke tests do not prove correct on-device visual alignment or native keyframe behavior on every project.
+This fallback uses rectangle colliders and a small Planck.js control set. Use **Open Newton** for the expanded native Newton workspace. This web plugin does not provide the complete Newton 4 dock layout or full Newton 4 feature set.

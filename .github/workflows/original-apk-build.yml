@@ -650,7 +650,7 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="dist/matter-motion-incremental-patch"
-          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/plugins/newton-lite"
+          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch" "$PATCH/plugins/newton-lite"
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
@@ -660,13 +660,16 @@ jobs:
           cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/INSTALL.md "$PATCH/plugins/newton-lite/"
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
+          cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Newton Lite plugin host incremental patch
+          # Native Newton workspace incremental patch
 
-          Apply the included paths at the repository root. This ZIP contains only the plugin-host and plugin files for this branch; it is not a full application or APK.
+          Apply all included paths at the repository root. This ZIP contains only the files required for the native Newton workspace and its source-bundle build integration; it is not a full application or APK.
 
-          Included changed files:
+          Included changed/new source files:
           - matterae-original/android/PluginsActivity.java
+          - matterae-original/android/MatterMotionEngine.java
+          - matterae-original/android/MatterMotionEngineSelfTest.java
           - matterae-original/android/PluginRegistry.java
           - matterae-original/android/HostApi.java
           - matterae-original/android/PluginWebActivity.java
@@ -674,21 +677,28 @@ jobs:
           - plugins/newton-lite/index.html
           - plugins/newton-lite/INSTALL.md
           - PLUGIN-HOST-INSTALL.md
+
+          Build integration:
           - .github/workflows/original-apk-build.yml
+          - .github/patch/newton-workspace-source-patch.b64.00 through .11
 
-          Physics and collision changes:
-          - Unselected visible layers remain enabled as Static blockers. Selected layers use their configured Dynamic, Static, Sleeping or Kinematic role; explicit Inactive layers are excluded.
-          - Preview and bake simulate against the full collision scene, while native keyframes are written only to selected layers.
-          - Native bake samples selected bodies by stable layer ID and includes the complete scene in its memory estimate.
-          - Deterministic floor micro-roughness breaks unstable point-balanced star contacts so the star can tip and translate rather than remain perfectly balanced.
-          - Regression coverage includes static blockers, symmetric-star tipping, polygon wall torque, alpha-mask holes/islands, collider padding and rounded corners.
+          Native UI:
+          - Five docked work areas: Bodies, Motion, Joints, Global and Export, with a central viewport.
+          - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
+          - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
+          - Timeline bake writes position and rotation keys to target layers.
 
-          UI changes:
-          - Five workspace panels: View, Layers, Motion, World and Bake.
-          - Compact preview toolbar for hitboxes, hand interaction and fit.
-          - DYN, FIX, SLP, KIN and OFF layer-role indicators, matching the selected layer's actual solver mode.
+          Physics/regression coverage:
+          - Point-contact tipping from rest for symmetric bodies.
+          - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
+          - Full engine self-test runs in CI before Android packaging.
 
-          The GitHub Actions workflow queues new pushes instead of cancelling an in-progress APK build.
+          InputStream and bake fixes:
+          - The ZIP reader no longer closes the caller-owned Android document stream.
+          - Newton settings are read fully before UTF-8 decoding.
+          - Bake / replace motion can be run repeatedly without manual Undo. Undo restores the state immediately before the latest successful bake.
+
+          Remaining gaps are documented in PLUGIN-HOST-INSTALL.md. CI success is not a substitute for Android 12 device testing.
           EOF
 
       - name: Upload incremental Matter Motion patch
