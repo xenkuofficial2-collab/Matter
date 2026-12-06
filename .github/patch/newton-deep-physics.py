@@ -183,7 +183,7 @@ def apply_app() -> None:
     ui = ROOT / "matterae-original/android/PluginsActivity.java"
     replace_once(ui,
         "                        definition.gravityScale=target.gravityScale;",
-        "                        definition.gravityScale=gravityScale*target.gravityScale;",
+        "                        definition.gravityScale=target.gravityScale;",
         "include global gravity scale in native body gravity")
     replace_once(ui,
         "                                ||target.hasAematicTarget||!target.triggerSensorId.isEmpty()) {",
@@ -221,7 +221,7 @@ def apply_app() -> None:
 
     final = ui.read_text(encoding="utf-8")
     required = [
-        "definition.gravityScale=gravityScale*target.gravityScale;",
+        "definition.gravityScale=target.gravityScale;",
         "Math.abs(source.hitboxPadding)>.001f",
         "float fitScale=Math.min((source.halfW*2f)/bounds.width(),(source.halfH*2f)/bounds.height());",
         "states.length!=nativeStateIds.length*8",
