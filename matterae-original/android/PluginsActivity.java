@@ -666,8 +666,9 @@ public final class PluginsActivity extends Activity {
             public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
                 if(!syncingLayerControls&&world!=null&&world.selected>=0){
                     Body body=world.bodies.get(world.selected);
-                    body.triggerSensorId=p<=0?"":projectLayers.get(Math.min(projectLayers.size()-1,p-1)).id;
-                    persistLayerPhysics(body);world.liveSession=null;
+                    List<Body> sensors=availableTriggerSensors();
+                    body.triggerSensorId=p<=0||p>sensors.size()?"":sensors.get(p-1).targetLayerId;
+                    persistLayerPhysics(body);world.liveSession=null;world.invalidate();
                 }
             }
         });
@@ -990,6 +991,25 @@ public final class PluginsActivity extends Activity {
         loadProjectArtwork(projectLayers);
     }
 
+    private List<Body> availableTriggerSensors() {
+        List<Body> sensors=new ArrayList<>();
+        if(world==null)return sensors;
+        for(Body candidate:world.bodies) {
+            if(candidate==null||!candidate.sensor||candidate== (world.selected>=0&&world.selected<world.bodies.size()
+                    ?world.bodies.get(world.selected):null))continue;
+            if(candidate.targetLayerId!=null)sensors.add(candidate);
+        }
+        return sensors;
+    }
+
+    private String[] triggerSensorLabels() {
+        List<Body> sensors=availableTriggerSensors();
+        String[] labels=new String[sensors.size()+1];
+        labels[0]="Any sensor";
+        for(int i=0;i<sensors.size();i++)labels[i+1]=sensors.get(i).targetLayerName;
+        return labels;
+    }
+
     private interface BodyUpdate { void apply(Body body); }
     private void updateSelectedBody(BodyUpdate update) {
         if(world==null||world.selected<0||world.selected>=world.bodies.size())return;
@@ -1066,8 +1086,10 @@ public final class PluginsActivity extends Activity {
             if(layerExportContactsControl!=null){layerExportContactsControl.setEnabled(true);layerExportContactsControl.setChecked(body.exportContacts);}
             if(layerTeleportableControl!=null){layerTeleportableControl.setEnabled(true);layerTeleportableControl.setChecked(body.teleportable);}
             if(layerTriggerSensorControl!=null){
-                layerTriggerSensorControl.setEnabled(true);int triggerIndex=0;
-                if(body.triggerSensorId!=null)for(int i=0;i<projectLayers.size();i++)if(body.triggerSensorId.equals(projectLayers.get(i).id)){triggerIndex=i+1;break;}
+                layerTriggerSensorControl.setEnabled(true);
+                layerTriggerSensorControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,triggerSensorLabels()));
+                int triggerIndex=0;List<Body> sensors=availableTriggerSensors();
+                if(body.triggerSensorId!=null)for(int i=0;i<sensors.size();i++)if(body.triggerSensorId.equals(sensors.get(i).targetLayerId)){triggerIndex=i+1;break;}
                 layerTriggerSensorControl.setSelection(triggerIndex);
             }
             if(layerTriggerLoopControl!=null){layerTriggerLoopControl.setEnabled(true);layerTriggerLoopControl.setSelection(Math.max(0,Math.min(3,body.triggerLoopType)));}
