@@ -6,6 +6,7 @@ on:
     paths:
       - "recovered-apk/**"
       - "matterae-original/**"
+      - ".github/patch/**"
       - ".github/workflows/original-apk-build.yml"
 
 permissions:
@@ -41,6 +42,25 @@ jobs:
             https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
             -o "$RUNNER_TEMP/apktool.jar"
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
+
+      - name: Reconstruct native Newton workspace source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          for part in 00 01 02 03 04 05 06 07 08 09 10 11; do
+            cat ".github/patch/newton-workspace-source-patch.b64.${part}"
+          done | base64 --decode > work/newton-workspace-source.tar.xz
+          echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
+          xz -t work/newton-workspace-source.tar.xz
+          tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          test -s matterae-original/android/PluginsActivity.java
+          test -s matterae-original/android/MatterMotionEngine.java
+          test -s matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F 'NEWTON_AEMATIC' matterae-original/android/MatterMotionEngine.java
+          grep -F 'NEWTON_TRIGGermatic' matterae-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' matterae-original/android/MatterMotionEngine.java
+          echo "Native Newton workspace source extraction: PASS"
 
       - name: Prepare Newton Lite plugin and validate Planck.js
         shell: bash
