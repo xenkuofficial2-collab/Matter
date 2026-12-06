@@ -163,6 +163,7 @@ jobs:
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
           python3 work/native-runtime-batch.py native
           base64 --decode .github/patch/newton-single-plugin-fixes.py.gz.b64 | gzip -d > work/newton-single-plugin-fixes.py
+          python3 .github/patch/newton-single-plugin-compat.py work/newton-single-plugin-fixes.py
           python3 work/newton-single-plugin-fixes.py native
           python3 .github/patch/native-bulk-step-state.py native
 
