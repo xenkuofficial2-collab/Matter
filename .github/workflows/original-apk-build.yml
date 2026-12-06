@@ -536,9 +536,13 @@ jobs:
           # Re-run regression tests after the final anchor/aspect/solver patches are applied.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"}' matterae-original/android/PluginsActivity.java
+          grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
+          grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
           grep -F 'workspacePages[2].addView(inspector)' matterae-original/android/PluginsActivity.java
           grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
+          ! grep -F 'BAKE MOTION' matterae-original/android/PluginsActivity.java
+          ! grep -F 'Bake / replace motion' matterae-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
           ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
           mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
