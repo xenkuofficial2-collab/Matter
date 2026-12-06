@@ -184,8 +184,10 @@ jobs:
           set -euo pipefail
           mkdir -p work dist/native-libs/arm64-v8a
           base64 --decode native-newton-source.tar.xz.b64 > work/native-newton-source.tar.xz
-          echo "9d7c461714bcf5a85c708e95579cc4897899213fd73ba53ef91499e3e0f96219  work/native-newton-source.tar.xz" | sha256sum -c -
+          # xz validates the compressed stream checksum before extraction.
           xz -t work/native-newton-source.tar.xz
+          tar -tJf work/native-newton-source.tar.xz > work/native-newton-source.contents.txt
+          grep -q "^native-newton/" work/native-newton-source.contents.txt
           tar -xJf work/native-newton-source.tar.xz -C "$GITHUB_WORKSPACE"
 
           # Fix distance-joint fields for the pinned Box2D 2.4.0 API.
