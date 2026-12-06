@@ -411,12 +411,238 @@ activity = replace_once(
 activity_path.write_text(activity, encoding="utf-8")
 
 
+
+# Multi-level Newton Actions History and in-memory Scene Snapshots.
+activity_path = ROOT / "PluginsActivity.java"
+activity = activity_path.read_text(encoding="utf-8")
+
+def act_replace(old, new, label):
+    global activity
+    if new in activity and old not in activity:
+        return
+    count = activity.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one source anchor, found {count}")
+    activity = activity.replace(old, new, 1)
+
+act_replace(
+    "    private Button undoNativeButton;",
+    """    private Button undoNativeButton;
+    private final List<NewtonSceneState> sceneSnapshots=new ArrayList<>();
+    private final List<NewtonSceneState> actionUndo=new ArrayList<>();
+    private final List<NewtonSceneState> actionRedo=new ArrayList<>();
+    private boolean restoringNewtonState;""",
+    "Newton history fields",
+)
+
+scene_model = r'''    private static final class NewtonSceneState {
+        final String label;
+        final List<Body> bodies=new ArrayList<>();
+        final List<MatterMotionEngine.Constraint> joints=new ArrayList<>();
+        final List<MatterMotionEngine.SensorZone> zones=new ArrayList<>();
+        final Set<String> sensorPairs=new HashSet<>();
+        final Set<String> activeIds=new LinkedHashSet<>();
+        final JSONObject worldSettings;
+        final int selected;
+        final double time;
+        NewtonSceneState(String label,JSONObject settings,int selected,double time){
+            this.label=label;this.worldSettings=settings;this.selected=selected;this.time=time;
+        }
+    }
+
+'''
+act_replace("    private static final class Body {", scene_model+"    private static final class Body {", "Newton scene state model")
+
+history_methods = r'''    private NewtonSceneState captureNewtonScene(String label){
+        JSONObject settings=new JSONObject(getSharedPreferences("matter-motion.world-settings",MODE_PRIVATE).getAll());
+        NewtonSceneState snapshot=new NewtonSceneState(label,settings,
+                world==null?-1:world.selected,world==null?0d:world.time);
+        if(world!=null){
+            for(Body body:world.bodies)snapshot.bodies.add(body.copy());
+            snapshot.joints.addAll(world.constraints);
+            snapshot.zones.addAll(world.sensorZones);
+            snapshot.sensorPairs.addAll(world.copySensorPairs());
+        }
+        snapshot.activeIds.addAll(activeLayerIds);
+        return snapshot;
+    }
+    private void applyNewtonScene(NewtonSceneState snapshot){
+        if(snapshot==null||world==null)return;
+        restoringNewtonState=true;
+        try{
+            world.bodies.clear();
+            for(Body body:snapshot.bodies){
+                Body copy=body.copy();world.bodies.add(copy);persistLayerPhysics(copy);
+            }
+            world.constraints.clear();world.constraints.addAll(snapshot.joints);
+            world.sensorZones.clear();world.sensorZones.addAll(snapshot.zones);
+            synchronized(world.sensorPairs){world.sensorPairs.clear();world.sensorPairs.addAll(snapshot.sensorPairs);}
+            activeLayerIds.clear();activeLayerIds.addAll(snapshot.activeIds);
+            replacePreferences("matter-motion.world-settings",snapshot.worldSettings);
+            restoreWorldSettings();
+            world.selected=snapshot.selected>=0&&snapshot.selected<world.bodies.size()?snapshot.selected:-1;
+            world.time=snapshot.time;world.acc=0d;world.last=0L;world.running=false;
+            world.liveSession=null;world.setActiveLayerIds(activeLayerIds);world.invalidate();
+            refreshProjectLayerRows();syncLayerSettings();syncWorldSettings();
+        }catch(Exception failure){
+            if(status!=null)status.setText("Could not restore Newton scene state: "+failure.getMessage());
+        }finally{restoringNewtonState=false;}
+    }
+    private void recordNewtonAction(String label){
+        if(restoringNewtonState||world==null)return;
+        actionUndo.add(captureNewtonScene(label));
+        while(actionUndo.size()>40)actionUndo.remove(0);
+        actionRedo.clear();
+    }
+    private void undoNewtonAction(){
+        if(actionUndo.isEmpty()){status.setText("Actions History is empty");return;}
+        actionRedo.add(captureNewtonScene("Redo"));
+        NewtonSceneState previous=actionUndo.remove(actionUndo.size()-1);
+        applyNewtonScene(previous);status.setText("Undo · "+previous.label);
+    }
+    private void redoNewtonAction(){
+        if(actionRedo.isEmpty()){status.setText("Nothing to redo");return;}
+        actionUndo.add(captureNewtonScene("Undo"));
+        NewtonSceneState next=actionRedo.remove(actionRedo.size()-1);
+        applyNewtonScene(next);status.setText("Redo · "+next.label);
+    }
+    private void clearNewtonActionHistory(){actionUndo.clear();actionRedo.clear();status.setText("Actions History cleared");}
+    private void showNewtonActionsHistory(){
+        if(actionUndo.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Actions History")
+                    .setMessage("No recorded scene operations yet. Body edits, world controls, joints and settings imports appear here.")
+                    .setPositiveButton("OK",null).show();return;
+        }
+        String[] labels=new String[actionUndo.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=(i+1)+". "+actionUndo.get(i).label;
+        new AlertDialog.Builder(this).setTitle("Actions History").setItems(labels,(dialog,which)->{
+            if(which<0||which>=actionUndo.size())return;
+            actionRedo.add(captureNewtonScene("Redo"));
+            NewtonSceneState target=actionUndo.get(which);
+            while(actionUndo.size()>which)actionUndo.remove(actionUndo.size()-1);
+            applyNewtonScene(target);status.setText("Restored history state · "+target.label);
+        }).setNeutralButton("Clear",(dialog,which)->clearNewtonActionHistory())
+          .setNegativeButton("Close",null).show();
+    }
+    private void saveNewtonSceneSnapshot(){
+        NewtonSceneState snapshot=captureNewtonScene("Snapshot "+(sceneSnapshots.size()+1));
+        sceneSnapshots.add(snapshot);while(sceneSnapshots.size()>12)sceneSnapshots.remove(0);
+        status.setText("Saved scene snapshot · "+snapshot.label);
+    }
+    private void showNewtonSceneSnapshots(){
+        if(sceneSnapshots.isEmpty()){
+            new AlertDialog.Builder(this).setTitle("Scene Snapshots")
+                    .setMessage("No snapshots saved. Save one to capture bodies, joints, sensors and world settings.")
+                    .setPositiveButton("OK",null).show();return;
+        }
+        String[] labels=new String[sceneSnapshots.size()];
+        for(int i=0;i<labels.length;i++)labels[i]=(i+1)+". "+sceneSnapshots.get(i).label;
+        new AlertDialog.Builder(this).setTitle("Restore Scene Snapshot").setItems(labels,(dialog,which)->{
+            if(which<0||which>=sceneSnapshots.size())return;
+            recordNewtonAction("Before snapshot restore");
+            NewtonSceneState target=sceneSnapshots.get(which);
+            applyNewtonScene(target);status.setText("Restored "+target.label);
+        }).setNegativeButton("Cancel",null).show();
+    }
+
+'''
+act_replace("    private void copySelectedBodySettings(){", history_methods+"    private void copySelectedBodySettings(){", "Newton scene/action history methods")
+
+act_replace(
+    '        physics.addView(label("Compressed .nwt settings save world controls and per-layer body properties. Earlier plugin JSON settings can still be imported; timeline keyframes are not included.",9,0xff9eacbd));',
+    '''        physics.addView(label("Compressed .nwt settings save world controls and per-layer body properties. Earlier plugin JSON settings can still be imported; timeline keyframes are not included.",9,0xff9eacbd));
+        TextView sceneHistoryTitle=label("SCENE SNAPSHOTS / ACTIONS HISTORY",10,0xffd2a18e);sceneHistoryTitle.setTypeface(null,1);
+        LinearLayout.LayoutParams historyTitleP=new LinearLayout.LayoutParams(-1,-2);historyTitleP.topMargin=dp(12);physics.addView(sceneHistoryTitle,historyTitleP);
+        LinearLayout sceneHistoryRow=new LinearLayout(this);sceneHistoryRow.setOrientation(0);
+        sceneHistoryRow.addView(action("Save snapshot",this::saveNewtonSceneSnapshot),new LinearLayout.LayoutParams(0,-2,1));
+        sceneHistoryRow.addView(action("Snapshots",this::showNewtonSceneSnapshots),new LinearLayout.LayoutParams(0,-2,1));
+        sceneHistoryRow.addView(action("History",this::showNewtonActionsHistory),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(sceneHistoryRow);physics.addView(sceneHistoryRow);
+        LinearLayout historyUndoRow=new LinearLayout(this);historyUndoRow.setOrientation(0);
+        historyUndoRow.addView(action("Undo action",this::undoNewtonAction),new LinearLayout.LayoutParams(0,-2,1));
+        historyUndoRow.addView(action("Redo action",this::redoNewtonAction),new LinearLayout.LayoutParams(0,-2,1));
+        historyUndoRow.addView(action("Clear history",this::clearNewtonActionHistory),new LinearLayout.LayoutParams(0,-2,1));
+        spaceButtons(historyUndoRow);physics.addView(historyUndoRow);''',
+    "Scene snapshots and Actions History UI",
+)
+
+act_replace(
+    "        update.apply(body);persistLayerPhysics(body);",
+    '        recordNewtonAction("Edit "+(body.targetLayerName==null?"body":body.targetLayerName));\n        update.apply(body);persistLayerPhysics(body);',
+    "Record body property changes",
+)
+act_replace(
+    '            public void onProgressChanged(SeekBar b,int n,boolean user){if(user)listener.changed(n);}',
+    '            public void onProgressChanged(SeekBar b,int n,boolean user){if(user){recordNewtonAction("Change "+title);listener.changed(n);}}',
+    "Record global sliders",
+)
+act_replace(
+    "    private void resetWorldSettings() {\n        if(world==null)return;",
+    '    private void resetWorldSettings() {\n        if(world==null)return;\n        recordNewtonAction("Reset world settings");',
+    "Record world reset",
+)
+act_replace(
+    "    private void applyWorldPreset(String name) {\n        if(world==null)return;",
+    '    private void applyWorldPreset(String name) {\n        if(world==null)return;\n        recordNewtonAction("World preset "+name);',
+    "Record world preset",
+)
+act_replace(
+    '        if(copiedBodySettings==null){status.setText("Copy a body\\'s settings first");return;}\n        int count=0;',
+    '        if(copiedBodySettings==null){status.setText("Copy a body\\'s settings first");return;}\n        recordNewtonAction("Paste body settings");\n        int count=0;',
+    "Record body paste",
+)
+act_replace(
+    "                         int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();",
+    '                         int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();\n                         recordNewtonAction("Randomize body properties");',
+    "Record randomizer",
+)
+act_replace(
+    "            constraints.add(joint);liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;",
+    '            recordNewtonAction("Create "+joint.type.name().toLowerCase(java.util.Locale.US)+" joint");\n            constraints.add(joint);liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;',
+    "Record create joint",
+)
+act_replace(
+    "            int added=0;\n            for(int i=0;i<selectedBodies.size();i++){",
+    '            recordNewtonAction("Create Blob joint");\n            int added=0;\n            for(int i=0;i<selectedBodies.size();i++){',
+    "Record Blob joint",
+)
+act_replace(
+    '        void clearConstraints(){constraints.clear();liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;invalidate();}',
+    '        void clearConstraints(){recordNewtonAction("Clear joints");constraints.clear();liveSession=null;pendingConstraintType=null;pendingConstraintFirst=null;invalidate();}',
+    "Record clear joints",
+)
+act_replace(
+    '            sensorZones.add(zone);liveSession=null;status.setText("Sensor zone created around "+b.targetLayerName);invalidate();',
+    '            recordNewtonAction("Create sensor zone");sensorZones.add(zone);liveSession=null;status.setText("Sensor zone created around "+b.targetLayerName);invalidate();',
+    "Record sensor zone create",
+)
+act_replace(
+    '        void clearSensorZones(){sensorZones.clear();sensorPairs.clear();lastSensorEvent="";liveSession=null;invalidate();}',
+    '        void clearSensorZones(){recordNewtonAction("Clear sensor zones");sensorZones.clear();sensorPairs.clear();lastSensorEvent="";liveSession=null;invalidate();}',
+    "Record sensor zone clear",
+)
+for old,new,label in [
+    ('if(!syncingWorldControls){world.teleportWalls=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle wall portals");world.teleportWalls=value;', "Record wall portals"),
+    ('if(!syncingWorldControls){world.wallLeft=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle left wall");world.wallLeft=value;', "Record left wall"),
+    ('if(!syncingWorldControls){world.wallTop=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle top wall");world.wallTop=value;', "Record top wall"),
+    ('if(!syncingWorldControls){world.wallRight=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle right wall");world.wallRight=value;', "Record right wall"),
+    ('if(!syncingWorldControls){world.wallBottom=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle bottom wall");world.wallBottom=value;', "Record bottom wall"),
+    ('if(!syncingWorldControls){world.showOutsideComp=value;', 'if(!syncingWorldControls){recordNewtonAction("Toggle outside composition");world.showOutsideComp=value;', "Record outside preview"),
+]:
+    if old in activity:
+        activity=act_replace(activity,old,new,label)
+
+activity_path.write_text(activity,encoding="utf-8")
+
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
     "Bridge generic vectors": "findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
     "UI mesh precision": '"Mesh precision"' in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
     "Higher detail": "Math.min(256,body.colliderDetail)" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
     "Triangle regression": "triangle collision was replaced by its rectangular bounding box" in (ROOT / "MatterMotionEngineSelfTest.java").read_text(encoding="utf-8"),
+    "NWT settings": "NWT4" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
+    "Scene snapshots": "saveNewtonSceneSnapshot" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
+    "Actions History": "undoNewtonAction" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
 }
 for name, ok in checks.items():
     print(f"{name}: {'PASS' if ok else 'FAIL'}")
