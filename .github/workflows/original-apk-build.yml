@@ -216,6 +216,10 @@ jobs:
           cmake.write_text(config, encoding="utf-8")
           PY
 
+          # Apply the standalone runtime adapter to the C++/JNI/Java bridge.
+          base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
+          python3 work/native-runtime-batch.py native
+
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
             -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/work/native-deps"
@@ -535,6 +539,9 @@ jobs:
           # Test the plugin-owned physics engine before packaging.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
+          # Wire the native contour solver into PhysicsView preview, live stepping and bake.
+          base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
+          python3 work/native-runtime-batch.py app
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
@@ -761,6 +768,9 @@ jobs:
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
+          cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
+          cp native-newton-source.tar.xz.b64.* "$PATCH/"
+          cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
           cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-feature-batch.py "$PATCH/.github/patch/"
@@ -792,6 +802,7 @@ jobs:
           - Native text glyph-outline collision and generic custom vector-path discovery; 256px mesh precision and up to 512 compound pieces.
           - Newton body density, initial linear/angular velocity, linear damping, preview color and hidden-but-colliding bodies.
           - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
+          - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview/bake sessions; unsupported advanced scene features use the existing Java fallback.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
           - Timeline bake writes position and rotation keys to target layers.
 
@@ -799,14 +810,15 @@ jobs:
           - Point-contact tipping from rest for symmetric bodies.
           - Compound alpha-silhouette regression: transparent holes remain passable while opaque pieces register collisions.
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
-          - Full engine self-test runs in CI before Android packaging.
+          - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
+          - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies through the native backend; advanced Newton-specific behaviors and joints remain on the Java fallback.
 
           InputStream and bake fixes:
           - The ZIP reader no longer closes the caller-owned Android document stream.
           - Newton settings are read fully before UTF-8 decoding.
           - Bake / replace motion can be run repeatedly without manual Undo. Failed replacements roll back without discarding the previous successful bake Undo snapshot.
 
-          Remaining Newton 4 parity work is documented in PLUGIN-HOST-INSTALL.md. CI success is not a substitute for Android 12 device testing.
+          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support is currently limited to compatible basic rigid-body scenes; advanced Newton-specific behaviors, joints, portals and sensors still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
 
       - name: Upload incremental Matter Motion patch
