@@ -677,6 +677,26 @@ if "non-teleportable body incorrectly passed through a body-to-body portal" not 
 test_path.write_text(test, encoding="utf-8")
 
 
+
+# Match the Newton 4 Actions History sample: viewport move and type edits are actions too.
+act_replace(
+    "                Body body=world.bodies.get(world.selected);\n                int[] types={-1,MatterMotionEngine.NEWTON_DYNAMIC",
+    '                Body body=world.bodies.get(world.selected);\n                recordNewtonAction("Change Type");\n                int[] types={-1,MatterMotionEngine.NEWTON_DYNAMIC',
+    "Record body type changes",
+)
+act_replace(
+    "Body body=world.bodies.get(world.selected);body.group=p;persistLayerPhysics(body);",
+    'Body body=world.bodies.get(world.selected);recordNewtonAction("Change Collision Group");body.group=p;persistLayerPhysics(body);',
+    "Record collision group changes",
+)
+act_replace(
+    '                    if(handToolEnabled){Body picked=bodies.get(selected);dragOriginalMode=picked.mode;',
+    '                    if(handToolEnabled){Body picked=bodies.get(selected);recordNewtonAction("Move Body");dragOriginalMode=picked.mode;',
+    "Record viewport body drag",
+)
+activity_path.write_text(activity,encoding="utf-8")
+
+
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
     "Bridge generic vectors": "findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
@@ -688,6 +708,8 @@ checks = {
     "Actions History": "undoNewtonAction" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
     "Teleportable body portal rule": "!traveler.teleportable||traveler.portalCooldown" in (ROOT / "MatterMotionEngine.java").read_text(encoding="utf-8"),
     "Non-teleportable portal regression": "non-teleportable body incorrectly passed through a body-to-body portal" in (ROOT / "MatterMotionEngineSelfTest.java").read_text(encoding="utf-8"),
+    "History Move Body": 'recordNewtonAction("Move Body")' in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
+    "History Change Type": 'recordNewtonAction("Change Type")' in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
 }
 for name, ok in checks.items():
     print(f"{name}: {'PASS' if ok else 'FAIL'}")
