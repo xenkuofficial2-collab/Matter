@@ -174,6 +174,28 @@ jobs:
           python3 work/newton-joint-parity.py native
           base64 --decode .github/patch/newton-native-magnetism.py.gz.b64 | gzip -d > work/newton-native-magnetism.py
           python3 work/newton-native-magnetism.py native
+          # Box2D 2.4.0 supports scalar * vector, not vector * scalar.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("native-newton/src/newton_engine.cpp")
+          s = p.read_text(encoding="utf-8")
+          pairs = [
+              ("velocity += unit * (deltaVelocity / kPixelsPerMetre);",
+               "velocity += (deltaVelocity / kPixelsPerMetre) * unit;"),
+              ("sourceVelocity -= unit * (deltaVelocity / kPixelsPerMetre);",
+               "sourceVelocity -= (deltaVelocity / kPixelsPerMetre) * unit;"),
+          ]
+          for old, new in pairs:
+              count = s.count(old)
+              if count == 1:
+                  s = s.replace(old, new, 1)
+              elif count == 0 and new in s:
+                  continue
+              else:
+                  raise SystemExit("Magnetism Box2D vector expression mismatch: " + old)
+          p.write_text(s, encoding="utf-8")
+          print("Box2D magnetism vector operators: PASS")
+          PY
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -539,6 +561,20 @@ jobs:
           python3 .github/patch/newton-deep-physics.py app
           python3 work/newton-joint-parity.py app
           python3 work/newton-native-magnetism.py app
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          s = p.read_text(encoding="utf-8")
+          old = "                                ||target.magnetismType!=0\\n"
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit("Native magnetism fallback gate occurs more than once")
+              s = s.replace(old, "", 1)
+          if "||target.magnetismType!=0" in s:
+              raise SystemExit("Native magnetism still forces a Java fallback")
+          p.write_text(s, encoding="utf-8")
+          print("Native magnetism scene routing: PASS")
+          PY
           # Re-run regression tests after the final anchor/aspect/solver patches are applied.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
