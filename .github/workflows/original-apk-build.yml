@@ -194,19 +194,24 @@ jobs:
 
           # Fix distance-joint fields for the pinned Box2D 2.4.0 API.
           python3 - <<'PY'
+          import re
           from pathlib import Path
           p = Path("native-newton/src/newton_engine.cpp")
           source = p.read_text(encoding="utf-8")
-          old = """    definition.frequencyHz = std::max(0.0f, frequencyHz);
-              definition.dampingRatio = std::max(0.0f, std::min(1.0f, dampingRatio));"""
-          new = """    const float springFrequency = std::max(0.0f, frequencyHz);
-              const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));
-              b2LinearStiffness(definition.stiffness, definition.damping,
-                                springFrequency, springDamping, a->second, b->second);"""
-          if old in source:
-              source = source.replace(old, new, 1)
-          elif "b2LinearStiffness(definition.stiffness" not in source:
-              raise SystemExit("Box2D 2.4.0 distance-joint compatibility patch anchor not found")
+          if "b2LinearStiffness(definition.stiffness" not in source:
+              pattern = re.compile(
+                  r"(?m)^[ \\t]*definition\\.frequencyHz\\s*=\\s*std::max\\(0\\.0f,\\s*frequencyHz\\);\\r?\\n"
+                  r"[ \\t]*definition\\.dampingRatio\\s*=\\s*std::max\\(0\\.0f,\\s*std::min\\(1\\.0f,\\s*dampingRatio\\)\\);"
+              )
+              new = (
+                  "    const float springFrequency = std::max(0.0f, frequencyHz);\\n"
+                  "    const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));\\n"
+                  "    b2LinearStiffness(definition.stiffness, definition.damping,\\n"
+                  "                      springFrequency, springDamping, a->second, b->second);"
+              )
+              source, replacements = pattern.subn(lambda match: new, source, count=1)
+              if replacements != 1:
+                  raise SystemExit("Box2D 2.4.0 distance-joint compatibility patch did not find exactly one API block")
           p.write_text(source, encoding="utf-8")
           cmake = Path("native-newton/CMakeLists.txt")
           config = cmake.read_text(encoding="utf-8")
