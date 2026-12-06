@@ -177,16 +177,28 @@ def apply_native() -> None:
             '    }\n'
             '    check(sawTriangleContact, "circle landing on triangle must report a real Box2D contact");\n'
             '    check(pointState.y > 328.0f && pointState.y < 344.0f, "resting circle must sit against the triangle apex rather than hover above its outline");\n'
-            '    check(std::abs(pointState.velocityY) < 30.0f, "circle must settle after triangle-apex impact");',
+            '    check(std::abs(pointState.velocityY) < 30.0f, "circle must settle after triangle-apex impact");\\n'
+            '    // The native body gravity multiplier must be applied linearly.\\n'
+            '    World gravityScaleWorld(0.0f, 980.0f);\\n'
+            '    BodyDefinition fullGravity = box(50, BodyType::Dynamic, 100.0f, 200.0f, 6.0f, 6.0f);\\n'
+            '    BodyDefinition halfGravity = box(51, BodyType::Dynamic, 240.0f, 200.0f, 6.0f, 6.0f);\\n'
+            '    fullGravity.gravityScale = 1.0f; halfGravity.gravityScale = 0.5f;\\n'
+            '    check(gravityScaleWorld.addBody(fullGravity), "full gravity body creation");\\n'
+            '    check(gravityScaleWorld.addBody(halfGravity), "half gravity body creation");\\n'
+            '    for (int i = 0; i < 60; ++i) gravityScaleWorld.step(1.0f / 60.0f, 8, 3);\\n'
+            '    BodyState fullGravityState, halfGravityState;\\n'
+            '    check(gravityScaleWorld.getState(50, &fullGravityState), "full gravity state");\\n'
+            '    check(gravityScaleWorld.getState(51, &halfGravityState), "half gravity state");\\n'
+            '    check(halfGravityState.velocityY > 0.0f && fullGravityState.velocityY > halfGravityState.velocityY * 1.9f && fullGravityState.velocityY < halfGravityState.velocityY * 2.1f, "body gravity scale must be applied exactly once");',
             "test contact and final resting position on the triangle apex from the recording")
 
 
 def apply_app() -> None:
     ui = ROOT / "matterae-original/android/PluginsActivity.java"
     replace_once(ui,
+        "                        definition.gravityScale=gravityScale*target.gravityScale;",
         "                        definition.gravityScale=target.gravityScale;",
-        "                        definition.gravityScale=target.gravityScale;",
-        "include global gravity scale in native body gravity")
+        "avoid applying world gravity scale twice to native body gravity")
     replace_once(ui,
         "                                ||target.hasAematicTarget||!target.triggerSensorId.isEmpty()) {",
         "                                ||target.hasAematicTarget||!target.triggerSensorId.isEmpty()\n"
@@ -223,6 +235,7 @@ def apply_app() -> None:
 
     final = ui.read_text(encoding="utf-8")
     required = [
+        "e.gravityScale=gravityScale*b.gravityScale;",
         "definition.gravityScale=target.gravityScale;",
         "Math.abs(source.hitboxPadding)>.001f",
         "float fitScale=Math.min((source.halfW*2f)/bounds.width(),(source.halfH*2f)/bounds.height());",
@@ -232,6 +245,21 @@ def apply_app() -> None:
     for needle in required:
         if needle not in final:
             raise SystemExit("Newton deep physics postcondition missing: " + needle)
+    if "definition.gravityScale=gravityScale*target.gravityScale;" in final:
+        raise SystemExit("Global Newton gravity scale was applied twice to native bodies")
+    if 'world.staticFriction=n/100f;world.clearLiveSession();' not in final:
+        raise SystemExit("Changing static friction must rebuild the solver route")
+    if 'world.sleepThreshold=n/10f;world.clearLiveSession();' not in final:
+        raise SystemExit("Changing sleep threshold must rebuild the solver route")
+
+    replace_once(ui,
+        '            status.setText("Baking "+Math.ceil(seconds*60)+" frames · streaming to disk");',
+        '            status.setText("Simulating timeline · "+Math.ceil(seconds*60)+" frames");',
+        "use Newton timeline terminology while simulating")
+    replace_once(ui,
+        '                        (frame,total)->runOnUiThread(()->{if(!cancelExport)status.setText("Baking frame "+frame+" / "+total);}),',
+        '                        (frame,total)->runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+frame+" / "+total);}),',
+        "remove bake terminology from timeline progress")
 
 
 if MODE in ("native", "all"):
