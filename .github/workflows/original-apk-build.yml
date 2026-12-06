@@ -73,21 +73,12 @@ jobs:
               raise SystemExit(f"Expected one or two shared plugin request declarations, found {len(matches)}")
           if sum(1 for line in lines if line.strip() == target) != 1:
               raise SystemExit("Shared web-plugin request code must be declared exactly once")
+          # Leave the original built-in registration metadata untouched here.
+          # newton-single-plugin-fixes.py is the sole owner of Newton identity consolidation.
           source = "".join(lines)
-          # Name the native workspace for Newton rather than the host project.
-          replacements = (
-              ('TextView name=label("Newton",22', 'TextView name=label("Newton",22'),
-              ('toggle.setText("Newton engine enabled")', 'toggle.setText("Newton engine enabled")'),
-              ('action("Open Newton  ›",this::physics)', 'action("Open Newton  ›",this::physics)'),
-              ('ID  matter-motion     HOST API  1.0', 'ID  newton     HOST API  1.0'),
-          )
-          for old, new in replacements:
-              if source.count(old) != 1:
-                  raise SystemExit("Expected exactly one native tool-hub label: " + old)
-              source = source.replace(old, new, 1)
           p.write_text(source, encoding="utf-8")
           print("Plugin request-code declaration: PASS")
-          print("Newton built-in entry: PASS")
+          print("Newton identity consolidation deferred to the single-plugin patch: PASS")
           PY
           python3 .github/patch/newton-feature-batch.py
           echo "Newton text/custom geometry and mesh precision patch: PASS"
