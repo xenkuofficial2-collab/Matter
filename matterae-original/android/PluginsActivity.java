@@ -1030,11 +1030,11 @@ public final class PluginsActivity extends Activity {
         double inferredDuration=MatterMotionBridge.compositionDurationSeconds();
         int bakeFps=Math.max(1,MatterMotionBridge.compositionFps());
         int bakeFrames=Math.max(1,(int)Math.ceil(inferredDuration*bakeFps));
-        bake.addView(label("Bake simulated X/Y position and rotation onto the original selected layers. The range is automatic; no manual seconds field and no fake Scene pre-compose.",12,0xffb8c3d1));
+        bake.addView(label("Bake simulated X/Y position and rotation onto selected layers. A new bake replaces the previous baked keys in the selected time range; Undo restores the state immediately before the latest bake.",12,0xffb8c3d1));
         bake.addView(label("Frame 0–"+bakeFrames+" · "+bakeFps+" fps · estimated from layer out-points",10,0xffd2a18e));
         undoNativeButton=action("Undo last bake",this::undoNative);undoNativeButton.setEnabled(MatterMotionBridge.hasNativeUndo());
         LinearLayout bakeRow=new LinearLayout(this);bakeRow.setOrientation(0);
-        bakeRow.addView(action("Bake motion",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
+        bakeRow.addView(action("Bake / replace motion",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));
         bakeRow.addView(action("Cancel",this::cancelBake),new LinearLayout.LayoutParams(0,-2,1));
         spaceButtons(bakeRow);
         bake.addView(bakeRow);
@@ -1432,7 +1432,7 @@ public final class PluginsActivity extends Activity {
     }
     private void bakeNative() {
         if(nativeBakeThread!=null&&nativeBakeThread.isAlive()){status.setText("A bake is already running");return;}
-        if(MatterMotionBridge.hasNativeUndo()){status.setText("Undo the previous bake before creating another");return;}
+        // A new bake snapshots the current tracks and replaces the one-level undo state.
         try {
             final List<String> selected=world.targetLayerIds();
             final int count=selected.size();

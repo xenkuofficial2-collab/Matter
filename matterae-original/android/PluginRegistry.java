@@ -100,7 +100,12 @@ public final class PluginRegistry {
             int entryCount=0,fileCount=0;
             Set<String> names=new HashSet<>();
             String temporaryPrefix=temporary.getCanonicalPath()+File.separator;
-            try(ZipInputStream input=new ZipInputStream(new BufferedInputStream(source))) {
+            // The caller owns the SAF/asset InputStream and closes it exactly once.
+            // ZipInputStream.close() must not close the document-provider stream here.
+            InputStream nonClosing=new FilterInputStream(source) {
+                @Override public void close() { /* caller owns source */ }
+            };
+            try(ZipInputStream input=new ZipInputStream(new BufferedInputStream(nonClosing))) {
                 ZipEntry entry;
                 byte[] buffer=new byte[16384];
                 while((entry=input.getNextEntry())!=null) {
