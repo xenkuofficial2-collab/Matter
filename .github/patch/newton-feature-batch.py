@@ -549,7 +549,7 @@ history_methods = r'''    private NewtonSceneState captureNewtonScene(String lab
 act_replace("    private void copySelectedBodySettings(){", history_methods+"    private void copySelectedBodySettings(){", "Newton scene/action history methods")
 
 act_replace(
-    '        physics.addView(label("Compressed .nwt settings save world controls and per-layer body properties. Earlier plugin JSON settings can still be imported; timeline keyframes are not included.",9,0xff9eacbd));',
+    '        physics.addView(label("Settings files save world controls and per-layer Newton body settings. Timeline keyframes are not included.",9,0xff9eacbd));',
     '''        physics.addView(label("Compressed .nwt settings save world controls and per-layer body properties. Earlier plugin JSON settings can still be imported; timeline keyframes are not included.",9,0xff9eacbd));
         TextView sceneHistoryTitle=label("SCENE SNAPSHOTS / ACTIONS HISTORY",10,0xffd2a18e);sceneHistoryTitle.setTypeface(null,1);
         LinearLayout.LayoutParams historyTitleP=new LinearLayout.LayoutParams(-1,-2);historyTitleP.topMargin=dp(12);physics.addView(sceneHistoryTitle,historyTitleP);
