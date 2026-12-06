@@ -135,7 +135,7 @@ jobs:
                   rf'android:{attr}="com.ryn.keyflaw.',
                   s,
               )
-          s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.matterae")
+          s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.pluginhost")
           # Restore the app's fully-qualified implementation classes to their
           # original DEX namespace after the broad authority/metadata replacement.
           s = re.sub(
@@ -147,13 +147,13 @@ jobs:
           # original namespace. Keep signature permission and activity wiring valid.
           s = s.replace(
               "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-              "com.ryn.keyflaw.matterae.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+              "com.ryn.keyflaw.pluginhost.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
           )
           # Apktool stores SDK values in apktool.yml but this recovered manifest
           # omitted the uses-sdk element. Android's PackageParser needs the SDK
           # declaration explicitly in the rebuilt binary manifest.
           if "<uses-sdk " not in s:
-              anchor = 'package="com.ryn.keyflaw.matterae"'
+              anchor = 'package="com.ryn.keyflaw.pluginhost"'
               pos = s.find(anchor)
               if pos < 0:
                   raise SystemExit("Could not locate manifest package attribute")
@@ -167,7 +167,7 @@ jobs:
               ('com.ryn.keyflaw.plugins.PluginWebActivity',
                '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
           ]
-          marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
+          marker = '    <provider android:authorities="com.ryn.keyflaw.pluginhost.fileprovider"'
           if marker not in s:
               raise SystemExit("Could not find FileProvider insertion point")
           for class_name, activity in activity_rows:
@@ -186,6 +186,7 @@ jobs:
               raise SystemExit("Manifest application element missing")
           app.set("{http://schemas.android.com/apk/res/android}icon", "@mipmap/keyflaw_app_icon")
           app.set("{http://schemas.android.com/apk/res/android}roundIcon", "@mipmap/keyflaw_app_icon")
+          app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw Plugin Host")
           tree.write(p, encoding="utf-8", xml_declaration=True)
 
           base = Path("work/keyflaw-decoded/res")
@@ -352,14 +353,14 @@ jobs:
           old_provider = 'const-string v0, "com.ryn.keyflaw"'
           if old_provider not in gs:
               raise SystemExit("Original FileProvider authority string not found")
-          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.matterae/", 1)
-          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.matterae"', 1), encoding="utf-8")
+          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.pluginhost/", 1)
+          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.pluginhost"', 1), encoding="utf-8")
           suite_files = list(Path("work/keyflaw-decoded").glob("smali*/**/SuiteManager.smali"))
           if len(suite_files) != 1:
               raise SystemExit("Expected one effect-suite manager class")
           suite = suite_files[0]
           ss = suite.read_text(encoding="utf-8")
-          ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.matterae", 1)
+          ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.pluginhost", 1)
           suite.write_text(ss, encoding="utf-8")
           PY
 
@@ -382,7 +383,7 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
 
-          grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
+          grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
@@ -481,7 +482,8 @@ jobs:
           print(f"PASS: resources.arsc is stored and 4-byte aligned (offset {data_offset})")
           PY
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
-          grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
+          grep -F "package: name='com.ryn.keyflaw.pluginhost'" dist/package-info.txt
+          grep -F "application-label:'Keyflaw Plugin Host'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
           grep -F "targetSdkVersion:'31'" dist/package-info.txt
           "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'

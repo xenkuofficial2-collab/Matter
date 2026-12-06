@@ -5,7 +5,7 @@ This branch adds an offline web-plugin host to the existing Keyflaw parallel app
 ## Build and install
 
 1. Build the feature/keyflaw-plugin-host-newton-lite branch using the existing Build parallel-install Keyflaw APK from recovered original workflow.
-2. Download the keyflaw-parallel-install-apk artifact and install Keyflaw-Parallel.apk. It uses package ID com.ryn.keyflaw.matterae, so it installs beside the original app.
+2. Download the keyflaw-parallel-install-apk artifact and install Keyflaw-Parallel.apk. It uses package ID com.ryn.keyflaw.pluginhost, so it installs beside the original app.
 3. Download the newton-lite-plugin artifact ZIP.
 4. Open Keyflaw, enter Plugins, choose Install plugin (.zip), and select that ZIP.
 5. Open Newton Lite from the Web Plugins section. It runs locally in an offline WebView; the Planck.js library is bundled in the ZIP, so there is no phone-side download step.
