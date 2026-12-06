@@ -200,20 +200,20 @@ def apply_app() -> None:
     # Keep fallback/Java collider contours in the same centred, aspect-preserving
     # coordinate space as the visible Path and native contour sampler.
     replace_once(ui,
-        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\\n                    PathMeasure measure=new PathMeasure(path,true);",
-        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\\n"
-        "                    float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\\n"
+        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\n                    PathMeasure measure=new PathMeasure(path,true);",
+        "                if(bounds.width()>0.01f&&bounds.height()>0.01f) {\n"
+        "                    float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\n"
         "                    PathMeasure measure=new PathMeasure(path,true);",
         "uniform fit for primary local collider polygon")
     replace_once(ui,
-        "            List<float[]> allParts=new ArrayList<>();\\n            PathMeasure measure=new PathMeasure(path,true);",
-        "            List<float[]> allParts=new ArrayList<>();\\n"
-        "            float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\\n"
+        "            List<float[]> allParts=new ArrayList<>();\n            PathMeasure measure=new PathMeasure(path,true);",
+        "            List<float[]> allParts=new ArrayList<>();\n"
+        "            float fitScale=Math.min(targetWidth/bounds.width(),targetHeight/bounds.height());\n"
         "            PathMeasure measure=new PathMeasure(path,true);",
         "uniform fit for every compound local collider contour")
     ui_source=ui.read_text(encoding="utf-8")
-    old_xy="float x=(point[0]-bounds.centerX())*(targetWidth/bounds.width());\\n                    float y=(point[1]-bounds.centerY())*(targetHeight/bounds.height());"
-    new_xy="float x=(point[0]-bounds.centerX())*fitScale;\\n                    float y=(point[1]-bounds.centerY())*fitScale;"
+    old_xy="float x=(point[0]-bounds.centerX())*(targetWidth/bounds.width());\n                    float y=(point[1]-bounds.centerY())*(targetHeight/bounds.height());"
+    new_xy="float x=(point[0]-bounds.centerX())*fitScale;\n                    float y=(point[1]-bounds.centerY())*fitScale;"
     if ui_source.count(old_xy)!=2:
         raise SystemExit("Expected two non-uniform collider transforms, found "+str(ui_source.count(old_xy)))
     ui.write_text(ui_source.replace(old_xy,new_xy),encoding="utf-8")
