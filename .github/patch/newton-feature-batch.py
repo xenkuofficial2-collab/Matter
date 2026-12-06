@@ -595,8 +595,8 @@ act_replace(
     "Record body paste",
 )
 act_replace(
-    "                         int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();",
-    '                         int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();\n                         recordNewtonAction("Randomize body properties");',
+    "int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();",
+    'int selectedProperty=property.getSelectedItemPosition();java.util.Random random=new java.util.Random();\n                         recordNewtonAction("Randomize body properties");',
     "Record randomizer",
 )
 act_replace(
