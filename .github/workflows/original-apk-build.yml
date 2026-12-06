@@ -174,6 +174,7 @@ jobs:
           python3 work/newton-joint-parity.py native
           python3 .github/patch/newton-native-magnetism.py native
           python3 .github/patch/newton-native-sensors.py native
+          python3 .github/patch/newton-native-animators.py native
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -540,6 +541,8 @@ jobs:
           python3 work/newton-joint-parity.py app
           python3 .github/patch/newton-native-magnetism.py app
           python3 .github/patch/newton-native-sensors.py app
+          python3 .github/patch/newton-native-animators.py app
+          python3 .github/patch/newton-native-feature-routing.py
           python3 - <<'PY'
           from pathlib import Path
           p = Path("matterae-original/android/PluginsActivity.java")
@@ -773,6 +776,8 @@ jobs:
           cp .github/patch/newton-joint-parity.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-native-magnetism.py "$PATCH/.github/patch/"
           cp .github/patch/newton-native-sensors.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-animators.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-feature-routing.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -805,6 +810,8 @@ jobs:
           - .github/patch/newton-joint-parity.py.gz.b64, which enables real Box2D Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld joints; Blob uses the same Spring links, and unsupported joint controls explicitly retain the Java fallback.
           - .github/patch/newton-native-magnetism.py, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
           - .github/patch/newton-native-sensors.py, which enables native Box2D sensor-body overlap pairs and ENTER/STAY/EXIT state; zones and trigger-linked behavior remain on the compatibility path.
+          - .github/patch/newton-native-animators.py, which ports the Float, Wiggle and Orbit animator velocity curves (including strength and frequency) into native Box2D stepping.
+          - .github/patch/newton-native-feature-routing.py, which asserts supported sensor and animator bodies are no longer blocked by stale Java-fallback gates.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -830,7 +837,7 @@ jobs:
           - Newton settings are read fully before UTF-8 decoding.
           - Applying keyframes can be repeated. Failed updates roll back without discarding the previous successful keyframe-update undo snapshot.
 
-          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes, representable Box2D joint families, magnetism body-pair interactions and ordinary sensor-body contacts; unsupported joint controls, advanced Newton-specific behaviors, sensor zones, linked trigger actions and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
+          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes, representable Box2D joint families, magnetism body-pair interactions, ordinary sensor-body contacts and the Float/Wiggle/Orbit animator modes; unsupported joint controls, advanced Newton-specific behaviors, sensor zones, linked trigger actions and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
           (cd dist && zip -q -9 -r Newton-Keyflow-Incremental-Patch.zip newton-incremental-patch)
           sha256sum dist/Newton-Keyflow-Incremental-Patch.zip
