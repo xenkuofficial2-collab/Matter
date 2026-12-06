@@ -136,7 +136,7 @@ jobs:
           # original DEX namespace before changing the manifest package attribute.
           for attr in ("name", "targetActivity", "parentActivityName"):
               s = re.sub(
-                  rf'android:{attr}="\\.(?=[A-Za-z_$])',
+                  rf'android:{attr}="\.(?=[A-Za-z_$])',
                   rf'android:{attr}="com.ryn.keyflaw.',
                   s,
               )
@@ -182,10 +182,10 @@ jobs:
               close = s.find(">", pos)
               if close < 0:
                   raise SystemExit("Could not locate manifest opening tag end")
-              s = s[:close + 1] + '\\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
+              s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
           activity_rows = [
               ('com.ryn.keyflaw.plugins.PluginsActivity',
-               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\\n'),
+               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
               ('com.ryn.keyflaw.plugins.PluginWebActivity',
                '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\\n'),
           ]
