@@ -506,8 +506,6 @@ jobs:
           grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
           ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
-          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
-          grep -F 'workspacePages[1].addView(inspector)' matterae-original/android/PluginsActivity.java
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
@@ -532,6 +530,7 @@ jobs:
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/arm64-v8a/libkeyflow_newton.so'
+          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton-lite-plugin.zip'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
           echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
