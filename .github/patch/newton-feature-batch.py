@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Newton 4 geometry/body-property batch to the reconstructed native source bundle."""
+"""Apply the Newton geometry/body-property batch to the reconstructed native source bundle."""
 from pathlib import Path
 import re
 
@@ -221,7 +221,7 @@ if "private static Path findEmbeddedPath(" not in source:
         RectF bounds=new RectF();outline.computeBounds(bounds,true);
         if(bounds.width()<.01f||bounds.height()<.01f)return null;
         Matrix fit=new Matrix();
-        fit.setRectToRect(bounds,new RectF(0f,0f,targetWidth,targetHeight),Matrix.ScaleToFit.FILL);
+        fit.setRectToRect(bounds,new RectF(0f,0f,targetWidth,targetHeight),Matrix.ScaleToFit.CENTER);
         outline.transform(fit);
         return outline;
     }
