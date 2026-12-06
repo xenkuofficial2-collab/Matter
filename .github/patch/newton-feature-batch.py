@@ -698,73 +698,23 @@ activity_path.write_text(activity,encoding="utf-8")
 
 
 
-# Position is already the layer's anchor-point location in Keyflaw. Convert only
-# the local anchor-to-centre vector; do not add the anchor's pixel coordinate.
+# Keep low bounce as the default. Anchor conversion is deliberately owned by
+# newton-single-plugin-fixes.py so it is applied once after native runtime setup.
 engine_path = ROOT / "MatterMotionEngine.java"
 engine = engine_path.read_text(encoding="utf-8")
-helper_anchor = "    public static int effectiveLayerMode(boolean selectedForSimulation,int configuredMode) {"
-helper = """    /**
-     * Offset from Keyflaw's animated anchor-point position to the visual centre.
-     * Scale is applied in local space before rotation, matching the canvas transform.
-     */
-    public static float[] anchorToVisualCenterOffset(float width,float height,
-            float scaleX,float scaleY,float anchorX,float anchorY,float rotationDegrees) {
-        if(!Float.isFinite(width)||width<0f)width=0f;
-        if(!Float.isFinite(height)||height<0f)height=0f;
-        if(!Float.isFinite(scaleX))scaleX=1f;
-        if(!Float.isFinite(scaleY))scaleY=1f;
-        if(!Float.isFinite(anchorX))anchorX=.5f;
-        if(!Float.isFinite(anchorY))anchorY=.5f;
-        if(!Float.isFinite(rotationDegrees))rotationDegrees=0f;
-        float dx=(.5f-anchorX)*width*scaleX;
-        float dy=(.5f-anchorY)*height*scaleY;
-        double radians=Math.toRadians(rotationDegrees);
-        float cosine=(float)Math.cos(radians),sine=(float)Math.sin(radians);
-        return new float[]{cosine*dx-sine*dy,sine*dx+cosine*dy};
-    }
-
-"""
-if "anchorToVisualCenterOffset(" not in engine:
-    if helper_anchor not in engine:
-        raise SystemExit("Anchor helper insertion point missing")
-    engine=engine.replace(helper_anchor,helper+helper_anchor,1)
-engine=replace_once(engine,
+engine = replace_once(engine,
     "private float timeScale = 1f, airFriction = .01f, restitution = .65f;",
     "private float timeScale = 1f, airFriction = .01f, restitution = .08f;",
     "Low-bounce world default")
 engine_path.write_text(engine,encoding="utf-8")
 
-activity_path=ROOT / "PluginsActivity.java"
-activity=activity_path.read_text(encoding="utf-8")
-activity=replace_once(activity,
-"""                float dx=(.5f-anchorX)*sourceW*sx,dy=(.5f-anchorY)*sourceH*sy;
-                double rad=Math.toRadians(layer.rotation);
-                float cos=(float)Math.cos(rad),sin=(float)Math.sin(rad);
-                // Convert native layer-origin coordinates into the plugin's visual-centre model.
-                float offsetX=anchorX*sourceW+cos*dx-sin*dy;
-                float offsetY=anchorY*sourceH+sin*dx+cos*dy;""",
-"""                // Position is the anchor point, not the layer's top-left corner.
-                float[] anchorOffset=MatterMotionEngine.anchorToVisualCenterOffset(
-                        sourceW,sourceH,sx,sy,anchorX,anchorY,layer.rotation);
-                float offsetX=anchorOffset[0],offsetY=anchorOffset[1];""",
-"Initial Keyflow anchor-to-centre conversion")
-activity=replace_once(activity,
-"""            float dx=(.5f-body.nativeAnchorX)*body.nativeWidth*body.nativeScaleX;
-            float dy=(.5f-body.nativeAnchorY)*body.nativeHeight*body.nativeScaleY;
-            double rad=Math.toRadians(rotation);
-            float c=(float)Math.cos(rad),sn=(float)Math.sin(rad);
-            body.nativeOffsetX=body.nativeAnchorX*body.nativeWidth+c*dx-sn*dy;
-            body.nativeOffsetY=body.nativeAnchorY*body.nativeHeight+sn*dx+c*dy;""",
-"""            float[] offset=MatterMotionEngine.anchorToVisualCenterOffset(
-                    body.nativeWidth,body.nativeHeight,body.nativeScaleX,body.nativeScaleY,
-                    body.nativeAnchorX,body.nativeAnchorY,rotation);
-            body.nativeOffsetX=offset[0];body.nativeOffsetY=offset[1];""",
-"Animated Keyflow anchor-to-centre conversion")
-activity=replace_once(activity,
+activity_path = ROOT / "PluginsActivity.java"
+activity = activity_path.read_text(encoding="utf-8")
+activity = replace_once(activity,
     "float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.65f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;",
     "float gravity=980f,gravityX=0f,gravityScale=1f,windX=0f,windY=0f,bounce=.08f,friction=.30f,staticFriction=.50f,airFriction=.01f,timeScale=1f,sleepThreshold=.8f,linkDistance,dragLastX,dragLastY;",
     "Low-bounce Newton workspace default")
-activity=replace_once(activity,
+activity = replace_once(activity,
 """        world.bounce=p.getFloat("bounce",world.bounce);world.friction=p.getFloat("friction",world.friction);""",
 """        float storedBounce=p.getFloat("bounce",world.bounce);
         // .65 was the old unintended default. Migrate it once to the non-bouncy default.
@@ -772,34 +722,12 @@ activity=replace_once(activity,
             storedBounce=.08f;p.edit().putFloat("bounce",storedBounce).apply();
         }
         world.bounce=storedBounce;world.friction=p.getFloat("friction",world.friction);""",
-"Persisted world bounce default migration")
-activity=replace_once(activity,
+    "Persisted world bounce default migration")
+activity = replace_once(activity,
 """                bounce=.65f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;sleepThreshold=.8f;""",
 """                bounce=.08f;friction=.30f;staticFriction=.50f;airFriction=.01f;timeScale=1f;sleepThreshold=.8f;""",
-"Reset Newton world bounce default")
+    "Reset Newton world bounce default")
 activity_path.write_text(activity,encoding="utf-8")
-
-test_path=ROOT / "MatterMotionEngineSelfTest.java"
-test=test_path.read_text(encoding="utf-8")
-anchor="""        check(Math.abs(MatterMotionEngine.centeredPositionToCompositionPixel(-100f, 1920f) - 860f) < .001f,
-                "Keyflaw negative X did not map to the correct composition pixel");"""
-if "centered anchor introduced a half-layer offset" not in test:
-    test=replace_once(test,anchor,anchor+"""
-        float[] centredAnchor=MatterMotionEngine.anchorToVisualCenterOffset(200f,100f,1f,1f,.5f,.5f,0f);
-        check(Math.abs(centredAnchor[0])<.001f&&Math.abs(centredAnchor[1])<.001f,
-                "centred anchor introduced a half-layer offset");
-        float[] topLeftAnchor=MatterMotionEngine.anchorToVisualCenterOffset(200f,100f,1f,1f,0f,0f,0f);
-        check(Math.abs(topLeftAnchor[0]-100f)<.001f&&Math.abs(topLeftAnchor[1]-50f)<.001f,
-                "top-left anchor did not map to the visual centre");
-        float[] rotatedAnchor=MatterMotionEngine.anchorToVisualCenterOffset(200f,100f,1f,1f,0f,0f,90f);
-        check(Math.abs(rotatedAnchor[0]+50f)<.001f&&Math.abs(rotatedAnchor[1]-100f)<.001f,
-                "rotated anchor offset did not follow the layer rotation");
-        float[] scaledAnchor=MatterMotionEngine.anchorToVisualCenterOffset(200f,100f,2f,.5f,0f,0f,0f);
-        check(Math.abs(scaledAnchor[0]-200f)<.001f&&Math.abs(scaledAnchor[1]-25f)<.001f,
-                "anchor offset did not apply non-uniform scale before rotation");""",
-        "Anchor-point transform regressions")
-test_path.write_text(test,encoding="utf-8")
-
 
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
