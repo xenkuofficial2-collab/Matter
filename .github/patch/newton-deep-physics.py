@@ -292,7 +292,7 @@ def apply_app() -> None:
         ('action("Undo keyframe update",this::undoNative)', 'action("Undo timeline update",this::undoNative)', "timeline undo action"),
         ('action("Apply keyframes",this::bakeNative)', 'action("Apply to Timeline",this::bakeNative)', "timeline apply action"),
         ('Keyframe export cancelled', 'Timeline export cancelled', "timeline export cancellation"),
-        ('Keyframe export is too large for this device\\'s memory limit', 'Timeline update is too large for this device\\'s memory limit', "timeline size error"),
+        ("Keyframe export is too large for this device's memory limit", "Timeline update is too large for this device's memory limit", "timeline size error"),
         ('Keyframe export needs more memory than is safely available. Reduce the number of selected layers.',
          'Timeline update needs more memory than is safely available. Reduce the number of selected layers.',
          "timeline memory error"),
