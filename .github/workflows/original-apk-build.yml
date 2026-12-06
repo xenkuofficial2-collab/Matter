@@ -56,6 +56,7 @@ jobs:
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
+          cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
           echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
           # Keep the shared web-plugin request code declared once; the extracted
           # Newton workspace adds settings import/export but reuses this constant.
@@ -682,6 +683,7 @@ jobs:
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
+          cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
           # MatterAE + Newton incremental patch
 
@@ -705,7 +707,7 @@ jobs:
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
 
           Native UI:
-          - Five tabbed work areas: Bodies, Motion, Joints, Global and Export, with a central viewport. This is a mobile adaptation, not a pixel-identical copy of Newton 4’s desktop docking layout.
+          - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
           - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
           - Timeline bake writes position and rotation keys to target layers.
