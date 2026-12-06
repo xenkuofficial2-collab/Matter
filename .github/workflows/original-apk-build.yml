@@ -87,10 +87,10 @@ jobs:
               source = source.replace(old, new, 1)
           p.write_text(source, encoding="utf-8")
           print("Plugin request-code declaration: PASS")
-          print("Newton 4 native plugin entry: PASS")
+          print("Newton built-in entry: PASS")
           PY
           python3 .github/patch/newton-feature-batch.py
-          echo "Newton 4 text/custom geometry and mesh precision patch: PASS"
+          echo "Newton text/custom geometry and mesh precision patch: PASS"
           test -s matterae-original/android/PluginsActivity.java
           test -s matterae-original/android/MatterMotionEngine.java
           test -s matterae-original/android/MatterMotionEngineSelfTest.java
@@ -504,7 +504,7 @@ jobs:
           grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
           ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
-          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
           grep -F 'workspacePages[1].addView(inspector)' matterae-original/android/PluginsActivity.java
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
@@ -657,8 +657,8 @@ jobs:
           Newton / Keyflaw source-review bundle
 
           Contents:
-          - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/bake bridge.
-          - PluginsActivity.java: Matter Motion Android plugin UI, preview and physics implementation.
+          - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/keyframe bridge.
+          - PluginsActivity.java: integrated Newton Android UI, preview and physics implementation.
           - ExportQualityBridge.java: H.264 export-quality hook.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
@@ -673,16 +673,16 @@ jobs:
       - name: Upload Claude review source bundle
         uses: actions/upload-artifact@v4
         with:
-          name: matter-motion-claude-source
+          name: newton-keyflow-source
           path: dist/MatterMotion-Claude-Source.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Package incremental Matter Motion patch
+      - name: Package incremental Newton patch
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/matter-motion-incremental-patch"
+          PATCH="dist/newton-incremental-patch"
           mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch"
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
@@ -740,17 +740,17 @@ jobs:
           - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
           - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
           - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies through the native backend; advanced Newton-specific behaviors and joints remain on the Java fallback.
-          - Preview and bake use one bulk JNI step/snapshot call per frame instead of per-body state calls.
+          - Preview and timeline simulation use one bulk JNI step/snapshot call per frame instead of per-body state calls.
 
-          InputStream and bake fixes:
+          InputStream and timeline update fixes:
           - The ZIP reader no longer closes the caller-owned Android document stream.
           - Newton settings are read fully before UTF-8 decoding.
-          - Bake / replace motion can be run repeatedly without manual Undo. Failed replacements roll back without discarding the previous successful bake Undo snapshot.
+          - Applying keyframes can be repeated. Failed updates roll back without discarding the previous successful keyframe-update undo snapshot.
 
           This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support is currently limited to compatible basic rigid-body scenes; advanced Newton-specific behaviors, joints, portals and sensors still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
 
-      - name: Upload incremental Matter Motion patch
+      - name: Upload incremental Newton patch
         uses: actions/upload-artifact@v4
         with:
           name: matter-motion-incremental-patch
