@@ -418,6 +418,25 @@ public final class MatterMotionEngineSelfTest {
         triggerWorld.addBody(tripwireBody).addBody(triggered);
         triggerWorld.stepFrame(1f/60f);
         check(triggered.triggerActive,"triggermatic body did not activate from its designated sensor");
+        triggered.triggerActive=false;triggered.vx=0f;
+        triggerWorld.stepFrame(1f/60f);
+        check(!triggered.triggerActive,"continuous sensor contact reactivated a completed triggermatic body");
+        triggered.x=250f;
+        triggerWorld.stepFrame(1f/60f);
+        triggered.x=100f;
+        triggerWorld.stepFrame(1f/60f);
+        check(triggered.triggerActive,"sensor re-entry did not reactivate the triggermatic body");
+
+        MatterMotionEngine.World triggerMotionWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body triggeredMover=new MatterMotionEngine.Body("triggered-mover",40f,100f,8f,8f);
+        triggeredMover.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
+        triggeredMover.triggerActive=true;triggeredMover.hasAematicTarget=true;
+        triggeredMover.aematicTargetX=160f;triggeredMover.aematicTargetY=100f;
+        triggeredMover.aematicTension=.8f;triggeredMover.aematicDamping=.8f;
+        triggerMotionWorld.addBody(triggeredMover);
+        for(int i=0;i<90;i++)triggerMotionWorld.stepFrame(1f/60f);
+        check(triggeredMover.x>100f,"active triggermatic body did not follow its AE animation target");
 
         MatterMotionEngine.World solverWorld=new MatterMotionEngine.World(320f,220f)
                 .settings(0f,500f,1f,.4f,.2f,.3f,0f)

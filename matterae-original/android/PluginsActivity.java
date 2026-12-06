@@ -1484,6 +1484,10 @@ public final class PluginsActivity extends Activity {
         float nativeOffsetX,nativeOffsetY;
         float nativeX,nativeY,nativeWidth,nativeHeight,nativeScaleX=1f,nativeScaleY=1f,nativeAnchorX=.5f,nativeAnchorY=.5f;
         long inPointMs,outPointMs;
+        long triggerStartedAtMs=-1L;
+        int triggerActivationCount;
+        float triggerOffsetX,triggerOffsetY,triggerOffsetRotation;
+        boolean triggerWasActive;
         boolean kinematicReleased;
         float[] localPolygon;
         float[][] localConvexParts;
@@ -1515,6 +1519,9 @@ public final class PluginsActivity extends Activity {
             b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
             b.nativeScaleX=nativeScaleX;b.nativeScaleY=nativeScaleY;b.nativeAnchorX=nativeAnchorX;b.nativeAnchorY=nativeAnchorY;
             b.inPointMs=inPointMs;b.outPointMs=outPointMs;b.kinematicReleased=kinematicReleased;
+            b.triggerStartedAtMs=triggerStartedAtMs;b.triggerActivationCount=triggerActivationCount;
+            b.triggerOffsetX=triggerOffsetX;b.triggerOffsetY=triggerOffsetY;
+            b.triggerOffsetRotation=triggerOffsetRotation;b.triggerWasActive=triggerWasActive;
             b.box=box;b.sensor=sensor;b.collided=collided;b.outlineOnly=outlineOnly;b.flipX=flipX;b.flipY=flipY;b.solidLayer=solidLayer;
             b.physicsEnabled=physicsEnabled;b.simulationSelected=simulationSelected;
             b.fillColor=fillColor;b.targetLayerId=targetLayerId;b.hitboxType=hitboxType;
@@ -2340,6 +2347,8 @@ public final class PluginsActivity extends Activity {
             e.newtonType=b.simulationSelected?b.newtonType:(b.mode==4?-1:MatterMotionEngine.NEWTON_STATIC);
             e.group=b.group;e.sensor=b.sensor;e.enabled=b.physicsEnabled;
             e.sleeping=b.simulationSelected&&b.sleeping;e.gravityScale=gravityScale*b.gravityScale;
+            e.dormantStaticBeforeCollision=b.newtonType==MatterMotionEngine.NEWTON_DORMANT
+                    ||b.newtonType==MatterMotionEngine.NEWTON_TRIGGERMATIC;
             e.angularDamping=b.angularDamping;e.fixedRotation=b.fixedRotation;
             e.aematicTension=b.aematicTension;e.aematicDamping=b.aematicDamping;
             e.triggerSensorId=b.triggerSensorId;e.triggerLoopType=b.triggerLoopType;e.exportContacts=b.exportContacts;
@@ -2392,6 +2401,39 @@ public final class PluginsActivity extends Activity {
                             "legacy-link",a,b,MatterMotionEngine.ConstraintType.DISTANCE));
                 }
             }
+            private float[] sampleNativeMotion(Body source,long timeMs) {
+                return new float[]{
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"S0kCW1EOq",timeMs,source.nativeX),
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"uRBL19FxQ",timeMs,source.nativeY),
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"SZCC6Zxc",timeMs,source.rotation),
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"MT6KOG0",timeMs,source.nativeScaleX*100f)/100f,
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"rdC00KvZj",timeMs,source.nativeScaleY*100f)/100f,
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"iGD7XdLA2",timeMs,source.nativeAnchorX*100f)/100f,
+                        MatterMotionBridge.sampleAnimatedTransform(source.targetLayerId,"dZoFh",timeMs,source.nativeAnchorY*100f)/100f
+                };
+            }
+
+            private float shortestAngleDelta(float fromDegrees,float toDegrees) {
+                float delta=(toDegrees-fromDegrees)%360f;
+                if(delta>180f)delta-=360f;
+                if(delta< -180f)delta+=360f;
+                return delta;
+            }
+
+            private void applyNativeMotionTarget(Body source,MatterMotionEngine.Body target,
+                    float[] sample,float offsetX,float offsetY,float offsetRotation) {
+                float nextRotation=sample[2]+offsetRotation;
+                applyKinematicScale(source,target,sample[3],sample[4]);
+                source.nativeAnchorX=sample[5];source.nativeAnchorY=sample[6];
+                updateNativeAnchorOffset(source,nextRotation);
+                float[] centroid=localCenterOfMass(source);
+                float[] offset=rotateLocal(centroid[0],centroid[1],(float)Math.toRadians(nextRotation));
+                target.aematicTargetX=compW*.5f+sample[0]+offsetX+source.nativeOffsetX+offset[0];
+                target.aematicTargetY=compH*.5f+sample[1]+offsetY+source.nativeOffsetY+offset[1];
+                target.aematicTargetAngle=(float)Math.toRadians(nextRotation);
+                target.hasAematicTarget=true;target.sleeping=false;target.mode=0;
+            }
+
             void step(float dt,long atMs){
                 engine.settings(gravityX+windX,gravity+windY,timeScale,bounce,friction,staticFriction,airFriction)
                         .sleepThreshold(sleepThreshold)
@@ -2424,6 +2466,8 @@ public final class PluginsActivity extends Activity {
                     target.grenadeRadius=source.grenadeRadius;target.grenadeIntensity=source.grenadeIntensity;target.grenadeRays=source.grenadeRays;
                     target.collisionCategory=source.newtonCollisionCategory;target.collisionMask=source.newtonCollideWithMask;
                     target.dormantAwake=source.dormantAwake;target.triggerActive=source.triggerActive;
+                    target.dormantStaticBeforeCollision=source.newtonType==MatterMotionEngine.NEWTON_DORMANT
+                            ||source.newtonType==MatterMotionEngine.NEWTON_TRIGGERMATIC;
                     target.flipX=source.flipX;target.flipY=source.flipY;
                     float shapeArea=collisionArea(source);
                     target.mass=Math.max(.05f,(shapeArea/10000f)*Math.max(.1f,source.weight));
@@ -2483,6 +2527,61 @@ public final class PluginsActivity extends Activity {
                         target.aematicTargetAngle=(float)Math.toRadians(nextRotation);
                         target.hasAematicTarget=true;target.sleeping=false;target.mode=0;
                         target.newtonType=MatterMotionEngine.NEWTON_AEMATIC;
+                    } else if(source.simulationSelected&&source.newtonType==MatterMotionEngine.NEWTON_TRIGGERMATIC
+                            &&source.triggerActive) {
+                        long startTime=Math.max(0L,source.inPointMs);
+                        long endTime=source.outPointMs>startTime?source.outPointMs
+                                :Math.max(startTime+1L,Math.round(MatterMotionBridge.compositionDurationSeconds()*1000.0));
+                        long frameMs=Math.max(1L,Math.round(1000.0/Math.max(1,MatterMotionBridge.compositionFps())));
+                        long duration=Math.max(frameMs,endTime-startTime);
+                        if(source.triggerStartedAtMs<0L) {
+                            source.triggerStartedAtMs=atMs;
+                            if(source.triggerActivationCount<1)source.triggerActivationCount=1;
+                        }
+                        long elapsed=Math.max(0L,Math.round(atMs+dt*1000.0)-source.triggerStartedAtMs);
+                        int loop=Math.max(0,Math.min(3,source.triggerLoopType));
+                        boolean reverse=loop==1&&(source.triggerActivationCount%2==0);
+                        long boundedElapsed=Math.min(elapsed,duration);
+                        long sampleTime=reverse?endTime-boundedElapsed:startTime+boundedElapsed;
+                        float[] startSample=sampleNativeMotion(source,startTime);
+                        float[] endSample=sampleNativeMotion(source,endTime);
+                        float[] sample=sampleNativeMotion(source,sampleTime);
+                        float offsetX=source.triggerOffsetX,offsetY=source.triggerOffsetY;
+                        float offsetRotation=source.triggerOffsetRotation;
+
+                        if(loop==2) {
+                            offsetX+=sample[0]-startSample[0];
+                            offsetY+=sample[1]-startSample[1];
+                            offsetRotation+=shortestAngleDelta(startSample[2],sample[2]);
+                        } else if(loop==3&&elapsed>duration) {
+                            float[] previousSample=sampleNativeMotion(source,Math.max(startTime,endTime-frameMs));
+                            float extraFrames=(elapsed-duration)/(float)frameMs;
+                            sample[0]=endSample[0]+(endSample[0]-previousSample[0])*extraFrames;
+                            sample[1]=endSample[1]+(endSample[1]-previousSample[1])*extraFrames;
+                            sample[2]=endSample[2]+shortestAngleDelta(previousSample[2],endSample[2])*extraFrames;
+                            sample[3]=endSample[3];sample[4]=endSample[4];
+                            sample[5]=endSample[5];sample[6]=endSample[6];
+                        }
+
+                        applyNativeMotionTarget(source,target,sample,offsetX,offsetY,offsetRotation);
+                        target.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
+                        target.triggerActive=true;
+                        if(elapsed>=duration&&loop!=3) {
+                            if(loop==0) {
+                                applyNativeMotionTarget(source,target,startSample,0f,0f,0f);
+                            } else if(loop==2) {
+                                source.triggerOffsetX+=endSample[0]-startSample[0];
+                                source.triggerOffsetY+=endSample[1]-startSample[1];
+                                source.triggerOffsetRotation+=shortestAngleDelta(startSample[2],endSample[2]);
+                            }
+                            // Cycle returns to the initial transform; Pingpong and
+                            // Offset stop at their resulting end states.
+                            target.x=target.aematicTargetX;target.y=target.aematicTargetY;
+                            target.angle=target.aematicTargetAngle;
+                            target.vx=0f;target.vy=0f;target.angularVelocity=0f;
+                            target.triggerActive=false;target.hasAematicTarget=false;
+                            source.triggerActive=false;
+                        }
                     } else {
                         target.mode=MatterMotionEngine.effectiveLayerMode(source.simulationSelected,
                                 source.mode==3?0:source.mode);
@@ -2507,7 +2606,19 @@ public final class PluginsActivity extends Activity {
                     source.vx=target.vx;source.vy=target.vy;
                     source.angularVelocity=target.angularVelocity;source.rotation=(float)Math.toDegrees(target.angle);
                     source.animatorTime=target.animatorTime;source.collided=target.collided;source.sleeping=target.sleeping;
-                    source.dormantAwake=target.dormantAwake;source.triggerActive=target.triggerActive;
+                    source.dormantAwake=target.dormantAwake;
+                    boolean triggerActiveNow=target.triggerActive;
+                    if(source.newtonType==MatterMotionEngine.NEWTON_TRIGGERMATIC) {
+                        if(triggerActiveNow&&!source.triggerWasActive) {
+                            source.triggerActivationCount++;
+                            source.triggerStartedAtMs=Math.round(atMs+dt*1000.0);
+                            source.triggerWasActive=true;
+                        } else if(!triggerActiveNow&&source.triggerWasActive) {
+                            source.triggerWasActive=false;
+                            source.triggerStartedAtMs=-1L;
+                        }
+                    }
+                    source.triggerActive=triggerActiveNow;
                     if(releaseAfterStep.contains(source)) {
                         source.kinematicReleased=true;
                         target.mode=0;

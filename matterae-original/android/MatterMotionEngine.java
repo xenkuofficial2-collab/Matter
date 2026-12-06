@@ -401,7 +401,8 @@ public final class MatterMotionEngine {
                         b.vx += gravityX * b.gravityScale * dt;
                         b.vy += gravityY * b.gravityScale * dt;
                     }
-                    if(bodyType==NEWTON_AEMATIC&&b.hasAematicTarget) {
+                    if((bodyType==NEWTON_AEMATIC
+                            ||(bodyType==NEWTON_TRIGGERMATIC&&b.triggerActive))&&b.hasAematicTarget) {
                         float spring=Math.max(.01f,b.aematicTension)*18f;
                         float dampingFactor=Math.max(0f,b.aematicDamping)*8f;
                         b.vx+=(b.aematicTargetX-b.x)*spring*dt-b.vx*dampingFactor*dt;
@@ -637,9 +638,12 @@ public final class MatterMotionEngine {
                     a.collided = true; b.collided = true;
                     if (a.sensor || b.sensor || a.waterlike || b.waterlike) {
                         if(a.sensor||b.sensor) {
-                            currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
-                            if(a.sensor)activateTriggerTargets(a.id,b);
-                            if(b.sensor)activateTriggerTargets(b.id,a);
+                            String sensorPair="body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id);
+                            currentSensorPairs.add(sensorPair);
+                            if(!previousZonePairs.contains(sensorPair)) {
+                                if(a.sensor)activateTriggerTargets(a.id,b);
+                                if(b.sensor)activateTriggerTargets(b.id,a);
+                            }
                         }
                         // Waterlike bodies use buoyancy and surface response instead
                         // of ordinary solid-body collision impulses.
