@@ -735,6 +735,7 @@ jobs:
           cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
           cp .github/patch/native-bulk-step-state.py "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -761,6 +762,7 @@ jobs:
           - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
           - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
           - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
+          - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
@@ -786,12 +788,14 @@ jobs:
 
           This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support is currently limited to compatible basic rigid-body scenes; advanced Newton-specific behaviors, joints, portals and sensors still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
+          (cd dist && zip -q -9 -r Newton-Keyflow-Incremental-Patch.zip newton-incremental-patch)
+          sha256sum dist/Newton-Keyflow-Incremental-Patch.zip
 
       - name: Upload incremental Newton patch
         uses: actions/upload-artifact@v4
         with:
-          name: matter-motion-incremental-patch
-          path: dist/matter-motion-incremental-patch/
+          name: newton-keyflow-incremental-patch
+          path: dist/Newton-Keyflow-Incremental-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
