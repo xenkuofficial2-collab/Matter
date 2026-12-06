@@ -12,25 +12,25 @@ def put(path,old,new,label):
     p.write_text(s.replace(old,new,1),encoding="utf-8")
 def app():
     p="matterae-original/android/PluginsActivity.java"
-    # Prior feature patches add/remove predicates in this block, so edit only the
-    # route guard rather than depending on the whole multi-line expression.
-    routeStart=p.read_text(encoding="utf-8")
-    methodAt=routeStart.find("private boolean tryCreateNativeWorld")
-    if methodAt<0: raise SystemExit("native world factory not found")
-    guardStart=routeStart.find("if(type< MatterMotionEngine.NEWTON_DYNAMIC",methodAt)
-    if guardStart<0: raise SystemExit("native route type condition not found")
-    guardEnd=routeStart.find(") {",guardStart)
-    if guardEnd<0: raise SystemExit("native route condition terminator not found")
-    guard=routeStart[guardStart:guardEnd+3]
+    # Locate the native body-type guard after the workspace reconstruction patches.
+    # The factory's surrounding method name varies between recovered source revisions.
+    text=p.read_text(encoding="utf-8")
+    guardStart=text.find("if(type<")
+    if guardStart<0:
+        candidates=[line.strip() for line in text.splitlines() if "NEWTON_KINEMATIC" in line]
+        raise SystemExit("native body type guard not found; nearby candidates: "+repr(candidates[:8]))
+    guardEnd=text.find(") {",guardStart)
+    if guardEnd<0: raise SystemExit("native body type guard terminator not found")
+    guard=text[guardStart:guardEnd+3]
     oldType="type>MatterMotionEngine.NEWTON_KINEMATIC"
     newType="(type>MatterMotionEngine.NEWTON_KINEMATIC&&type!=MatterMotionEngine.NEWTON_AEMATIC)"
     if newType not in guard:
-        if guard.count(oldType)!=1: raise SystemExit("AEmatic route type gate is ambiguous")
+        if guard.count(oldType)!=1: raise SystemExit("AEmatic type restriction is ambiguous: "+guard)
         guard=guard.replace(oldType,newType,1)
     guard=guard.replace("||target.hasAematicTarget","")
-    if "target.hasAematicTarget" in guard: raise SystemExit("sampled target still forces Java fallback")
-    routeStart=routeStart[:guardStart]+guard+routeStart[guardStart+len(routeStart[guardStart:guardEnd+3]):]
-    p.write_text(routeStart,encoding="utf-8")
+    if "target.hasAematicTarget" in guard: raise SystemExit("sampled AEmatic target still forces Java fallback: "+guard)
+    text=text[:guardStart]+guard+text[guardEnd+3:]
+    p.write_text(text,encoding="utf-8")
     put(p,"                        definition.animatorTime=target.animatorTime;\n","""                        definition.animatorTime=target.animatorTime;
                         definition.hasAematicTarget=target.hasAematicTarget;
                         definition.aematicTargetX=target.aematicTargetX;
