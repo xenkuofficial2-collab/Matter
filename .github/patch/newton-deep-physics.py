@@ -167,16 +167,18 @@ def apply_native() -> None:
             '    }\n'
             '    pointCircle.contours.push_back(circleRing);\n'
             '    check(pointContactWorld.addBody(pointCircle), "circle apex fixture creation");\n'
-            '    bool sawTriangleContact = false;\n'
-            '    for (int i = 0; i < 180; ++i) {\n'
-            '        pointContactWorld.resetContactEvents();\n'
-            '        pointContactWorld.step(1.0f / 60.0f, 8, 3);\n'
-            '        BodyState pointState;\n'
-            '        check(pointContactWorld.getState(41, &pointState), "circle apex state retrieval");\n'
-            '        sawTriangleContact = sawTriangleContact || pointState.collided;\n'
-            '    }\n'
-            '    check(sawTriangleContact, "circle landing on triangle must report a real Box2D contact");',
-            "test contact response on the triangle apex from the recording")
+            '    bool sawTriangleContact = false;\\n'
+            '    BodyState pointState;\\n'
+            '    for (int i = 0; i < 180; ++i) {\\n'
+            '        pointContactWorld.resetContactEvents();\\n'
+            '        pointContactWorld.step(1.0f / 60.0f, 8, 3);\\n'
+            '        check(pointContactWorld.getState(41, &pointState), "circle apex state retrieval");\\n'
+            '        sawTriangleContact = sawTriangleContact || pointState.collided;\\n'
+            '    }\\n'
+            '    check(sawTriangleContact, "circle landing on triangle must report a real Box2D contact");\\n'
+            '    check(pointState.y > 328.0f && pointState.y < 344.0f, "resting circle must sit against the triangle apex rather than hover above its outline");\\n'
+            '    check(std::abs(pointState.velocityY) < 30.0f, "circle must settle after triangle-apex impact");',
+            "test contact and final resting position on the triangle apex from the recording")
 
 
 def apply_app() -> None:
