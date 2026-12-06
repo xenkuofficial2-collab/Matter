@@ -1,9 +1,0 @@
-{
-  "id": "newton-lite",
-  "name": "Newton Lite",
-  "version": "0.1.1",
-  "description": "Planck.js 2D physics with bodies, joints, world controls and position/rotation keyframe baking.",
-  "hostApi": "1.0",
-  "entry": "index.html",
-  "permissions": ["layers.read", "media.read", "keyframes.write"]
-}
