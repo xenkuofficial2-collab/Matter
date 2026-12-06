@@ -637,6 +637,46 @@ for old,new,label in [
 
 activity_path.write_text(activity,encoding="utf-8")
 
+
+# The Newton 4 Teleportable flag controls body-to-body portal acceptance too,
+# not only composition-wall wrapping.
+const_dummy = None
+engine_path = ROOT / "MatterMotionEngine.java"
+engine = engine_path.read_text(encoding="utf-8")
+engine = replace_once(
+    engine,
+    "||traveler.portalCooldown>0f||traveler.inverseMass()<=0f",
+    "||!traveler.teleportable||traveler.portalCooldown>0f||traveler.inverseMass()<=0f",
+    "Respect Teleportable on body portal contacts",
+)
+engine_path.write_text(engine, encoding="utf-8")
+
+test_path = ROOT / "MatterMotionEngineSelfTest.java"
+test = test_path.read_text(encoding="utf-8")
+test = replace_once(
+    test,
+    '        MatterMotionEngine.Body traveler=body("traveler",80f,40f,5f,5f,0);traveler.vy=100f;',
+    '        MatterMotionEngine.Body traveler=body("traveler",80f,40f,5f,5f,0);traveler.vy=100f;traveler.teleportable=true;',
+    "Enable teleportable flag for portal traveler test",
+)
+anchor = '        check(traveler.vy>0f,"portal did not preserve the traveler\\'s current velocity mode");'
+if "non-teleportable body incorrectly passed through a body-to-body portal" not in test:
+    test = replace_once(
+        test,
+        anchor,
+        anchor + """
+        MatterMotionEngine.Body blockedTraveler=body("non-teleportable",80f,40f,5f,5f,0);
+        blockedTraveler.vy=100f;blockedTraveler.teleportable=false;
+        portals.addBody(blockedTraveler);
+        for(int i=0;i<30;i++)portals.stepFrame(1f/60f);
+        check(blockedTraveler.x<120f,
+                "non-teleportable body incorrectly passed through a body-to-body portal");
+""",
+        "Reject non-teleportable portal traveler regression",
+    )
+test_path.write_text(test, encoding="utf-8")
+
+
 checks = {
     "Bridge glyph outlines": "buildNativeTextPath(text,width,height,source)" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
     "Bridge generic vectors": "findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())" in (ROOT / "MatterMotionBridge.java").read_text(encoding="utf-8"),
@@ -646,6 +686,8 @@ checks = {
     "NWT settings": "NWT4" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
     "Scene snapshots": "saveNewtonSceneSnapshot" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
     "Actions History": "undoNewtonAction" in (ROOT / "PluginsActivity.java").read_text(encoding="utf-8"),
+    "Teleportable body portal rule": "!traveler.teleportable||traveler.portalCooldown" in (ROOT / "MatterMotionEngine.java").read_text(encoding="utf-8"),
+    "Non-teleportable portal regression": "non-teleportable body incorrectly passed through a body-to-body portal" in (ROOT / "MatterMotionEngineSelfTest.java").read_text(encoding="utf-8"),
 }
 for name, ok in checks.items():
     print(f"{name}: {'PASS' if ok else 'FAIL'}")
