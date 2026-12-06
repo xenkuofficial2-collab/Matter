@@ -212,7 +212,6 @@ jobs:
                   indent + "                  springFrequency, springDamping, a->second, b->second);"
               ]
           p.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PY
           cmake = Path("native-newton/CMakeLists.txt")
           config = cmake.read_text(encoding="utf-8")
           if "set(CMAKE_POSITION_INDEPENDENT_CODE ON)" not in config:
