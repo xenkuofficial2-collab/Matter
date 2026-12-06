@@ -53,8 +53,14 @@ public final class PluginsActivity extends Activity {
     private SeekBar animatorStrengthControl, animatorSpeedControl;
     private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
     private Spinner layerNewtonTypeControl, layerTriggerSensorControl, layerTriggerLoopControl;
+    private Spinner layerMagnetismTypeControl, layerNewtonCollisionGroupControl;
     private SeekBar layerNewtonGravityControl, layerAngularDampingControl, layerAematicTensionControl, layerAematicDampingControl;
+    private SeekBar layerMagnetismIntensityControl, layerMagnetismDistanceControl;
+    private SeekBar layerWaterDensityControl, layerWaterDragControl, layerWaterLiftControl;
+    private SeekBar layerGrenadeFuseControl, layerGrenadeRadiusControl, layerGrenadeIntensityControl, layerGrenadeRaysControl;
     private CheckBox layerFixedRotationControl, layerExportContactsControl, layerTeleportableControl;
+    private CheckBox layerAcceptsMagnetismControl, layerWaterlikeControl, layerGrenadeEnabledControl;
+    private CheckBox[] layerNewtonCollideWithControls=new CheckBox[5];
     private LinearLayout solverSubstepsControl, timeDividerControl, collisionToleranceControl;
     private boolean syncingLayerControls,syncingWorldControls;
     private CheckBox wallLeftControl,wallTopControl,wallRightControl,wallBottomControl,showOutsideCompControl;
@@ -174,6 +180,21 @@ public final class PluginsActivity extends Activity {
         body.triggerLoopType=p.getInt(key+"triggerLoopType",body.triggerLoopType);
         body.exportContacts=p.getBoolean(key+"exportContacts",body.exportContacts);
         body.teleportable=p.getBoolean(key+"teleportable",body.teleportable);
+        body.magnetismType=Math.max(0,Math.min(2,p.getInt(key+"magnetismType",body.magnetismType)));
+        body.magnetismIntensity=p.getFloat(key+"magnetismIntensity",body.magnetismIntensity);
+        body.magnetismDistance=p.getFloat(key+"magnetismDistance",body.magnetismDistance);
+        body.acceptsMagnetism=p.getBoolean(key+"acceptsMagnetism",body.acceptsMagnetism);
+        body.waterlike=p.getBoolean(key+"waterlike",body.waterlike);
+        body.waterDensity=p.getFloat(key+"waterDensity",body.waterDensity);
+        body.waterDrag=p.getFloat(key+"waterDrag",body.waterDrag);
+        body.waterLift=p.getFloat(key+"waterLift",body.waterLift);
+        body.grenadeEnabled=p.getBoolean(key+"grenadeEnabled",body.grenadeEnabled);
+        body.grenadeFuseSeconds=p.getFloat(key+"grenadeFuseSeconds",body.grenadeFuseSeconds);
+        body.grenadeRadius=p.getFloat(key+"grenadeRadius",body.grenadeRadius);
+        body.grenadeIntensity=p.getFloat(key+"grenadeIntensity",body.grenadeIntensity);
+        body.grenadeRays=p.getInt(key+"grenadeRays",body.grenadeRays);
+        body.newtonCollisionCategory=Math.max(1,Math.min(16,p.getInt(key+"newtonCollisionCategory",body.newtonCollisionCategory)));
+        body.newtonCollideWithMask=p.getInt(key+"newtonCollideWithMask",body.newtonCollideWithMask);
         body.group=p.getInt(key+"group",body.group);
         body.hitboxType=Math.max(0,Math.min(4,p.getInt(key+"hitboxType",body.hitboxType)));
         body.hitboxPadding=Math.max(-50f,Math.min(50f,p.getFloat(key+"hitboxPadding",body.hitboxPadding)));
@@ -198,6 +219,16 @@ public final class PluginsActivity extends Activity {
                 .putString(key+"triggerSensorId",body.triggerSensorId==null?"":body.triggerSensorId)
                 .putInt(key+"triggerLoopType",body.triggerLoopType)
                 .putBoolean(key+"exportContacts",body.exportContacts).putBoolean(key+"teleportable",body.teleportable)
+                .putInt(key+"magnetismType",body.magnetismType)
+                .putFloat(key+"magnetismIntensity",body.magnetismIntensity).putFloat(key+"magnetismDistance",body.magnetismDistance)
+                .putBoolean(key+"acceptsMagnetism",body.acceptsMagnetism)
+                .putBoolean(key+"waterlike",body.waterlike).putFloat(key+"waterDensity",body.waterDensity)
+                .putFloat(key+"waterDrag",body.waterDrag).putFloat(key+"waterLift",body.waterLift)
+                .putBoolean(key+"grenadeEnabled",body.grenadeEnabled)
+                .putFloat(key+"grenadeFuseSeconds",body.grenadeFuseSeconds).putFloat(key+"grenadeRadius",body.grenadeRadius)
+                .putFloat(key+"grenadeIntensity",body.grenadeIntensity).putInt(key+"grenadeRays",body.grenadeRays)
+                .putInt(key+"newtonCollisionCategory",body.newtonCollisionCategory)
+                .putInt(key+"newtonCollideWithMask",body.newtonCollideWithMask)
                 .putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
                 .putFloat(key+"hitboxPadding",body.hitboxPadding).putFloat(key+"cornerRounding",body.cornerRounding)
                 .putInt(key+"colliderDetail",body.colliderDetail)
@@ -685,6 +716,84 @@ public final class PluginsActivity extends Activity {
         triggerRow.addView(layerTriggerSensorControl,new LinearLayout.LayoutParams(0,dp(40),1));
         triggerRow.addView(layerTriggerLoopControl,new LinearLayout.LayoutParams(0,dp(40),1));
         newtonPanel.addView(triggerRow);
+
+        TextView advancedBodyToggle=label("ADVANCED BODY PROPERTIES  +",10,0xffc99f8e);
+        advancedBodyToggle.setTypeface(null,1);advancedBodyToggle.setPadding(dp(3),dp(9),dp(3),dp(5));
+        LinearLayout advancedBodyPanel=new LinearLayout(this);advancedBodyPanel.setOrientation(1);
+        advancedBodyPanel.setVisibility(View.GONE);
+        advancedBodyToggle.setOnClickListener(v->{
+            boolean open=advancedBodyPanel.getVisibility()!=View.VISIBLE;
+            advancedBodyPanel.setVisibility(open?View.VISIBLE:View.GONE);
+            advancedBodyToggle.setText(open?"ADVANCED BODY PROPERTIES  −":"ADVANCED BODY PROPERTIES  +");
+        });
+        advancedBodyPanel.addView(label("MAGNETISM",10,0xffc99f8e));
+        layerMagnetismTypeControl=new Spinner(this);
+        layerMagnetismTypeControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"No magnetism","Attract","Repel"}));
+        layerMagnetismTypeControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0)updateSelectedBody(body->body.magnetismType=p);
+            }
+        });
+        advancedBodyPanel.addView(layerMagnetismTypeControl,new LinearLayout.LayoutParams(-1,dp(38)));
+        LinearLayout magnetRow=new LinearLayout(this);magnetRow.setOrientation(0);
+        layerMagnetismIntensityControl=layerPropertySlider(magnetRow,"Magnetism intensity",5000,300,n->updateSelectedBody(body->body.magnetismIntensity=n));
+        layerMagnetismDistanceControl=layerPropertySlider(magnetRow,"Magnetism distance",2000,300,n->updateSelectedBody(body->body.magnetismDistance=n));
+        spaceButtons(magnetRow);advancedBodyPanel.addView(magnetRow);
+        layerAcceptsMagnetismControl=worldCheck("Accept magnetism from other bodies",true,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.acceptsMagnetism=value);
+        });
+        advancedBodyPanel.addView(layerAcceptsMagnetismControl);
+
+        advancedBodyPanel.addView(label("WATERLIKE / BUOYANCY",10,0xffc99f8e));
+        layerWaterlikeControl=worldCheck("Enable waterlike body",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.waterlike=value);
+        });
+        advancedBodyPanel.addView(layerWaterlikeControl);
+        LinearLayout waterRow=new LinearLayout(this);waterRow.setOrientation(0);
+        layerWaterDensityControl=layerPropertySlider(waterRow,"Water density",500,100,n->updateSelectedBody(body->body.waterDensity=n/100f));
+        layerWaterDragControl=layerPropertySlider(waterRow,"Drag factor",1000,100,n->updateSelectedBody(body->body.waterDrag=n/100f));
+        spaceButtons(waterRow);advancedBodyPanel.addView(waterRow);
+        layerWaterLiftControl=layerPropertySlider(advancedBodyPanel,"Lift factor",1000,0,n->updateSelectedBody(body->body.waterLift=n/100f));
+
+        advancedBodyPanel.addView(label("GRENADE",10,0xffc99f8e));
+        layerGrenadeEnabledControl=worldCheck("Enable explosion after fuse",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->{body.grenadeEnabled=value;body.grenadeDetonated=false;});
+        });
+        advancedBodyPanel.addView(layerGrenadeEnabledControl);
+        LinearLayout grenadeRowA=new LinearLayout(this);grenadeRowA.setOrientation(0);
+        layerGrenadeFuseControl=layerPropertySlider(grenadeRowA,"Blast time (seconds)",1000,100,n->updateSelectedBody(body->body.grenadeFuseSeconds=n/100f));
+        layerGrenadeRadiusControl=layerPropertySlider(grenadeRowA,"Blast radius",2000,120,n->updateSelectedBody(body->body.grenadeRadius=n));
+        spaceButtons(grenadeRowA);advancedBodyPanel.addView(grenadeRowA);
+        LinearLayout grenadeRowB=new LinearLayout(this);grenadeRowB.setOrientation(0);
+        layerGrenadeIntensityControl=layerPropertySlider(grenadeRowB,"Blast intensity",5000,800,n->updateSelectedBody(body->body.grenadeIntensity=n));
+        layerGrenadeRaysControl=layerPropertySlider(grenadeRowB,"Explosion rays",64,16,n->updateSelectedBody(body->body.grenadeRays=Math.max(1,n)));
+        spaceButtons(grenadeRowB);advancedBodyPanel.addView(grenadeRowB);
+
+        advancedBodyPanel.addView(label("COLLISION FILTERING",10,0xffc99f8e));
+        layerNewtonCollisionGroupControl=new Spinner(this);
+        layerNewtonCollisionGroupControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Newton group 1","Newton group 2","Newton group 3","Newton group 4","Newton group 5"}));
+        layerNewtonCollisionGroupControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0)
+                    updateSelectedBody(body->body.newtonCollisionCategory=1<<p);
+            }
+        });
+        advancedBodyPanel.addView(layerNewtonCollisionGroupControl,new LinearLayout.LayoutParams(-1,dp(38)));
+        advancedBodyPanel.addView(label("Collide with:",10,0xffaeb9c8));
+        for(int i=0;i<5;i++){
+            final int groupBit=1<<i;
+            layerNewtonCollideWithControls[i]=worldCheck("Group "+(i+1),true,(button,value)->{
+                if(!syncingLayerControls&&world!=null&&world.selected>=0)
+                    updateSelectedBody(body->body.newtonCollideWithMask=value
+                            ?(body.newtonCollideWithMask|groupBit):(body.newtonCollideWithMask&~groupBit));
+            });
+            advancedBodyPanel.addView(layerNewtonCollideWithControls[i]);
+        }
+        newtonPanel.addView(advancedBodyToggle);newtonPanel.addView(advancedBodyPanel);
         newtonToggle.setOnClickListener(v->{
             boolean open=newtonPanel.getVisibility()!=View.VISIBLE;
             newtonPanel.setVisibility(open?View.VISIBLE:View.GONE);
@@ -1048,6 +1157,21 @@ public final class PluginsActivity extends Activity {
                 if(layerTeleportableControl!=null)layerTeleportableControl.setEnabled(false);
                 if(layerTriggerSensorControl!=null)layerTriggerSensorControl.setEnabled(false);
                 if(layerTriggerLoopControl!=null)layerTriggerLoopControl.setEnabled(false);
+                if(layerMagnetismTypeControl!=null)layerMagnetismTypeControl.setEnabled(false);
+                if(layerMagnetismIntensityControl!=null)layerMagnetismIntensityControl.setEnabled(false);
+                if(layerMagnetismDistanceControl!=null)layerMagnetismDistanceControl.setEnabled(false);
+                if(layerAcceptsMagnetismControl!=null)layerAcceptsMagnetismControl.setEnabled(false);
+                if(layerWaterlikeControl!=null)layerWaterlikeControl.setEnabled(false);
+                if(layerWaterDensityControl!=null)layerWaterDensityControl.setEnabled(false);
+                if(layerWaterDragControl!=null)layerWaterDragControl.setEnabled(false);
+                if(layerWaterLiftControl!=null)layerWaterLiftControl.setEnabled(false);
+                if(layerGrenadeEnabledControl!=null)layerGrenadeEnabledControl.setEnabled(false);
+                if(layerGrenadeFuseControl!=null)layerGrenadeFuseControl.setEnabled(false);
+                if(layerGrenadeRadiusControl!=null)layerGrenadeRadiusControl.setEnabled(false);
+                if(layerGrenadeIntensityControl!=null)layerGrenadeIntensityControl.setEnabled(false);
+                if(layerGrenadeRaysControl!=null)layerGrenadeRaysControl.setEnabled(false);
+                if(layerNewtonCollisionGroupControl!=null)layerNewtonCollisionGroupControl.setEnabled(false);
+                if(layerNewtonCollideWithControls!=null)for(CheckBox cb:layerNewtonCollideWithControls)if(cb!=null)cb.setEnabled(false);
                 return;
             }
             Body body=world.bodies.get(world.selected);
@@ -1085,6 +1209,27 @@ public final class PluginsActivity extends Activity {
             if(layerFixedRotationControl!=null){layerFixedRotationControl.setEnabled(true);layerFixedRotationControl.setChecked(body.fixedRotation);}
             if(layerExportContactsControl!=null){layerExportContactsControl.setEnabled(true);layerExportContactsControl.setChecked(body.exportContacts);}
             if(layerTeleportableControl!=null){layerTeleportableControl.setEnabled(true);layerTeleportableControl.setChecked(body.teleportable);}
+            if(layerMagnetismTypeControl!=null){layerMagnetismTypeControl.setEnabled(true);layerMagnetismTypeControl.setSelection(Math.max(0,Math.min(2,body.magnetismType)));}
+            if(layerMagnetismIntensityControl!=null){layerMagnetismIntensityControl.setEnabled(true);layerMagnetismIntensityControl.setProgress(Math.max(0,Math.min(5000,Math.round(body.magnetismIntensity))));}
+            if(layerMagnetismDistanceControl!=null){layerMagnetismDistanceControl.setEnabled(true);layerMagnetismDistanceControl.setProgress(Math.max(0,Math.min(2000,Math.round(body.magnetismDistance))));}
+            if(layerAcceptsMagnetismControl!=null){layerAcceptsMagnetismControl.setEnabled(true);layerAcceptsMagnetismControl.setChecked(body.acceptsMagnetism);}
+            if(layerWaterlikeControl!=null){layerWaterlikeControl.setEnabled(true);layerWaterlikeControl.setChecked(body.waterlike);}
+            if(layerWaterDensityControl!=null){layerWaterDensityControl.setEnabled(true);layerWaterDensityControl.setProgress(Math.max(0,Math.min(500,Math.round(body.waterDensity*100f))));}
+            if(layerWaterDragControl!=null){layerWaterDragControl.setEnabled(true);layerWaterDragControl.setProgress(Math.max(0,Math.min(1000,Math.round(body.waterDrag*100f))));}
+            if(layerWaterLiftControl!=null){layerWaterLiftControl.setEnabled(true);layerWaterLiftControl.setProgress(Math.max(0,Math.min(1000,Math.round(body.waterLift*100f))));}
+            if(layerGrenadeEnabledControl!=null){layerGrenadeEnabledControl.setEnabled(true);layerGrenadeEnabledControl.setChecked(body.grenadeEnabled);}
+            if(layerGrenadeFuseControl!=null){layerGrenadeFuseControl.setEnabled(true);layerGrenadeFuseControl.setProgress(Math.max(0,Math.min(1000,Math.round(body.grenadeFuseSeconds*100f))));}
+            if(layerGrenadeRadiusControl!=null){layerGrenadeRadiusControl.setEnabled(true);layerGrenadeRadiusControl.setProgress(Math.max(0,Math.min(2000,Math.round(body.grenadeRadius))));}
+            if(layerGrenadeIntensityControl!=null){layerGrenadeIntensityControl.setEnabled(true);layerGrenadeIntensityControl.setProgress(Math.max(0,Math.min(5000,Math.round(body.grenadeIntensity))));}
+            if(layerGrenadeRaysControl!=null){layerGrenadeRaysControl.setEnabled(true);layerGrenadeRaysControl.setProgress(Math.max(1,Math.min(64,body.grenadeRays)));}
+            if(layerNewtonCollisionGroupControl!=null){
+                layerNewtonCollisionGroupControl.setEnabled(true);
+                layerNewtonCollisionGroupControl.setSelection(Math.max(0,Math.min(4,Integer.numberOfTrailingZeros(Math.max(1,body.newtonCollisionCategory)))));
+            }
+            if(layerNewtonCollideWithControls!=null)for(int i=0;i<5;i++)if(layerNewtonCollideWithControls[i]!=null){
+                layerNewtonCollideWithControls[i].setEnabled(true);
+                layerNewtonCollideWithControls[i].setChecked((body.newtonCollideWithMask&(1<<i))!=0);
+            }
             if(layerTriggerSensorControl!=null){
                 layerTriggerSensorControl.setEnabled(true);
                 layerTriggerSensorControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,triggerSensorLabels()));
@@ -1322,10 +1467,15 @@ public final class PluginsActivity extends Activity {
         float x,y,vx,vy,halfW,halfH,r,sx,sy,rotation,angularVelocity,animatorTime,animatorAmplitude=1f,animatorFrequency=1f;
         float weight=1f,bounciness=1f,frictionFactor=1f,airResistance=0f;
         float gravityScale=1f,angularDamping=0f,aematicTension=.65f,aematicDamping=.15f;
+        float magnetismIntensity=300f,magnetismDistance=300f;
+        float waterDensity=1f,waterDrag=1f,waterLift=0f;
+        float grenadeFuseSeconds=1f,grenadeRadius=120f,grenadeIntensity=800f;
         float hitboxPadding=0f,cornerRounding=0f;
         String triggerSensorId="";
-        int newtonType=-1,triggerLoopType=0;
+        int newtonType=-1,triggerLoopType=0,magnetismType,grenadeRays=16;
+        int newtonCollisionCategory=1,newtonCollideWithMask=0x1f;
         boolean fixedRotation,exportContacts,teleportable,dormantAwake,triggerActive;
+        boolean acceptsMagnetism=true,waterlike,grenadeEnabled;
         int colliderDetail=104;
         boolean alphaSilhouette;
         int alphaPieceCount;
@@ -1352,6 +1502,11 @@ public final class PluginsActivity extends Activity {
             b.weight=weight;b.bounciness=bounciness;b.frictionFactor=frictionFactor;b.airResistance=airResistance;
             b.gravityScale=gravityScale;b.angularDamping=angularDamping;b.aematicTension=aematicTension;b.aematicDamping=aematicDamping;
             b.triggerSensorId=triggerSensorId;b.newtonType=newtonType;b.triggerLoopType=triggerLoopType;
+            b.magnetismType=magnetismType;b.magnetismIntensity=magnetismIntensity;b.magnetismDistance=magnetismDistance;b.acceptsMagnetism=acceptsMagnetism;
+            b.waterlike=waterlike;b.waterDensity=waterDensity;b.waterDrag=waterDrag;b.waterLift=waterLift;
+            b.grenadeEnabled=grenadeEnabled;b.grenadeFuseSeconds=grenadeFuseSeconds;b.grenadeRadius=grenadeRadius;
+            b.grenadeIntensity=grenadeIntensity;b.grenadeRays=grenadeRays;
+            b.newtonCollisionCategory=newtonCollisionCategory;b.newtonCollideWithMask=newtonCollideWithMask;
             b.fixedRotation=fixedRotation;b.exportContacts=exportContacts;b.teleportable=teleportable;
             b.dormantAwake=dormantAwake;b.triggerActive=triggerActive;
             b.hitboxPadding=hitboxPadding;b.cornerRounding=cornerRounding;b.colliderDetail=colliderDetail;
@@ -2189,6 +2344,11 @@ public final class PluginsActivity extends Activity {
             e.aematicTension=b.aematicTension;e.aematicDamping=b.aematicDamping;
             e.triggerSensorId=b.triggerSensorId;e.triggerLoopType=b.triggerLoopType;e.exportContacts=b.exportContacts;
             e.teleportable=b.teleportable;e.dormantAwake=b.dormantAwake;e.triggerActive=b.triggerActive;
+            e.magnetismType=b.magnetismType;e.magnetismIntensity=b.magnetismIntensity;e.magnetismDistance=b.magnetismDistance;e.acceptsMagnetism=b.acceptsMagnetism;
+            e.waterlike=b.waterlike;e.waterDensity=b.waterDensity;e.waterDrag=b.waterDrag;e.waterLift=b.waterLift;
+            e.grenadeEnabled=b.grenadeEnabled;e.grenadeFuseSeconds=b.grenadeFuseSeconds;e.grenadeRadius=b.grenadeRadius;
+            e.grenadeIntensity=b.grenadeIntensity;e.grenadeRays=b.grenadeRays;
+            e.collisionCategory=b.newtonCollisionCategory;e.collisionMask=b.newtonCollideWithMask;
             e.animatorMask=b.animatorMask;e.animatorTime=b.animatorTime;e.animatorAmplitude=b.animatorAmplitude;e.animatorFrequency=b.animatorFrequency;
             e.restitution=b.bounciness;e.friction=b.frictionFactor;e.staticFriction=b.frictionFactor;e.airFriction=b.airResistance;
             float shapeArea=collisionArea(b);
@@ -2256,6 +2416,13 @@ public final class PluginsActivity extends Activity {
                     target.fixedRotation=source.fixedRotation;target.aematicTension=source.aematicTension;target.aematicDamping=source.aematicDamping;
                     target.triggerSensorId=source.triggerSensorId;target.triggerLoopType=source.triggerLoopType;
                     target.exportContacts=source.exportContacts;target.teleportable=source.teleportable;
+                    target.magnetismType=source.magnetismType;target.magnetismIntensity=source.magnetismIntensity;
+                    target.magnetismDistance=source.magnetismDistance;target.acceptsMagnetism=source.acceptsMagnetism;
+                    target.waterlike=source.waterlike;target.waterDensity=source.waterDensity;
+                    target.waterDrag=source.waterDrag;target.waterLift=source.waterLift;
+                    target.grenadeEnabled=source.grenadeEnabled;target.grenadeFuseSeconds=source.grenadeFuseSeconds;
+                    target.grenadeRadius=source.grenadeRadius;target.grenadeIntensity=source.grenadeIntensity;target.grenadeRays=source.grenadeRays;
+                    target.collisionCategory=source.newtonCollisionCategory;target.collisionMask=source.newtonCollideWithMask;
                     target.dormantAwake=source.dormantAwake;target.triggerActive=source.triggerActive;
                     target.flipX=source.flipX;target.flipY=source.flipY;
                     float shapeArea=collisionArea(source);
