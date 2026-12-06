@@ -6,7 +6,6 @@
 
 -    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;
 
-
      private void pickWebPlugin() {
          try {
 @@ -688,14 +687,17 @@
