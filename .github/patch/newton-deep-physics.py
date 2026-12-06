@@ -137,60 +137,24 @@ def apply_native() -> None:
         "            return result == null || result.length != 8 ? null : new BodyState(result);\n",
         "validate eight state values")
 
-    # Avoid inserting a second copy when the runtime adapter has already
-    # installed the same triangle-contact regression.
-    test_source = test.read_text(encoding="utf-8")
-    contact_marker = "circle landing on triangle must report a real Box2D contact"
-    if contact_marker not in test_source:
-        replace_once(test,
-            '    check(std::abs(falling.velocityY) < 30.0f, "resting contact should dissipate vertical velocity");',
-            '    check(std::abs(falling.velocityY) < 30.0f, "resting contact should dissipate vertical velocity");\n'
-            '    check(falling.collided, "Box2D contact listener must report resting floor contact");\n'
-            '    world.resetContactEvents();\n'
-            '    check(world.getState(2, &falling) && !falling.collided, "resetContactEvents must clear frame collision flags");\n'
-            '\n'
-            '    // Regression for the reported circle-above-triangle gap.\n'
-            '    World pointContactWorld(0.0f, 980.0f);\n'
-            '    BodyDefinition pointTriangle;\n'
-            '    pointTriangle.id = 40; pointTriangle.type = BodyType::Static;\n'
-            '    pointTriangle.x = 320.0f; pointTriangle.y = 420.0f;\n'
-            '    pointTriangle.contours.push_back({{-80.0f,60.0f},{0.0f,-60.0f},{80.0f,60.0f}});\n'
-            '    check(pointContactWorld.addBody(pointTriangle), "triangle apex fixture creation");\n'
-            '    BodyDefinition pointCircle;\n'
-            '    pointCircle.id = 41; pointCircle.type = BodyType::Dynamic;\n'
-            '    pointCircle.x = 320.0f; pointCircle.y = 220.0f;\n'
-            '    pointCircle.fixedRotation = true; pointCircle.friction = 1.0f; pointCircle.restitution = 0.0f;\n'
-            '    std::vector<Vec2> circleRing;\n'
-            '    for (int i = 0; i < 48; ++i) {\n'
-            '        const float angle = 6.28318530718f * static_cast<float>(i) / 48.0f;\n'
-            '        circleRing.push_back({std::cos(angle) * 24.0f, std::sin(angle) * 24.0f});\n'
-            '    }\n'
-            '    pointCircle.contours.push_back(circleRing);\n'
-            '    check(pointContactWorld.addBody(pointCircle), "circle apex fixture creation");\n'
-            '    bool sawTriangleContact = false;\n'
-            '    BodyState pointState;\n'
-            '    for (int i = 0; i < 180; ++i) {\n'
-            '        pointContactWorld.resetContactEvents();\n'
-            '        pointContactWorld.step(1.0f / 60.0f, 8, 3);\n'
-            '        check(pointContactWorld.getState(41, &pointState), "circle apex state retrieval");\n'
-            '        sawTriangleContact = sawTriangleContact || pointState.collided;\n'
-            '    }\n'
-            '    check(sawTriangleContact, "circle landing on triangle must report a real Box2D contact");\n'
-            '    check(pointState.y > 328.0f && pointState.y < 344.0f, "resting circle must sit against the triangle apex rather than hover above its outline");\n'
-            '    check(std::abs(pointState.velocityY) < 30.0f, "circle must settle after triangle-apex impact");\\n'
-            '    // The native body gravity multiplier must be applied linearly.\\n'
-            '    World gravityScaleWorld(0.0f, 980.0f);\\n'
-            '    BodyDefinition fullGravity = box(50, BodyType::Dynamic, 100.0f, 200.0f, 6.0f, 6.0f);\\n'
-            '    BodyDefinition halfGravity = box(51, BodyType::Dynamic, 240.0f, 200.0f, 6.0f, 6.0f);\\n'
-            '    fullGravity.gravityScale = 1.0f; halfGravity.gravityScale = 0.5f;\\n'
-            '    check(gravityScaleWorld.addBody(fullGravity), "full gravity body creation");\\n'
-            '    check(gravityScaleWorld.addBody(halfGravity), "half gravity body creation");\\n'
-            '    for (int i = 0; i < 60; ++i) gravityScaleWorld.step(1.0f / 60.0f, 8, 3);\\n'
-            '    BodyState fullGravityState, halfGravityState;\\n'
-            '    check(gravityScaleWorld.getState(50, &fullGravityState), "full gravity state");\\n'
-            '    check(gravityScaleWorld.getState(51, &halfGravityState), "half gravity state");\\n'
-            '    check(halfGravityState.velocityY > 0.0f && fullGravityState.velocityY > halfGravityState.velocityY * 1.9f && fullGravityState.velocityY < halfGravityState.velocityY * 2.1f, "body gravity scale must be applied exactly once");',
-            "test contact and final resting position on the triangle apex from the recording")
+    # Place the gravity-scale regression after the ring/hole test variables
+    # have been declared and exercised. This keeps it independent of that test's scope.
+    replace_once(test,
+        '    check(outsideState.x > 48.0f, "outer ring contour must remain a solid collider");',
+        '    check(outsideState.x > 48.0f, "outer ring contour must remain a solid collider");\n'
+        '    // Body gravity scale is a linear multiplier, not a squared one.\n'
+        '    World gravityScaleWorld(0.0f, 980.0f);\n'
+        '    BodyDefinition fullGravity = box(50, BodyType::Dynamic, 100.0f, 200.0f, 6.0f, 6.0f);\n'
+        '    BodyDefinition halfGravity = box(51, BodyType::Dynamic, 240.0f, 200.0f, 6.0f, 6.0f);\n'
+        '    fullGravity.gravityScale = 1.0f; halfGravity.gravityScale = 0.5f;\n'
+        '    check(gravityScaleWorld.addBody(fullGravity), "full gravity body creation");\n'
+        '    check(gravityScaleWorld.addBody(halfGravity), "half gravity body creation");\n'
+        '    for (int i = 0; i < 60; ++i) gravityScaleWorld.step(1.0f / 60.0f, 8, 3);\n'
+        '    BodyState fullGravityState, halfGravityState;\n'
+        '    check(gravityScaleWorld.getState(50, &fullGravityState), "full gravity state");\n'
+        '    check(gravityScaleWorld.getState(51, &halfGravityState), "half gravity state");\n'
+        '    check(halfGravityState.velocityY > 0.0f && fullGravityState.velocityY > halfGravityState.velocityY * 1.9f && fullGravityState.velocityY < halfGravityState.velocityY * 2.1f, "body gravity scale must be applied exactly once");',
+        "test native gravity-scale ratio")
 
 
 def apply_app() -> None:
