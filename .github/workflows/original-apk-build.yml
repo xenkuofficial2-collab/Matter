@@ -132,8 +132,7 @@ jobs:
           p = Path("work/keyflaw-decoded/AndroidManifest.xml")
           s = p.read_text(encoding="utf-8")
 
-          # Resolve package-relative implementation class names against the
-          # original DEX namespace before changing the manifest package attribute.
+          # Resolve relative component names against the original DEX package.
           for attr in ("name", "targetActivity", "parentActivityName"):
               s = re.sub(
                   rf'android:{attr}="\.(?=[A-Za-z_$])',
@@ -167,46 +166,49 @@ jobs:
                       updated.append(authority)
                   element.set(android + "authorities", ";".join(updated))
 
-          tree = ET.ElementTree(root)
-          tree.write(p, encoding="utf-8", xml_declaration=True)
-          ET.parse(p)
+          # Add the explicit SDK declaration omitted by the recovered manifest.
+          if root.find("uses-sdk") is None:
+              root.insert(0, ET.Element("uses-sdk", {
+                  android + "minSdkVersion": "26",
+                  android + "targetSdkVersion": "31",
+              }))
 
-          # Apktool stores SDK values in apktool.yml but this recovered manifest
-          # omitted uses-sdk. Add the declaration for the rebuilt binary manifest.
-          s = p.read_text(encoding="utf-8")
-          if "<uses-sdk " not in s:
-              anchor = 'package="com.ryn.keyflaw.pluginhost"'
-              pos = s.find(anchor)
-              if pos < 0:
-                  raise SystemExit("Could not locate manifest package attribute")
-              close = s.find(">", pos)
-              if close < 0:
-                  raise SystemExit("Could not locate manifest opening tag end")
-              s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
-          activity_rows = [
-              ('com.ryn.keyflaw.plugins.PluginsActivity',
-               '    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\n'),
-              ('com.ryn.keyflaw.plugins.PluginWebActivity',
-               '    <activity android:name="com.ryn.keyflaw.plugins.PluginWebActivity" android:exported="false" android:theme="@style/Theme.Keyflaw" android:screenOrientation="unspecified"/>\\n'),
-          ]
-          marker = '    <provider android:authorities="com.ryn.keyflaw.pluginhost.fileprovider"'
-          if marker not in s:
-              raise SystemExit("Could not find FileProvider insertion point")
-          for class_name, activity in activity_rows:
-              if 'android:name="' + class_name + '"' not in s:
-                  s = s.replace(marker, activity + marker, 1)
-          p.write_text(s, encoding="utf-8")
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("Manifest application element missing")
+          existing_classes = {
+              node.get(android + "name")
+              for node in app.iter()
+              if node.get(android + "name")
+          }
+          activity_defaults = {
+              android + "exported": "false",
+              android + "theme": "@style/Theme.Keyflaw",
+              android + "screenOrientation": "unspecified",
+          }
+          for class_name in (
+              "com.ryn.keyflaw.plugins.PluginsActivity",
+              "com.ryn.keyflaw.plugins.PluginWebActivity",
+          ):
+              if class_name not in existing_classes:
+                  attributes = dict(activity_defaults)
+                  attributes[android + "name"] = class_name
+                  ET.SubElement(app, "activity", attributes)
+
+          ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
           parsed = ET.parse(p).getroot()
           class_names = {
-              node.get("{http://schemas.android.com/apk/res/android}name")
+              node.get(android + "name")
               for node in parsed.iter()
-              if node.get("{http://schemas.android.com/apk/res/android}name")
+              if node.get(android + "name")
           }
           if "com.ryn.keyflaw.MainActivity" not in class_names:
               raise SystemExit("Launcher implementation class was renamed or lost")
           if "com.ryn.keyflaw.pluginhost.MainActivity" in class_names:
               raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
-
+          if parsed.get("package") != "com.ryn.keyflaw.pluginhost":
+              raise SystemExit("Parallel application ID was not applied")
+          PY
 
           # Give the parallel install a distinctive warm-sand / rose app icon.
           # It is an adaptive icon with a clean monogram and motion orbit.
