@@ -589,7 +589,9 @@ act_replace(
 act_replace(
     """        if(copiedBodySettings==null){status.setText("Copy a body's settings first");return;}
         int count=0;""",
-    '        if(copiedBodySettings==null){status.setText("Copy a body\\'s settings first");return;}\n        recordNewtonAction("Paste body settings");\n        int count=0;',
+    """        if(copiedBodySettings==null){status.setText("Copy a body's settings first");return;}
+        recordNewtonAction("Paste body settings");
+        int count=0;""",
     "Record body paste",
 )
 act_replace(
