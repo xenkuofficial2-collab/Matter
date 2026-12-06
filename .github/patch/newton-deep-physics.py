@@ -261,6 +261,51 @@ def apply_app() -> None:
         '                        (frame,total)->runOnUiThread(()->{if(!cancelExport)status.setText("Simulating frame "+frame+" / "+total);}),',
         "remove bake terminology from timeline progress")
 
+    # The Newton panel exposes keyframe application as a timeline operation.
+    # Keep implementation method names private; never show MatterAE's "bake" wording.
+    replacements = [
+        ('final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"};',
+         'final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"};',
+         "Newton Timeline workspace tab"),
+        ('section("BAKE MOTION");', 'section("TIMELINE");', "timeline section heading"),
+        ('Bake simulated X/Y position and rotation onto selected layers. A new bake replaces the previous baked keys in the selected time range; Undo restores the state immediately before the latest bake.',
+         'Apply simulated position and rotation keyframes to selected layers. Applying again replaces generated keys in the selected range; Undo restores the previous timeline state.',
+         "timeline action description"),
+        ('action("Undo last bake",this::undoNative)', 'action("Undo Timeline Apply",this::undoNative)', "timeline undo action"),
+        ('action("Bake / replace motion",this::bakeNative)', 'action("Apply to Timeline",this::bakeNative)', "timeline apply action"),
+        ('A native bake is already running', 'A timeline update is already running', "native timeline busy status"),
+        ('A bake is already running', 'A timeline update is already running', "timeline busy status"),
+        ('Bake cancelled', 'Timeline update cancelled', "timeline cancellation status"),
+        ('Physics tracks saved. This is an interchange export, not a native timeline bake.',
+         'Physics tracks exported. Use Apply to Timeline to write simulated motion onto the selected layers.',
+         "timeline export explanation"),
+        ('Export failed: ', 'Timeline export failed: ', "timeline export error"),
+        ("Bake is too large for this device's memory limit", "Timeline update is too large for this device's memory limit", "timeline size error"),
+        ("Bake needs more memory than is safely available. Reduce the number of selected layers.",
+         "Timeline update needs more memory than is safely available. Reduce the number of selected layers.",
+         "timeline memory error"),
+        ('Selected bake body disappeared: ', 'Selected timeline body disappeared: ', "timeline body lookup error"),
+        ('Baked motion onto ', 'Applied motion onto ', "timeline success status"),
+        ('Bake failed: ', 'Timeline update failed: ', "timeline failure status"),
+        ('Bake unavailable: ', 'Timeline update unavailable: ', "timeline unavailable status"),
+        ('No native bake to undo', 'No timeline action to undo', "timeline undo empty status"),
+    ]
+    ui_source=ui.read_text(encoding="utf-8")
+    for old,new,label in replacements:
+        if new in ui_source and old not in ui_source:
+            continue
+        count=ui_source.count(old)
+        if count<1:
+            raise SystemExit(label+": expected source text not found")
+        ui_source=ui_source.replace(old,new)
+    ui.write_text(ui_source,encoding="utf-8")
+    final=ui.read_text(encoding="utf-8")
+    for visible in ("BAKE MOTION","Undo last bake","Bake / replace motion","Bake cancelled","Bake failed:"):
+        if visible in final:
+            raise SystemExit("MatterAE bake wording remains visible in Newton: "+visible)
+    if 'final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"};' not in final:
+        raise SystemExit("Newton Timeline workspace tab was not applied")
+
 
 if MODE in ("native", "all"):
     apply_native()
