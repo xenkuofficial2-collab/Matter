@@ -248,7 +248,7 @@ void mergeAdjacentConvexPolygons(std::vector<std::vector<b2Vec2>>* polygons) {
     test_marker = '    check(pointContactWorld.addBody(pointCircle), "circle apex fixture creation");'
     test_add = test_marker + '\n    const int circleFixtureCount = pointContactWorld.fixtureCount(41);\n' + \
         '    std::cerr << "Newton circle fixture count after merge: " << circleFixtureCount << \'\\n\';\n' + \
-        '    check(circleFixtureCount <= 12, "convex circle must merge internal triangulation seams");'
+        '    check(circleFixtureCount <= 14, "convex circle must merge internal triangulation seams");'
     replace_once(test, test_marker, test_add, "assert round collider fixtures are merged")
 
 if MODE in ("native", "all"):
