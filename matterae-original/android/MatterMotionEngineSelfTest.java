@@ -445,6 +445,49 @@ public final class MatterMotionEngineSelfTest {
         check(solidTraveller.x>=4f,
                 "body without teleportable enabled incorrectly passed through the wall");
 
+        MatterMotionEngine.World grenadeWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body grenade=new MatterMotionEngine.Body("grenade",50f,100f,6f,6f);
+        grenade.grenadeEnabled=true;grenade.grenadeFuseSeconds=0f;grenade.grenadeRadius=180f;
+        grenade.grenadeIntensity=800f;grenade.grenadeRays=32;
+        MatterMotionEngine.Body blastWall=new MatterMotionEngine.Body("blast-wall",100f,100f,5f,40f);
+        blastWall.mode=MatterMotionEngine.NEWTON_STATIC;
+        MatterMotionEngine.Body hiddenTarget=new MatterMotionEngine.Body("hidden-target",150f,100f,10f,10f);
+        grenadeWorld.addBody(grenade).addBody(blastWall).addBody(hiddenTarget);
+        grenadeWorld.stepFrame(1f/60f);
+        check(Math.abs(hiddenTarget.vx)<.001f&&Math.abs(hiddenTarget.vy)<.001f,
+                "grenade raycast applied blast through an opaque body");
+
+        MatterMotionEngine.World openBlastWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body openGrenade=new MatterMotionEngine.Body("open-grenade",50f,100f,6f,6f);
+        openGrenade.grenadeEnabled=true;openGrenade.grenadeFuseSeconds=0f;openGrenade.grenadeRadius=180f;
+        openGrenade.grenadeIntensity=800f;openGrenade.grenadeRays=32;
+        MatterMotionEngine.Body exposedTarget=new MatterMotionEngine.Body("exposed-target",150f,100f,10f,10f);
+        openBlastWorld.addBody(openGrenade).addBody(exposedTarget);
+        openBlastWorld.stepFrame(1f/60f);
+        check(exposedTarget.vx>0f,"unblocked grenade ray did not apply an outward impulse");
+
+        MatterMotionEngine.World waterWorld=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,300f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body water=new MatterMotionEngine.Body("water",120f,110f,70f,30f);
+        water.mode=MatterMotionEngine.NEWTON_STATIC;water.waterlike=true;water.waterDensity=5f;
+        MatterMotionEngine.Body floatingBody=new MatterMotionEngine.Body("floating-body",120f,45f,10f,10f);
+        floatingBody.mass=.05f;floatingBody.vy=100f;
+        waterWorld.addBody(water).addBody(floatingBody);
+        for(int i=0;i<60;i++)waterWorld.stepFrame(1f/60f);
+        check(floatingBody.y<95f,"high-density waterlike body failed to support a lighter body");
+
+        MatterMotionEngine.World lowDensityWaterWorld=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,300f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body thinWater=new MatterMotionEngine.Body("thin-water",120f,110f,70f,30f);
+        thinWater.mode=MatterMotionEngine.NEWTON_STATIC;thinWater.waterlike=true;thinWater.waterDensity=.1f;
+        MatterMotionEngine.Body sinkingBody=new MatterMotionEngine.Body("sinking-body",120f,45f,10f,10f);
+        sinkingBody.mass=2f;sinkingBody.vy=100f;
+        lowDensityWaterWorld.addBody(thinWater).addBody(sinkingBody);
+        for(int i=0;i<60;i++)lowDensityWaterWorld.stepFrame(1f/60f);
+        check(sinkingBody.y>95f,"low-density water prevented a dense body from passing through");
+
         MatterMotionEngine.World pistonWorld=new MatterMotionEngine.World(400f,240f)
                 .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
         MatterMotionEngine.Body pistonA=new MatterMotionEngine.Body("piston-a",100f,100f,10f,10f);

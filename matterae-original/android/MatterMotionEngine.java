@@ -475,6 +475,7 @@ public final class MatterMotionEngine {
             for(Body water:bodies) {
                 if(!water.enabled||!water.waterlike)continue;
                 float[] waterExt=rotatedExtents(water);
+                float waterDensity=clamp(water.waterDensity,0f,5f);
                 for(Body body:bodies) {
                     if(body==water||!body.enabled||!body.isDynamicActive()||body.inverseMass()<=0f||body.sensor||body.isDead())continue;
                     float[] ext=rotatedExtents(body);
@@ -482,16 +483,46 @@ public final class MatterMotionEngine {
                     float overlapY=Math.min(water.y+waterExt[1],body.y+ext[1])-Math.max(water.y-waterExt[1],body.y-ext[1]);
                     if(overlapX<=0f||overlapY<=0f)continue;
                     float fraction=clamp((overlapX*overlapY)/(Math.max(1f,ext[0]*ext[1]*4f)),0f,1f);
-                    float buoyancy=clamp(water.waterDensity,0f,5f)*fraction;
+                    float bodyArea=Math.max(1f,body.halfWidth*body.halfHeight*4f);
+                    float bodyDensity=Math.max(.01f,body.mass/Math.max(.0001f,bodyArea/10000f));
+                    float densityRatio=clamp(waterDensity/bodyDensity,0f,5f);
+                    float buoyancy=densityRatio*fraction;
                     body.vx-=gravityX*body.gravityScale*buoyancy*dt;
                     body.vy-=gravityY*body.gravityScale*buoyancy*dt;
                     float drag=clamp(water.waterDrag,0f,10f)*fraction*dt;
                     body.vx*=Math.max(0f,1f-drag);body.vy*=Math.max(0f,1f-drag);
                     float lift=clamp(water.waterLift,0f,10f)*fraction*dt;
-                    float speed=(float)Math.sqrt(body.vx*body.vx+body.vy*body.vy);
-                    if(speed>EPSILON){body.vx+=(-body.vy/speed)*lift*speed;body.vy+=(body.vx/speed)*lift*speed;}
+                    float oldVx=body.vx,oldVy=body.vy;
+                    body.vx-=oldVy*lift;
+                    body.vy+=oldVx*lift;
+
+                    // A denser waterlike body has a buoyant surface. Lighter bodies
+                    // can pass through lower-density water, as in Newton's guide.
+                    float surfaceY=water.y-waterExt[1]-ext[1];
+                    if(waterDensity>bodyDensity&&body.vy>0f&&body.y>surfaceY&&body.y<water.y+waterExt[1]) {
+                        body.y=surfaceY;
+                        float surfaceBounce=clamp((densityRatio-1f)*.30f,.05f,.9f);
+                        body.vy=-Math.abs(body.vy)*surfaceBounce;
+                        body.wake();
+                    }
                 }
             }
+        }
+
+        private boolean grenadeRayBlocked(Body grenade,Body target,float dirX,float dirY,float targetDistance) {
+            for(Body obstacle:bodies) {
+                if(obstacle==grenade||obstacle==target||!obstacle.enabled||obstacle.sensor
+                        ||obstacle.waterlike||obstacle.isDead()||obstacle.isInactive())continue;
+                float[] ext=rotatedExtents(obstacle);
+                float dx=obstacle.x-grenade.x,dy=obstacle.y-grenade.y;
+                float along=dx*dirX+dy*dirY;
+                float perpendicular=Math.abs(dx*dirY-dy*dirX);
+                float alongExtent=ext[0]*Math.abs(dirX)+ext[1]*Math.abs(dirY);
+                float perpendicularExtent=ext[0]*Math.abs(dirY)+ext[1]*Math.abs(dirX);
+                if(along+alongExtent>0f&&along-alongExtent<targetDistance
+                        &&perpendicular<=perpendicularExtent)return true;
+            }
+            return false;
         }
 
         private void updateGrenades(float dt) {
@@ -501,19 +532,27 @@ public final class MatterMotionEngine {
                 if(grenade.grenadeTimer<Math.max(0f,grenade.grenadeFuseSeconds))continue;
                 grenade.grenadeDetonated=true;
                 int rays=Math.max(1,Math.min(64,grenade.grenadeRays));
+                float rayStep=(float)(Math.PI*2d/rays);
                 for(Body target:bodies) {
-                    if(target==grenade||!target.enabled||target.inverseMass()<=0f||target.isDead())continue;
+                    if(target==grenade||!target.enabled||target.inverseMass()<=0f||target.isDead()||target.isInactive())continue;
                     float dx=target.x-grenade.x,dy=target.y-grenade.y;
+                    float[] targetExt=rotatedExtents(target);
                     float distance=(float)Math.sqrt(dx*dx+dy*dy);
                     if(distance>=grenade.grenadeRadius||distance<EPSILON)continue;
-                    float falloff=1f-distance/Math.max(1f,grenade.grenadeRadius);
-                    float impulse=grenade.grenadeIntensity*falloff;
                     float angle=(float)Math.atan2(dy,dx);
-                    // Ray count determines deterministic angular sampling resolution.
-                    float step=(float)(Math.PI*2d/rays);
-                    angle=(float)(Math.floor(angle/step+.5f)*step);
-                    target.vx+=(float)Math.cos(angle)*impulse/Math.max(.05f,target.mass);
-                    target.vy+=(float)Math.sin(angle)*impulse/Math.max(.05f,target.mass);
+                    // Newton's ray count controls the angular resolution used to
+                    // determine whether an obstacle hides a body from the blast.
+                    angle=(float)Math.floor(angle/rayStep+.5f)*rayStep;
+                    float dirX=(float)Math.cos(angle),dirY=(float)Math.sin(angle);
+                    float along=dx*dirX+dy*dirY;
+                    float perpendicular=Math.abs(dx*dirY-dy*dirX);
+                    float targetRayHalfWidth=targetExt[0]*Math.abs(dirY)+targetExt[1]*Math.abs(dirX);
+                    if(along<=0f||along>grenade.grenadeRadius||perpendicular>targetRayHalfWidth)continue;
+                    if(grenadeRayBlocked(grenade,target,dirX,dirY,along))continue;
+                    float falloff=1f-along/Math.max(1f,grenade.grenadeRadius);
+                    float impulse=grenade.grenadeIntensity*falloff/Math.max(.05f,target.mass);
+                    target.vx+=dirX*impulse;
+                    target.vy+=dirY*impulse;
                     target.wake();
                 }
             }
@@ -596,10 +635,14 @@ public final class MatterMotionEngine {
                     Contact contact = collide(a, b);
                     if (contact == null) continue;
                     a.collided = true; b.collided = true;
-                    if (a.sensor || b.sensor) {
-                        currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
-                        if(a.sensor)activateTriggerTargets(a.id,b);
-                        if(b.sensor)activateTriggerTargets(b.id,a);
+                    if (a.sensor || b.sensor || a.waterlike || b.waterlike) {
+                        if(a.sensor||b.sensor) {
+                            currentSensorPairs.add("body:" + (a.sensor ? a.id : b.id) + "\u0000" + (a.sensor ? b.id : a.id));
+                            if(a.sensor)activateTriggerTargets(a.id,b);
+                            if(b.sensor)activateTriggerTargets(b.id,a);
+                        }
+                        // Waterlike bodies use buoyancy and surface response instead
+                        // of ordinary solid-body collision impulses.
                         continue;
                     }
                     if(a.physicsType()==NEWTON_DORMANT){a.dormantAwake=true;a.wake();}
