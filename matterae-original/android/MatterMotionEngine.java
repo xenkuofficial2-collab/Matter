@@ -1133,7 +1133,7 @@ public final class MatterMotionEngine {
         if(!any)return new float[0][];
         boolean[] work=new boolean[columns*rows];
         System.arraycopy(mask,0,work,0,work.length);
-        int width=columns,height=rows,budget=Math.max(16,maxParts);
+        int width=columns,height=rows,budget=Math.max(16,Math.min(512,maxParts));
         List<MaskRect> rectangles;
         while(true) {
             rectangles=greedyMaskRectangles(work,width,height);

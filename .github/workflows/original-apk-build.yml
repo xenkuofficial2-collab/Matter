@@ -54,8 +54,14 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          # Restore the maintained native Newton sources after unpacking the baseline bundle.
+          cp .github/patch/newton-MatterMotionBridge.java matterae-original/android/MatterMotionBridge.java
+          cp .github/patch/newton-PluginsActivity.java matterae-original/android/PluginsActivity.java
+          cp .github/patch/newton-MatterMotionEngine.java matterae-original/android/MatterMotionEngine.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
+          cp .github/patch/newton-MatterMotionEngineSelfTest.java matterae-original/android/MatterMotionEngineSelfTest.java
+          cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
           cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
           echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
           # Keep the shared web-plugin request code declared once; the extracted
@@ -97,6 +103,10 @@ jobs:
           grep -F 'NEWTON_TRIGGermatic' matterae-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' matterae-original/android/MatterMotionEngine.java
           grep -F 'final boolean dockedPanels=screenWidthDp>=720' matterae-original/android/PluginsActivity.java
           grep -F 'compound collider filled a transparent hole during collision solving' matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'buildNativeTextPath(text,width,height,source)' matterae-original/android/MatterMotionBridge.java
+          grep -F 'findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())' matterae-original/android/MatterMotionBridge.java
+          grep -F 'triangle collision was replaced by its rectangular bounding box' matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'Mesh precision' matterae-original/android/PluginsActivity.java
           echo "Native Newton workspace source extraction: PASS"
 
       - name: Prepare Newton Lite plugin and validate Planck.js
@@ -683,9 +693,13 @@ jobs:
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
+          cp .github/patch/newton-MatterMotionBridge.java "$PATCH/.github/patch/"
+          cp .github/patch/newton-PluginsActivity.java "$PATCH/.github/patch/"
+          cp .github/patch/newton-MatterMotionEngine.java "$PATCH/.github/patch/"
+          cp .github/patch/newton-MatterMotionEngineSelfTest.java "$PATCH/.github/patch/"
           cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
-          # MatterAE + Newton incremental patch
+          # Newton 4 — Keyflow incremental patch
 
           Apply all included paths at the repository root. This ZIP contains only the incremental Newton workspace changes and the source-bundle files required to apply them; it is not a full application or APK.
 
@@ -705,9 +719,12 @@ jobs:
           Build integration:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
+          - .github/patch/newton-MatterMotionBridge.java, newton-PluginsActivity.java, newton-MatterMotionEngine.java and newton-MatterMotionEngineSelfTest.java
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
+          - Native text glyph-outline collision and generic custom vector-path discovery; 256px mesh precision and up to 512 compound pieces.
+          - Newton body density, initial linear/angular velocity, linear damping, preview color and hidden-but-colliding bodies.
           - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
           - Timeline bake writes position and rotation keys to target layers.

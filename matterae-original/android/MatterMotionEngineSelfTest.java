@@ -98,6 +98,49 @@ public final class MatterMotionEngineSelfTest {
         check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
         check(!holeCovered,"transparent hole was incorrectly treated as solid");
         check(islandCovered,"disconnected opaque island was lost");
+        // The imported contour must drive the solver. A body inside the transparent
+        // hole must not collide; a body touching opaque pixels must collide.
+        boolean[] ringMask=new boolean[maskW*maskH];
+        for(int y=1;y<=7;y++)for(int x=1;x<=7;x++)ringMask[y*maskW+x]=true;
+        for(int y=3;y<=5;y++)for(int x=3;x<=5;x++)ringMask[y*maskW+x]=false;
+        float[][] ringParts=MatterMotionEngine.decomposeAlphaMask(ringMask,maskW,maskH,90f,90f,128);
+        float[] ringHull={-45f,-45f,45f,-45f,45f,45f,-45f,45f};
+        MatterMotionEngine.World throughHole=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        MatterMotionEngine.Body ring=body("ring-wall",120f,100f,45f,45f,1);
+        ring.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        ring.setPolygon(ringHull,ringParts);
+        MatterMotionEngine.Body holeBody=body("hole-body",120f,100f,4f,4f,0);
+        throughHole.addBody(ring).addBody(holeBody);
+        throughHole.stepFrame(1f/60f);
+        check(!holeBody.collided && Math.abs(holeBody.x-120f)<.01f && Math.abs(holeBody.y-100f)<.01f,
+                "compound collider filled a transparent hole during collision solving");
+
+        MatterMotionEngine.World ontoSilhouette=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        MatterMotionEngine.Body secondRing=body("ring-wall-contact",120f,100f,45f,45f,1);
+        secondRing.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        secondRing.setPolygon(ringHull,ringParts);
+        MatterMotionEngine.Body silhouetteBody=body("silhouette-body",150f,100f,4f,4f,0);
+        ontoSilhouette.addBody(secondRing).addBody(silhouetteBody);
+        ontoSilhouette.stepFrame(1f/60f);
+        check(silhouetteBody.collided,
+                "compound collider did not detect contact with an opaque silhouette region");
+
+        // Shape SAT must reject a body that is inside a triangle's bounding box but
+        // outside the triangle itself. This catches accidental rectangular hitboxes.
+        MatterMotionEngine.World arbitraryShape=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        float[] actualTriangle={-30f,-30f,30f,-30f,0f,30f};
+        MatterMotionEngine.Body triangleWall=body("triangle-wall",120f,100f,30f,30f,1);
+        triangleWall.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        triangleWall.setPolygon(actualTriangle,new float[][]{actualTriangle});
+        MatterMotionEngine.Body outsideTriangle=body("outside-triangle",95f,125f,3f,3f,0);
+        arbitraryShape.addBody(triangleWall).addBody(outsideTriangle);
+        arbitraryShape.stepFrame(1f/60f);
+        check(!outsideTriangle.collided,
+                "triangle collision was replaced by its rectangular bounding box");
+
         boolean[] onePixel=new boolean[25];onePixel[12]=true;
         boolean[] expanded=MatterMotionEngine.padAlphaMask(onePixel,5,5,1,1);
         check(expanded[12]&&expanded[11]&&expanded[13]&&expanded[7]&&expanded[17],
@@ -554,7 +597,7 @@ public final class MatterMotionEngineSelfTest {
         check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
                 "pivot anchors did not remain coincident");
 
-        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints, forces, contacts, sensors and bounds)");
+        System.out.println("MatterMotionEngineSelfTest: PASS (Newton bodies, arbitrary polygon SAT, transparent-hole and opaque-silhouette collision, body types, joints, portals, contacts, forces, sensors and bounds)");
     }
 
 

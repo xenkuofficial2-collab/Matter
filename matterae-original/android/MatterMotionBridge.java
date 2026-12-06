@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Path;
+import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
@@ -13,11 +16,14 @@ import android.widget.FrameLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import java.lang.reflect.Field;
+import java.lang.reflect.Array;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -352,6 +358,11 @@ public final class MatterMotionBridge {
             }
 
             Path shapePath=buildNativeShapePath(source,sourceClass,width,height);
+            // Text layers are bodies too: use the actual glyph outlines instead of the
+            // text layer's rectangular intrinsic bounds. This also preserves counters
+            // (for example the holes in O, B, 8 and many other glyphs).
+            if(shapePath==null&&!text.trim().isEmpty())
+                shapePath=buildNativeTextPath(text,width,height,source);
             if(shapePath!=null) {
                 RectF pathBounds=new RectF();
                 shapePath.computeBounds(pathBounds,true);
@@ -397,9 +408,8 @@ public final class MatterMotionBridge {
                 Class<?> sourceClassType=Class.forName("sqNQyj4");
                 Object paths=util.getMethod("vrK4gU",sourceClassType).invoke(null,source);
                 Object fillRule=field(source,"vrK4gU");
-                if(paths instanceof List&&fillRule!=null) {
+                if(paths instanceof List&&fillRule!=null)
                     wrapper=util.getMethod("HIaYuaO",List.class,fillRule.getClass()).invoke(null,paths,fillRule);
-                }
             } else if("U1bO46f".equals(sourceClass)) {
                 wrapper=Class.forName("RWPvQzx")
                         .getMethod("vrK4gU",Class.forName("U1bO46f"),float.class,float.class)
@@ -407,12 +417,142 @@ public final class MatterMotionBridge {
             }
             Object nativePath=field(wrapper,"fzZ6OQ2f");
             if(nativePath instanceof Path) {
-                Path copy=new Path();
-                copy.set((Path)nativePath);
-                return copy;
+                Path copy=new Path();copy.set((Path)nativePath);return copy;
             }
+            Path wrapped=findEmbeddedPath(wrapper,0,new IdentityHashMap<Object,Boolean>());
+            if(wrapped!=null)return wrapped;
         } catch(Throwable ignored) {}
+        // Keyflaw's internal source classes can differ between shape tools and app
+        // versions. Inspect the actual source object graph for Path objects and
+        // path-producing accessors instead of silently treating unknown vectors as
+        // their rectangular layer bounds.
+        return findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>());
+    }
+
+    private static Path findEmbeddedPath(Object value,int depth,IdentityHashMap<Object,Boolean> visited) {
+        if(value==null||depth>5)return null;
+        if(value instanceof Path) {
+            Path copy=new Path();copy.set((Path)value);return copy;
+        }
+        Class<?> type=value.getClass();
+        if(type.isPrimitive()||type.isEnum()||value instanceof Number||value instanceof CharSequence
+                ||value instanceof Boolean||value instanceof Character||value instanceof Class
+                ||value instanceof android.graphics.Bitmap
+                ||type.getName().startsWith("android.content.")
+                ||type.getName().startsWith("android.view."))return null;
+        if(visited.put(value,Boolean.TRUE)!=null)return null;
+
+        if(value instanceof Iterable) {
+            Path combined=null;int count=0;
+            for(Object item:(Iterable<?>)value) {
+                if(count++>=128)break;
+                Path found=findEmbeddedPath(item,depth+1,visited);
+                if(found!=null){if(combined==null)combined=new Path();combined.addPath(found);}
+            }
+            if(combined!=null)return combined;
+        }
+        if(type.isArray()&&!type.getComponentType().isPrimitive()) {
+            Path combined=null;int count=Math.min(128,Array.getLength(value));
+            for(int i=0;i<count;i++) {
+                Path found=findEmbeddedPath(Array.get(value,i),depth+1,visited);
+                if(found!=null){if(combined==null)combined=new Path();combined.addPath(found);}
+            }
+            if(combined!=null)return combined;
+        }
+
+        String[] pathMethods={"getPath","getShapePath","getOutline","getNativePath","toPath","path"};
+        for(String methodName:pathMethods) {
+            try {
+                Method method=type.getMethod(methodName);
+                if(method.getParameterTypes().length!=0||Modifier.isStatic(method.getModifiers()))continue;
+                Object nested=method.invoke(value);
+                Path found=findEmbeddedPath(nested,depth+1,visited);
+                if(found!=null)return found;
+            } catch(Throwable ignored) {}
+        }
+
+        int inspected=0;
+        for(Class<?> cls=type;cls!=null&&cls!=Object.class&&inspected<64;cls=cls.getSuperclass()) {
+            Field[] fields;
+            try{fields=cls.getDeclaredFields();}catch(Throwable ignored){continue;}
+            for(Field field:fields) {
+                if(inspected++>=64)break;
+                if(Modifier.isStatic(field.getModifiers())||field.getType().isPrimitive())continue;
+                String fieldName=field.getName().toLowerCase(java.util.Locale.US);
+                if(fieldName.contains("context")||fieldName.contains("listener")||fieldName.contains("callback")
+                        ||fieldName.contains("bitmap")||fieldName.contains("drawable"))continue;
+                try {
+                    field.setAccessible(true);
+                    Object nested=field.get(value);
+                    Path found=findEmbeddedPath(nested,depth+1,visited);
+                    if(found!=null)return found;
+                } catch(Throwable ignored) {}
+            }
+        }
         return null;
+    }
+
+    private static Typeface findNativeTextTypeface(Object source) {
+        if(source==null)return Typeface.create("sans-serif",Typeface.NORMAL);
+        IdentityHashMap<Object,Boolean> seen=new IdentityHashMap<>();
+        List<Object> pending=new ArrayList<>();pending.add(source);
+        int visited=0;
+        while(!pending.isEmpty()&&visited++<96) {
+            Object current=pending.remove(pending.size()-1);
+            if(current==null||seen.put(current,Boolean.TRUE)!=null)continue;
+            if(current instanceof Typeface)return (Typeface)current;
+            Class<?> cls=current.getClass();
+            if(cls==String.class) {
+                String name=(String)current;
+                if(name.toLowerCase(java.util.Locale.US).contains("font"))
+                    return Typeface.create(name,Typeface.NORMAL);
+                continue;
+            }
+            if(cls.isPrimitive()||current instanceof Number||current instanceof Boolean
+                    ||current instanceof CharSequence||cls.isEnum()||cls.getName().startsWith("android."))continue;
+            for(Class<?> c=cls;c!=null&&c!=Object.class;c=c.getSuperclass()) {
+                Field[] fields;
+                try{fields=c.getDeclaredFields();}catch(Throwable ignored){continue;}
+                for(Field field:fields) {
+                    if(Modifier.isStatic(field.getModifiers())||field.getType().isPrimitive())continue;
+                    String n=field.getName().toLowerCase(java.util.Locale.US);
+                    if(!n.contains("font")&&!n.contains("typeface")&&!n.contains("textstyle"))continue;
+                    try {
+                        field.setAccessible(true);
+                        Object candidate=field.get(current);
+                        if(candidate instanceof Typeface)return (Typeface)candidate;
+                        if(candidate instanceof String&&!((String)candidate).trim().isEmpty())
+                            return Typeface.create((String)candidate,Typeface.NORMAL);
+                        if(candidate!=null)pending.add(candidate);
+                    } catch(Throwable ignored) {}
+                }
+            }
+        }
+        return Typeface.create("sans-serif",Typeface.NORMAL);
+    }
+
+    private static Path buildNativeTextPath(String text,float targetWidth,float targetHeight,Object source) {
+        if(text==null||text.trim().isEmpty()||targetWidth<=1f||targetHeight<=1f)return null;
+        Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setTypeface(findNativeTextTypeface(source));
+        paint.setTextSize(1000f);
+        Paint.FontMetrics metrics=paint.getFontMetrics();
+        String normalized=text.replace("\r\n","\n").replace('\r','\n');
+        String[] lines=normalized.split("\n",-1);
+        float lineAdvance=Math.max(1f,(metrics.descent-metrics.ascent+metrics.leading)*1.12f);
+        Path outline=new Path();
+        float baseline=-metrics.ascent;
+        for(String line:lines) {
+            if(!line.isEmpty())paint.getTextPath(line,0,line.length,0f,baseline,outline);
+            baseline+=lineAdvance;
+        }
+        RectF bounds=new RectF();outline.computeBounds(bounds,true);
+        if(bounds.width()<.01f||bounds.height()<.01f)return null;
+        Matrix fit=new Matrix();
+        fit.setRectToRect(bounds,new RectF(0f,0f,targetWidth,targetHeight),Matrix.ScaleToFit.CENTER);
+        outline.transform(fit);
+        outline.setFillType(Path.FillType.WINDING);
+        return outline;
     }
 
     private static int readNativeFillColor(Object source) {

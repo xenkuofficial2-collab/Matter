@@ -51,14 +51,15 @@ public final class PluginsActivity extends Activity {
     private SeekBar layerWeightControl, layerBounceControl, layerAirControl, layerFrictionControl;
     private SeekBar layerPaddingControl, layerRoundingControl, layerSimplifyControl;
     private SeekBar animatorStrengthControl, animatorSpeedControl;
-    private Spinner layerHitboxControl, layerModeControl, layerGroupControl;
+    private Spinner layerHitboxControl, layerModeControl, layerGroupControl, layerColorControl;
     private Spinner layerNewtonTypeControl, layerTriggerSensorControl, layerTriggerLoopControl;
     private Spinner layerMagnetismTypeControl, layerNewtonCollisionGroupControl;
     private SeekBar layerNewtonGravityControl, layerAngularDampingControl, layerAematicTensionControl, layerAematicDampingControl;
+    private SeekBar layerVelocityXControl,layerVelocityYControl,layerAngularVelocityControl;
     private SeekBar layerMagnetismIntensityControl, layerMagnetismDistanceControl;
     private SeekBar layerWaterDensityControl, layerWaterDragControl, layerWaterLiftControl;
     private SeekBar layerGrenadeFuseControl, layerGrenadeRadiusControl, layerGrenadeIntensityControl, layerGrenadeRaysControl;
-    private CheckBox layerFixedRotationControl, layerExportContactsControl, layerTeleportableControl;
+    private CheckBox layerFixedRotationControl, layerExportContactsControl, layerTeleportableControl,layerHiddenControl;
     private CheckBox layerAcceptsMagnetismControl, layerWaterlikeControl, layerGrenadeEnabledControl;
     private CheckBox[] layerNewtonCollideWithControls=new CheckBox[5];
     private LinearLayout solverSubstepsControl, timeDividerControl, collisionToleranceControl;
@@ -77,6 +78,22 @@ public final class PluginsActivity extends Activity {
         c.startActivity(i);
     }
     private int dp(float n) { return (int)(n * getResources().getDisplayMetrics().density + .5f); }
+
+    private static int[] newtonBodyColors() {
+        return new int[]{0xffa46bca,0xff4f86d8,0xff36b7c8,0xff4fa879,
+                0xffe6c14d,0xffe78d42,0xffd95858,0xfff1f3f7};
+    }
+    private static int nearestNewtonColor(int color) {
+        int[] palette=newtonBodyColors();long best=Long.MAX_VALUE;int selected=0;
+        for(int i=0;i<palette.length;i++) {
+            int a=palette[i],dr=((a>>16)&255)-((color>>16)&255);
+            int dg=((a>>8)&255)-((color>>8)&255),db=(a&255)-(color&255);
+            long distance=(long)dr*dr+(long)dg*dg+(long)db*db;
+            if(distance<best){best=distance;selected=i;}
+        }
+        return selected;
+    }
+
     private TextView label(String s, int size, int color) {
         TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color); return v;
     }
@@ -199,7 +216,12 @@ public final class PluginsActivity extends Activity {
         body.hitboxType=Math.max(0,Math.min(4,p.getInt(key+"hitboxType",body.hitboxType)));
         body.hitboxPadding=Math.max(-50f,Math.min(50f,p.getFloat(key+"hitboxPadding",body.hitboxPadding)));
         body.cornerRounding=Math.max(0f,Math.min(30f,p.getFloat(key+"cornerRounding",body.cornerRounding)));
-        body.colliderDetail=Math.max(32,Math.min(128,p.getInt(key+"colliderDetail",body.colliderDetail)));
+        body.colliderDetail=Math.max(32,Math.min(256,p.getInt(key+"colliderDetail",body.colliderDetail)));
+        body.vx=p.getFloat(key+"velocityX",body.vx);
+        body.vy=p.getFloat(key+"velocityY",body.vy);
+        body.angularVelocity=p.getFloat(key+"angularVelocity",body.angularVelocity);
+        body.fillColor=p.getInt(key+"fillColor",body.fillColor);
+        body.hidden=p.getBoolean(key+"hidden",body.hidden);
         body.sensor=p.getBoolean(key+"sensor",body.sensor);
         body.animatorMask=p.getInt(key+"animatorMask",body.animatorMask);
         body.animatorAmplitude=p.getFloat(key+"animatorAmplitude",body.animatorAmplitude);
@@ -232,6 +254,9 @@ public final class PluginsActivity extends Activity {
                 .putInt(key+"group",body.group).putInt(key+"hitboxType",body.hitboxType)
                 .putFloat(key+"hitboxPadding",body.hitboxPadding).putFloat(key+"cornerRounding",body.cornerRounding)
                 .putInt(key+"colliderDetail",body.colliderDetail)
+                .putFloat(key+"velocityX",body.vx).putFloat(key+"velocityY",body.vy)
+                .putFloat(key+"angularVelocity",body.angularVelocity).putInt(key+"fillColor",body.fillColor)
+                .putBoolean(key+"hidden",body.hidden)
                 .putBoolean(key+"sensor",body.sensor).putInt(key+"animatorMask",body.animatorMask)
                 .putFloat(key+"animatorAmplitude",body.animatorAmplitude)
                 .putFloat(key+"animatorFrequency",body.animatorFrequency)
@@ -638,11 +663,11 @@ public final class PluginsActivity extends Activity {
         layerSettingsSummary=label("Select a layer row or a shape in the preview to edit its physics.",12,0xffb8c3d1);
         inspector.addView(layerSettingsSummary);
         LinearLayout layerPhysicalRow=new LinearLayout(this);layerPhysicalRow.setOrientation(0);
-        layerWeightControl=layerPropertySlider(layerPhysicalRow,"Weight",400,100,n->updateSelectedBody(body->body.weight=Math.max(.1f,n/100f)));
+        layerWeightControl=layerPropertySlider(layerPhysicalRow,"Density",400,100,n->updateSelectedBody(body->body.weight=Math.max(.1f,n/100f)));
         layerBounceControl=layerPropertySlider(layerPhysicalRow,"Bounciness",100,100,n->updateSelectedBody(body->body.bounciness=n/100f));
         spaceButtons(layerPhysicalRow);inspector.addView(layerPhysicalRow);
         LinearLayout layerAirRow=new LinearLayout(this);layerAirRow.setOrientation(0);
-        layerAirControl=layerPropertySlider(layerAirRow,"Air resistance",250,0,n->updateSelectedBody(body->body.airResistance=n/1000f));
+        layerAirControl=layerPropertySlider(layerAirRow,"Linear damping",200,0,n->updateSelectedBody(body->body.airResistance=n/100f));
         layerFrictionControl=layerPropertySlider(layerAirRow,"Friction",100,100,n->updateSelectedBody(body->body.frictionFactor=n/100f));
         spaceButtons(layerAirRow);inspector.addView(layerAirRow);
         Spinner hitboxSpinner=new Spinner(this);layerHitboxControl=hitboxSpinner;
@@ -672,8 +697,8 @@ public final class PluginsActivity extends Activity {
         });
         spaceButtons(paddingRow);colliderAdvanced.addView(paddingRow);
         LinearLayout simplifyRow=new LinearLayout(this);simplifyRow.setOrientation(0);
-        layerSimplifyControl=layerPropertySlider(simplifyRow,"Simplification",100,25,n->{
-            updateSelectedBody(body->body.colliderDetail=128-Math.round(n*.96f));
+        layerSimplifyControl=layerPropertySlider(simplifyRow,"Mesh precision",100,32,n->{
+            updateSelectedBody(body->body.colliderDetail=32+Math.round(n*2.24f));
             if(world!=null)world.rebuildSelectedHitbox();
         });
         spaceButtons(simplifyRow);colliderAdvanced.addView(simplifyRow);
@@ -745,6 +770,38 @@ public final class PluginsActivity extends Activity {
         layerAngularDampingControl=layerPropertySlider(newtonRowA,"Angular damping",100,0,
             n->updateSelectedBody(body->body.angularDamping=n/100f));
         spaceButtons(newtonRowA);newtonPanel.addView(newtonRowA);
+        TextView initialMotionTitle=label("INITIAL VELOCITY  ·  LINEAR / ANGULAR",10,0xffc99f8e);
+        initialMotionTitle.setTypeface(null,1);initialMotionTitle.setPadding(dp(3),dp(8),dp(3),dp(3));
+        newtonPanel.addView(initialMotionTitle);
+        LinearLayout velocityRow=new LinearLayout(this);velocityRow.setOrientation(0);
+        layerVelocityXControl=layerPropertySlider(velocityRow,"Velocity X",3000,1500,
+                n->updateSelectedBody(body->body.vx=n-1500f));
+        layerVelocityYControl=layerPropertySlider(velocityRow,"Velocity Y",3000,1500,
+                n->updateSelectedBody(body->body.vy=n-1500f));
+        spaceButtons(velocityRow);newtonPanel.addView(velocityRow);
+        LinearLayout angularVelocityRow=new LinearLayout(this);angularVelocityRow.setOrientation(0);
+        layerAngularVelocityControl=layerPropertySlider(angularVelocityRow,"Angular velocity (rad/s)",240,120,
+                n->updateSelectedBody(body->body.angularVelocity=(n-120)/20f));
+        spaceButtons(angularVelocityRow);newtonPanel.addView(angularVelocityRow);
+        TextView colorTitle=label("PREVIEW COLOR",10,0xffc99f8e);
+        colorTitle.setTypeface(null,1);colorTitle.setPadding(dp(3),dp(8),dp(3),dp(3));
+        newtonPanel.addView(colorTitle);
+        layerColorControl=new Spinner(this);
+        layerColorControl.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Violet","Blue","Cyan","Green","Yellow","Orange","Red","White"}));
+        layerColorControl.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onNothingSelected(android.widget.AdapterView<?> a){}
+            public void onItemSelected(android.widget.AdapterView<?> a,View v,int p,long id){
+                if(!syncingLayerControls&&world!=null&&world.selected>=0)
+                    updateSelectedBody(body->body.fillColor=newtonBodyColors()[Math.max(0,Math.min(7,p))]);
+            }
+        });
+        newtonPanel.addView(layerColorControl,new LinearLayout.LayoutParams(-1,dp(38)));
+        layerHiddenControl=worldCheck("Hide body in Newton preview (still collides)",false,(button,value)->{
+            if(!syncingLayerControls)updateSelectedBody(body->body.hidden=value);
+        });
+        newtonPanel.addView(layerHiddenControl);
+
         LinearLayout newtonRowB=new LinearLayout(this);newtonRowB.setOrientation(0);
         layerAematicTensionControl=layerPropertySlider(newtonRowB,"AEmatic tension",200,130,
             n->updateSelectedBody(body->body.aematicTension=n/100f));
@@ -1226,6 +1283,11 @@ public final class PluginsActivity extends Activity {
                 if(layerAematicTensionControl!=null)layerAematicTensionControl.setEnabled(false);
                 if(layerAematicDampingControl!=null)layerAematicDampingControl.setEnabled(false);
                 if(layerFixedRotationControl!=null)layerFixedRotationControl.setEnabled(false);
+                if(layerVelocityXControl!=null)layerVelocityXControl.setEnabled(false);
+                if(layerVelocityYControl!=null)layerVelocityYControl.setEnabled(false);
+                if(layerAngularVelocityControl!=null)layerAngularVelocityControl.setEnabled(false);
+                if(layerColorControl!=null)layerColorControl.setEnabled(false);
+                if(layerHiddenControl!=null)layerHiddenControl.setEnabled(false);
                 if(layerExportContactsControl!=null)layerExportContactsControl.setEnabled(false);
                 if(layerTeleportableControl!=null)layerTeleportableControl.setEnabled(false);
                 if(layerTriggerSensorControl!=null)layerTriggerSensorControl.setEnabled(false);
@@ -1257,11 +1319,11 @@ public final class PluginsActivity extends Activity {
             layerSettingsSummary.setText(body.targetLayerName+"  ·  "+roleLabel+"  ·  "+colliderInfo);
             layerWeightControl.setEnabled(true);layerWeightControl.setProgress(Math.max(10,Math.min(400,Math.round(body.weight*100f))));
             layerBounceControl.setEnabled(true);layerBounceControl.setProgress(Math.max(0,Math.min(100,Math.round(body.bounciness*100f))));
-            layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(250,Math.round(body.airResistance*1000f))));
+            layerAirControl.setEnabled(true);layerAirControl.setProgress(Math.max(0,Math.min(200,Math.round(body.airResistance*100f))));
             layerFrictionControl.setEnabled(true);layerFrictionControl.setProgress(Math.max(0,Math.min(100,Math.round(body.frictionFactor*100f))));
             layerPaddingControl.setEnabled(true);layerPaddingControl.setProgress(Math.max(0,Math.min(100,Math.round(body.hitboxPadding+50f))));
             layerRoundingControl.setEnabled(true);layerRoundingControl.setProgress(Math.max(0,Math.min(30,Math.round(body.cornerRounding))));
-            layerSimplifyControl.setEnabled(true);layerSimplifyControl.setProgress(Math.max(0,Math.min(100,Math.round((128-body.colliderDetail)/.96f))));
+            layerSimplifyControl.setEnabled(true);layerSimplifyControl.setProgress(Math.max(0,Math.min(100,Math.round((body.colliderDetail-32)/2.24f))));
             animatorStrengthControl.setEnabled(true);animatorStrengthControl.setProgress(Math.max(0,Math.min(200,Math.round(body.animatorAmplitude*100f))));
             animatorSpeedControl.setEnabled(true);animatorSpeedControl.setProgress(Math.max(10,Math.min(300,Math.round(body.animatorFrequency*100f))));
             layerHitboxControl.setEnabled(true);layerHitboxControl.setSelection(Math.max(0,Math.min(4,body.hitboxType)));
@@ -1279,6 +1341,12 @@ public final class PluginsActivity extends Activity {
             if(layerAngularDampingControl!=null){layerAngularDampingControl.setEnabled(true);layerAngularDampingControl.setProgress(Math.max(0,Math.min(100,Math.round(body.angularDamping*100f))));}
             if(layerAematicTensionControl!=null){layerAematicTensionControl.setEnabled(true);layerAematicTensionControl.setProgress(Math.max(0,Math.min(200,Math.round(body.aematicTension*100f))));}
             if(layerAematicDampingControl!=null){layerAematicDampingControl.setEnabled(true);layerAematicDampingControl.setProgress(Math.max(0,Math.min(200,Math.round(body.aematicDamping*100f))));}
+            if(layerVelocityXControl!=null){layerVelocityXControl.setEnabled(true);layerVelocityXControl.setProgress(Math.max(0,Math.min(3000,Math.round(body.vx+1500f))));}
+            if(layerVelocityYControl!=null){layerVelocityYControl.setEnabled(true);layerVelocityYControl.setProgress(Math.max(0,Math.min(3000,Math.round(body.vy+1500f))));}
+            if(layerAngularVelocityControl!=null){layerAngularVelocityControl.setEnabled(true);layerAngularVelocityControl.setProgress(Math.max(0,Math.min(240,Math.round(body.angularVelocity*20f+120f))));}
+            if(layerColorControl!=null){layerColorControl.setEnabled(true);layerColorControl.setSelection(nearestNewtonColor(body.fillColor));}
+            if(layerHiddenControl!=null){layerHiddenControl.setEnabled(true);layerHiddenControl.setChecked(body.hidden);}
+
             if(layerFixedRotationControl!=null){layerFixedRotationControl.setEnabled(true);layerFixedRotationControl.setChecked(body.fixedRotation);}
             if(layerExportContactsControl!=null){layerExportContactsControl.setEnabled(true);layerExportContactsControl.setChecked(body.exportContacts);}
             if(layerTeleportableControl!=null){layerTeleportableControl.setEnabled(true);layerTeleportableControl.setChecked(body.teleportable);}
@@ -1550,6 +1618,7 @@ public final class PluginsActivity extends Activity {
         boolean fixedRotation,exportContacts,teleportable,dormantAwake,triggerActive;
         boolean acceptsMagnetism=true,waterlike,grenadeEnabled;
         int colliderDetail=104;
+        boolean hidden;
         boolean alphaSilhouette;
         int alphaPieceCount;
         // Offset between Keyflaw's native top-left/anchor translation and the
@@ -1587,7 +1656,7 @@ public final class PluginsActivity extends Activity {
             b.fixedRotation=fixedRotation;b.exportContacts=exportContacts;b.teleportable=teleportable;
             b.dormantAwake=dormantAwake;b.triggerActive=triggerActive;
             b.hitboxPadding=hitboxPadding;b.cornerRounding=cornerRounding;b.colliderDetail=colliderDetail;
-            b.alphaSilhouette=alphaSilhouette;b.alphaPieceCount=alphaPieceCount;
+            b.alphaSilhouette=alphaSilhouette;b.alphaPieceCount=alphaPieceCount;b.hidden=hidden;
             b.nativeOffsetX=nativeOffsetX;b.nativeOffsetY=nativeOffsetY;
             b.nativeX=nativeX;b.nativeY=nativeY;b.nativeWidth=nativeWidth;b.nativeHeight=nativeHeight;
             b.nativeScaleX=nativeScaleX;b.nativeScaleY=nativeScaleY;b.nativeAnchorX=nativeAnchorX;b.nativeAnchorY=nativeAnchorY;
@@ -1859,7 +1928,7 @@ public final class PluginsActivity extends Activity {
             if(path==null)return new float[][]{fallback};
             RectF bounds=new RectF();path.computeBounds(bounds,true);
             if(bounds.width()<=.01f||bounds.height()<=.01f)return new float[][]{fallback};
-            int detail=Math.max(32,Math.min(128,body.colliderDetail));
+            int detail=Math.max(32,Math.min(256,body.colliderDetail));
             Bitmap bitmap=null;
             try {
                 bitmap=Bitmap.createBitmap(detail,detail,Bitmap.Config.ARGB_8888);
@@ -1890,7 +1959,7 @@ public final class PluginsActivity extends Activity {
                 if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
                 return new float[][]{fallback};
             }
-            int detail=Math.max(32,Math.min(128,body.colliderDetail));
+            int detail=Math.max(32,Math.min(256,body.colliderDetail));
             int gridW=Math.max(1,Math.min(detail,bitmap.getWidth()));
             int gridH=Math.max(1,Math.min(detail,bitmap.getHeight()));
             boolean[] mask=new boolean[gridW*gridH];
@@ -1921,7 +1990,7 @@ public final class PluginsActivity extends Activity {
                 if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
                 return new float[][]{fallback};
             }
-            float[][] parts=MatterMotionEngine.decomposeAlphaMask(mask,gridW,gridH,targetWidth,targetHeight,160);
+            float[][] parts=MatterMotionEngine.decomposeAlphaMask(mask,gridW,gridH,targetWidth,targetHeight,512);
             if(parts==null||parts.length==0){
                 if(markAlpha){body.alphaSilhouette=false;body.alphaPieceCount=0;}
                 return new float[][]{fallback};
@@ -2224,7 +2293,7 @@ public final class PluginsActivity extends Activity {
             }
             for(int i=0;i<bodies.size();i++) {
                 Body b=bodies.get(i);
-                if(!layerActiveAt(b,previewTimeMs))continue;
+                if(!layerActiveAt(b,previewTimeMs)||b.hidden)continue;
                 float cx=fitLeft+b.x*fitScale,cy=fitTop+b.y*fitScale;
                 float hw=b.halfW*fitScale,hh=b.halfH*fitScale;
                 RectF rect=scratchRect;
