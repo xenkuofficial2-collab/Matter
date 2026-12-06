@@ -78,8 +78,20 @@ jobs:
           node plugins/newton-lite/tests/smoke-test.cjs
           mkdir -p dist/newton-lite
           cp plugins/newton-lite/manifest.json plugins/newton-lite/index.html plugins/newton-lite/planck.min.js plugins/newton-lite/PLANCK-LICENSE.txt dist/newton-lite/
-          (cd dist/newton-lite && zip -q -9 -r ../Newton-Lite-plugin.zip .)
+          (cd dist/newton-lite && zip -q -9 ../Newton-Lite-plugin.zip manifest.json index.html planck.min.js PLANCK-LICENSE.txt)
           test -s dist/Newton-Lite-plugin.zip
+          python3 - <<'PY'
+          import zipfile
+          path = "dist/Newton-Lite-plugin.zip"
+          with zipfile.ZipFile(path) as archive:
+              names = set(archive.namelist())
+              required = {"manifest.json", "index.html", "planck.min.js", "PLANCK-LICENSE.txt"}
+              if not required.issubset(names):
+                  raise SystemExit("Newton Lite ZIP is missing a required root file")
+              if any(name.startswith("./") or name.startswith("/") or ".." in name.split("/") for name in names):
+                  raise SystemExit("Newton Lite ZIP contains a non-root or unsafe entry")
+          print("Newton Lite root-manifest ZIP structure: PASS")
+          PY
           sha256sum dist/Newton-Lite-plugin.zip
 
       - name: Reassemble recovered APK entries for decoding
