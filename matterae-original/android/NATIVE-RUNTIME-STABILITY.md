@@ -1,41 +1,41 @@
-# Native runtime stabilization — 2026-12-06
+# Newton runtime, geometry and workspace status — 2026-12-06
 
-This incremental patch keeps the Box2D/Poly2Tri backend on Keyflow's existing simulation path and corrects the native session generator.
+Newton is a single built-in Keyflow physics workspace. The old bundled Planck.js “Newton Lite” web extension is removed; it is no longer installed, shown or published as a second product. Existing unrelated user-installed tools are left alone.
 
-## Included runtime changes
+## Workspace
 
-- Avoid redundant enabled-state calls that wake sleeping bodies.
-- Bound preview catch-up work and native substep counts.
-- Use Mesh Precision for contour sampling and reject non-finite, excessive or degenerate mesh input before native fixture creation.
-- Combine body restitution with the global Bounce setting and lower the default material bounce while retaining the intentionally springy preset.
-- Dispatch native status updates on the UI thread and close native worlds created for frame preview and bake in cleanup paths.
-- Add an idempotent generator-side declaration for the native enabled-state cache, with a hard check that exactly one declaration exists.
+The phone navigation is split into six separate pages:
+- **VIEW** — composition preview and hitbox overlay
+- **BODIES** — project layer/body list and playback controls
+- **BODY PROPS** — selected body's collider, material, motion and Newton-specific properties
+- **JOINTS** — joints and constraints
+- **WORLD** — global gravity, friction, bounce, solver and boundary settings
+- **EXPORT** — apply/undo standard editable position and rotation keyframes
 
-## Workspace layout
+The viewport is not a second plugin. It is the preview for this one Newton workspace.
 
-The compact phone workspace now separates the layer list from the inspector:
-- **BODIES** — layer/body selection and playback controls.
-- **BODY PROPS** — selected-body properties, geometry and motion settings.
-- **JOINTS** — joint tools and properties.
-- **WORLD** — global simulation controls.
-- **BAKE** — output and timeline bake controls.
+## Shape and placement corrections
 
-This avoids cramming layer management and the full body inspector into one long page. The existing wide docked workspace continues to use the corresponding panels.
+- Source paths are fitted without forcing their aspect ratio to the layer's rectangular bounds. Preview paths and contour collision use a uniform scale.
+- Text contours are force-closed before polygon sampling. Counters in glyphs continue through the fill-path pipeline. The bridge no longer generates the same text fallback outline twice.
+- Keyflow Position is treated as the layer anchor-point position. The plugin now converts from that anchor to the rendered visual centre once; it does not add the anchor's pixel offset a second time. The rotated anchor offset is updated as the body rotates.
+- Native contour inputs still pass finite-value, vertex-count, triangle and fixture guards before Box2D is used.
 
-## Verification status
+## Settings
 
-Clean-source patch generation passed. The generated output contains exactly one native enabled-state cache declaration, and the updated tab mapping plus separate Body Props page were checked in the generated source.
+- Bounce, friction, air resistance and global gravity-scale changes now invalidate the cached live world. Box2D material values are recreated before the next preview step.
+- Per-body gravity scale remains signed, so a negative value can oppose the world gravity vector.
+- Settings not represented by Box2D's solver—separate static-friction threshold, custom sleep threshold, collision tolerance and point-contact roughness—route the scene to the compatibility solver rather than being silently ignored.
+- The UI reports whether the current scene is using the native contour solver or the compatibility solver.
 
-The prior CI run passed native C++ compilation and the Java physics regression suite but failed the app Java compile because the generated session referenced a missing enabled-state cache field. The generator now explicitly inserts and validates that field. The next workflow must still prove the full Java/native app compile, APK signing and verification.
+## Preview and timeline export throughput
 
-CI does not test real Android 12 playback, long bake duration, memory pressure, or editor interactions on-device. Do not treat these as verified until the APK is exercised on the phone.
+- Native preview and timeline simulation use a bounded number of fixed substeps.
+- A bulk JNI call advances the requested substeps and returns all body states in one snapshot instead of making one state call per body.
+- The native body-ID order is cached for a simulation session and cleared with that session.
 
-## Bake and preview throughput pass
+## Verification boundary
 
-The native route now batches simulation stepping and state transfer:
-- Java computes the same bounded substep count as before, then passes it with the cached native body IDs through one JNI call.
-- Native C++ executes each solver substep and packs all requested position, rotation, linear/angular velocity and awake states into one float array.
-- Java updates its cached body references from that array. It no longer allocates one seven-float array and crosses JNI once per body for every frame.
-- The ID-to-body order is created once per simulation session and is cleared on close/failure.
+The native C++ tests and Android source/APK build must pass in GitHub Actions before a release is accepted. These checks do not prove exact source rendering, every Keyflow text font, every custom shape class, runtime performance, Android 12 stability or feature parity with Motion Boutique's Newton. Those items still require device-level checks and targeted implementation.
 
-This reduces JNI transition and allocation overhead as body count and bake frame count grow. The change does not skip output frames, reduce solver iterations or change requested substep quality. Actual bake-time improvement still needs a phone-side benchmark with a representative project.
+This is an independent SDK-free Newton-style backend using Box2D and Poly2Tri. It is not Motion Boutique's proprietary Newton source or binary.
