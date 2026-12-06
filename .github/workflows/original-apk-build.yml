@@ -76,10 +76,10 @@ jobs:
           source = "".join(lines)
           # Name the native workspace for Newton rather than the host project.
           replacements = (
-              ('TextView name=label("Newton",22', 'TextView name=label("Newton 4",22'),
-              ('toggle.setText("Newton engine enabled")', 'toggle.setText("Newton 4 engine enabled")'),
-              ('action("Open Newton  ›",this::physics)', 'action("Open Newton 4  ›",this::physics)'),
-              ('ID  matter-motion     HOST API  1.0', 'ID  newton-4     HOST API  1.0'),
+              ('TextView name=label("Newton",22', 'TextView name=label("Newton",22'),
+              ('toggle.setText("Newton engine enabled")', 'toggle.setText("Newton engine enabled")'),
+              ('action("Open Newton  ›",this::physics)', 'action("Open Newton  ›",this::physics)'),
+              ('ID  matter-motion     HOST API  1.0', 'ID  newton     HOST API  1.0'),
           )
           for old, new in replacements:
               if source.count(old) != 1:
