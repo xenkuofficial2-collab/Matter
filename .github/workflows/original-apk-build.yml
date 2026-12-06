@@ -8,6 +8,7 @@ on:
       - "matterae-original/**"
       - ".github/patch/**"
       - ".github/workflows/original-apk-build.yml"
+      - "native-newton-source.tar.xz.b64"
 
 permissions:
   contents: read
@@ -37,7 +38,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018"
           curl -fL --retry 3 \
             https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
             -o "$RUNNER_TEMP/apktool.jar"
@@ -177,11 +178,74 @@ jobs:
           echo "Recovered input size: $(stat -c%s dist/recovered-input.apk) bytes"
           sha256sum dist/recovered-input.apk
 
+      - name: Build SDK-free native physics backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work dist/native-libs/arm64-v8a
+          base64 --decode native-newton-source.tar.xz.b64 > work/native-newton-source.tar.xz
+          echo "9d7c461714bcf5a85c708e95579cc4897899213fd73ba53ef91499e3e0f96219  work/native-newton-source.tar.xz" | sha256sum -c -
+          xz -t work/native-newton-source.tar.xz
+          tar -xJf work/native-newton-source.tar.xz -C "$GITHUB_WORKSPACE"
+
+          # Fix distance-joint fields for the pinned Box2D 2.4.0 API.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("native-newton/src/newton_engine.cpp")
+          source = p.read_text(encoding="utf-8")
+          old = """    definition.frequencyHz = std::max(0.0f, frequencyHz);
+              definition.dampingRatio = std::max(0.0f, std::min(1.0f, dampingRatio));"""
+          new = """    const float springFrequency = std::max(0.0f, frequencyHz);
+              const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));
+              b2LinearStiffness(definition.stiffness, definition.damping,
+                                springFrequency, springDamping, a->second, b->second);"""
+          if old in source:
+              source = source.replace(old, new, 1)
+          elif "b2LinearStiffness(definition.stiffness" not in source:
+              raise SystemExit("Box2D 2.4.0 distance-joint compatibility patch anchor not found")
+          p.write_text(source, encoding="utf-8")
+          cmake = Path("native-newton/CMakeLists.txt")
+          config = cmake.read_text(encoding="utf-8")
+          if "set(CMAKE_POSITION_INDEPENDENT_CODE ON)" not in config:
+              config = config.replace("set(CMAKE_CXX_EXTENSIONS OFF)\n",
+                                      "set(CMAKE_CXX_EXTENSIONS OFF)\nset(CMAKE_POSITION_INDEPENDENT_CODE ON)\n", 1)
+          cmake.write_text(config, encoding="utf-8")
+          PY
+
+          cmake -S native-newton -B work/native-host \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/work/native-deps"
+          cmake --build work/native-host --parallel 2
+          ctest --test-dir work/native-host --output-on-failure
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -s "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S native-newton -B work/native-android \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/work/native-deps" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build work/native-android --target keyflow_newton --parallel 2
+          test -s work/native-android/libkeyflow_newton.so
+          file work/native-android/libkeyflow_newton.so | grep -E 'ARM aarch64|ELF 64-bit.*ARM'
+          cp work/native-android/libkeyflow_newton.so dist/native-libs/arm64-v8a/libkeyflow_newton.so
+
+          mkdir -p native-newton/licenses
+          cp work/native-deps/box2d-src/LICENSE native-newton/licenses/BOX2D-LICENSE.txt
+          cp work/native-deps/poly2tri-src/LICENSE native-newton/licenses/POLY2TRI-LICENSE.txt
+          sha256sum dist/native-libs/arm64-v8a/libkeyflow_newton.so
+          echo "Host native tests and Android arm64 shared-library build: PASS"
+
       - name: Decode, change application ID, and rebuild the original app
         shell: bash
         run: |
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
+          mkdir -p work/keyflaw-decoded/lib/arm64-v8a
+          cp dist/native-libs/arm64-v8a/libkeyflow_newton.so work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
+          sha256sum work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
 
           # Change the Android application ID without renaming DEX classes.
           # Implementation classes stay under com.ryn.keyflaw; only package-bound
@@ -468,7 +532,7 @@ jobs:
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -476,6 +540,7 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/NativeNewtonBridge;'
 
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
@@ -483,6 +548,8 @@ jobs:
           mkdir -p work/keyflaw-decoded/assets
           cp dist/Newton-Lite-plugin.zip work/keyflaw-decoded/assets/newton-lite-plugin.zip
           test -s work/keyflaw-decoded/assets/newton-lite-plugin.zip
+          mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
+          cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
 
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
@@ -512,6 +579,7 @@ jobs:
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/arm64-v8a/libkeyflow_newton.so'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
           echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
@@ -533,6 +601,8 @@ jobs:
             matterae-original/android/PluginsActivity.java
             matterae-original/android/MatterMotionBridge.java
             matterae-original/android/KEYFLAW-ARCHITECTURE.md
+            native-newton/**
+            dist/native-libs/arm64-v8a/libkeyflow_newton.so
             dist/classes5.dex
           if-no-files-found: warn
           compression-level: 6
