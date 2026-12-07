@@ -912,6 +912,35 @@ jobs:
           base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 | gzip -d > work/newton-layer-parent-links.patch
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
+          # Load saved user-authored layer links during normal Keyflow startup,
+          # not only when the user opens the Newton plugin screen.
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one MainActivity smali file, found {len(candidates)}")
+          p = candidates[0]
+          source = p.read_text(encoding="utf-8")
+          method = ".method public onCreate(Landroid/os/Bundle;)V"
+          start = source.find(method)
+          end = source.find(".end method", start)
+          if start < 0 or end < 0:
+              raise SystemExit("MainActivity.onCreate method not found")
+          body = source[start:end]
+          anchor = "    invoke-super {p0, p1}, Lcom/ryn/keyflaw/KeyflowMainBase;->onCreate(Landroid/os/Bundle;)V"
+          call = "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->loadParentLinks(Landroid/content/Context;)V"
+          if call not in body:
+              if body.count(anchor) != 1:
+                  raise SystemExit("MainActivity superclass onCreate call changed")
+              source = source[:start] + body.replace(anchor, anchor + chr(10) + call, 1) + source[end:]
+              p.write_text(source, encoding="utf-8")
+          verify = p.read_text(encoding="utf-8")
+          verify_start = verify.find(method)
+          verify_end = verify.find(".end method", verify_start)
+          if call not in verify[verify_start:verify_end]:
+              raise SystemExit("Saved parent links are not loaded by MainActivity startup")
+          print("Parent-link startup initialization: PASS")
+          PY
           echo "Persistent parent-link UI and render transform bridge: PASS"
 
           # Keep Newton's right and bottom colliders as thin boundary strips.
