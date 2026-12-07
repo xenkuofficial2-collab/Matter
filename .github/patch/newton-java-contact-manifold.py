@@ -141,10 +141,10 @@ if record_start >= 0 and record_end >= 0:
             raise SystemExit("Newton ContactEvent recorder point-one anchor not found exactly once")
         record_block = record_block.replace(
             first_event,
-            first_event + "\\n            if(c.pointCount>1)\\n                " + second_event,
+            first_event + chr(10) + "            if(c.pointCount>1)" + chr(10) + "                " + second_event,
             1,
         )
-        engine = engine[:record_start] + record_block + engine[record_end + len("\\n        }"):]
+        engine = engine[:record_start] + record_block + engine[record_end + len("\n        }"):]
 
 start = engine.find("        private void resolveContact(Body a, Body b, Contact c) {")
 end = engine.find("        private void applyImpulse(", start)
