@@ -30,7 +30,7 @@ public final class PuppetParentFollowBridge {
                 String id = stringField(layer, "fzZ6OQ2f");
                 if (id == null || id.isEmpty()) continue;
                 models.put(id, layer);
-                String parentId = stringField(layer, "SxeTCYIx");
+                String parentId = parentIdForLayer(layer);
                 if (parentId != null && !parentId.isEmpty() && !id.equals(parentId)) {
                     parents.put(id, parentId);
                 }
@@ -38,40 +38,20 @@ public final class PuppetParentFollowBridge {
             if (parents.isEmpty()) return transforms;
 
             Map<String,Object> adjusted = new HashMap<>(transforms);
-            Map<String,Mesh> cache = new HashMap<>();
-            boolean changed = false;
-            for (Map.Entry<String,String> link : parents.entrySet()) {
-                String childId = link.getKey(), parentId = link.getValue();
-                if (hasParentCycle(childId, parents)) continue;
-                Object child = models.get(childId), parent = models.get(parentId);
-                Object ct = adjusted.get(childId), pt = adjusted.get(parentId);
-                if (child == null || parent == null || ct == null || pt == null) continue;
+            Map<String,Mesh> meshCache = new HashMap<>();
+            Set<String> visiting = new HashSet<>();
+            Set<String> visited = new HashSet<>();
+            Set<String> changed = new HashSet<>();
 
-                Mesh mesh = cache.get(parentId);
-                if (mesh == null && !cache.containsKey(parentId)) {
-                    mesh = evaluateMesh(renderer, parent, timeMs);
-                    cache.put(parentId, mesh);
-                }
-                if (mesh == null) continue;
-
-                float childX = floatField(ct, "fzZ6OQ2f");
-                float childY = floatField(ct, "v1mQyGQ4");
-                float anchorX = clamp(floatField(pt, "URJ8dKDdJ"), 0f, 1f);
-                float anchorY = clamp(floatField(pt, "CndAFIXdM"), 0f, 1f);
-                // Puppet mesh coordinates are source-local; the parent anchor defines their origin.
-                float px = mesh.minX + anchorX * (mesh.maxX - mesh.minX) + childX;
-                float py = mesh.minY + anchorY * (mesh.maxY - mesh.minY) + childY;
-                float[] delta = sampleDisplacement(mesh.rest, mesh.deformed, mesh.triangles,
-                        px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
-                if (delta == null || !Float.isFinite(delta[0]) || !Float.isFinite(delta[1])) continue;
-                if (Math.abs(delta[0]) < 0.01f && Math.abs(delta[1]) < 0.01f) continue;
-                Object next = withPosition(ct, childX + delta[0], childY + delta[1]);
-                if (next != null) {
-                    adjusted.put(childId, next);
-                    changed = true;
+            // Parent transforms must be adjusted before descendants. This is important
+            // for nested rigs such as head -> eye group -> eye highlights.
+            for (String childId : parents.keySet()) {
+                if (!hasParentCycle(childId, parents)) {
+                    applyParentFirst(childId, renderer, models, parents, adjusted,
+                            meshCache, visiting, visited, changed, timeMs);
                 }
             }
-            return changed ? adjusted : transforms;
+            return changed.isEmpty() ? transforms : adjusted;
         } catch (Throwable error) {
             if (!warned) {
                 warned = true;
@@ -79,6 +59,65 @@ public final class PuppetParentFollowBridge {
             }
             return transforms;
         }
+    }
+
+    /** Keyflow's layer model maps VcEHm to parentId and SxeTCYIx to groupId. */
+    static String parentIdForLayer(Object layer) throws Exception {
+        String value = stringField(layer, "VcEHm");
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    private static void applyParentFirst(String childId, Object renderer,
+                                         Map<String,Object> models,
+                                         Map<String,String> parents,
+                                         Map<String,Object> adjusted,
+                                         Map<String,Mesh> meshCache,
+                                         Set<String> visiting,
+                                         Set<String> visited,
+                                         Set<String> changed,
+                                         long timeMs) throws Exception {
+        if (visited.contains(childId) || !visiting.add(childId)) return;
+
+        String parentId = parents.get(childId);
+        if (parentId != null && models.containsKey(parentId)
+                && !hasParentCycle(childId, parents)) {
+            applyParentFirst(parentId, renderer, models, parents, adjusted,
+                    meshCache, visiting, visited, changed, timeMs);
+
+            Object parent = models.get(parentId);
+            Object childTransform = adjusted.get(childId);
+            Object parentTransform = adjusted.get(parentId);
+            if (parent != null && childTransform != null && parentTransform != null) {
+                Mesh mesh = meshCache.get(parentId);
+                if (mesh == null && !meshCache.containsKey(parentId)) {
+                    mesh = evaluateMesh(renderer, parent, timeMs);
+                    meshCache.put(parentId, mesh);
+                }
+                if (mesh != null) {
+                    float childX = floatField(childTransform, "fzZ6OQ2f");
+                    float childY = floatField(childTransform, "v1mQyGQ4");
+                    float anchorX = clamp(floatField(parentTransform, "URJ8dKDdJ"), 0f, 1f);
+                    float anchorY = clamp(floatField(parentTransform, "CndAFIXdM"), 0f, 1f);
+
+                    // Child positions are local to the parent's anchor. The Puppet
+                    // mesh and the child transform are both in the parent's local space.
+                    float px = mesh.minX + anchorX * (mesh.maxX - mesh.minX) + childX;
+                    float py = mesh.minY + anchorY * (mesh.maxY - mesh.minY) + childY;
+                    float[] delta = sampleDisplacement(mesh.rest, mesh.deformed, mesh.triangles,
+                            px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
+                    if (delta != null && Float.isFinite(delta[0]) && Float.isFinite(delta[1])
+                            && (Math.abs(delta[0]) >= 0.01f || Math.abs(delta[1]) >= 0.01f)) {
+                        Object next = withPosition(childTransform, childX + delta[0], childY + delta[1]);
+                        if (next != null) {
+                            adjusted.put(childId, next);
+                            changed.add(childId);
+                        }
+                    }
+                }
+            }
+        }
+        visiting.remove(childId);
+        visited.add(childId);
     }
 
     private static Mesh evaluateMesh(Object renderer, Object parent, long timeMs) throws Exception {

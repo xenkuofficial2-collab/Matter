@@ -10,7 +10,16 @@ public final class PuppetParentFollowBridgeSelfTest {
         if(!value) throw new AssertionError(name);
         System.out.println("PASS "+name);
     }
-    public static void main(String[] args) {
+    private static final class LayerFixture {
+        public final String VcEHm;
+        public final String SxeTCYIx;
+        LayerFixture(String parentId,String groupId) { VcEHm=parentId; SxeTCYIx=groupId; }
+    }
+    public static void main(String[] args) throws Exception {
+        check("actual Keyflow parentId is read from VcEHm", "head".equals(
+                PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","scene-1"))));
+        check("groupId is not mistaken for parentId", PuppetParentFollowBridge.parentIdForLayer(
+                new LayerFixture(null,"scene-1")) == null);
         float[] rest={0,0,100,0,100,100,0,100};
         float[] deformed={0,0,110,0,110,120,0,120};
         int[] triangles={0,1,2,0,2,3};

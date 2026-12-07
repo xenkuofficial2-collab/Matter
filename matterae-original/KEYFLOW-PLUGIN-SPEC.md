@@ -2,6 +2,12 @@
 
 Status: active, incomplete implementation. This document describes the single built-in Newton workspace. It is not a MatterAE module and there is no separate Newton Lite product.
 
+## Puppet parent-follow correction (2026-12-07)
+
+Keyflow's native layer model stores `parentId` in `VcEHm` and `groupId` in `SxeTCYIx`. The parent-follow bridge reads the former only. It evaluates the parent's Puppet mesh at composition time, samples the mesh displacement at the child's source-local attachment point, and applies the offset to a copied render-transform map. Saved transforms and keyframe tracks are not modified.
+
+Nested parent chains are processed parent-first. Group membership alone is not treated as parentage; a Group layer can act as a Puppet parent when Keyflow supplies a real parent relationship and an evaluable Puppet mesh for that group layer.
+
 ## Product goal
 
 Provide one Newton-like 2D rigid-body physics workspace inside the existing Keyflow Android editor. Keep Keyflow's composition, project layers, timeline, original screens and installed non-physics tools intact. The Newton entry opens a composition-aware viewport and its body, joint, world and export controls.
