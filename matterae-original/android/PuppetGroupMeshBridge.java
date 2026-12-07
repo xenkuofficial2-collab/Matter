@@ -45,27 +45,33 @@ public final class PuppetGroupMeshBridge {
 
     /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
     public static Object groupSize(Object layer, List<?> rootLayers, long timeMs) {
-        try {
-            // Recheck once per render using the live composition bounds. The mesh is
-            // regenerated only when these dimensions change; saved pins are remapped safely.
-            float[] bounds = currentGroupBounds(layer);
-            if (bounds == null || bounds.length < 4) return null;
-            if (!ensureGroupMesh(layer, bounds)) return null;
-            float width = Math.abs(bounds[2] - bounds[0]);
-            float height = Math.abs(bounds[3] - bounds[1]);
-            if (!Float.isFinite(width) || !Float.isFinite(height)
-                    || width < MIN_SIZE || height < MIN_SIZE) return null;
-            Class<?> sizeType = Class.forName("xF8XICOE");
-            Constructor<?> constructor = sizeType.getConstructor(Float.TYPE, Float.TYPE);
-            return constructor.newInstance(Float.valueOf(width), Float.valueOf(height));
-        } catch (Throwable ignored) {
-            return null;
+        if (layer == null) return null;
+        synchronized (layer) {
+            try {
+                // Recheck once per render using the live composition bounds. The mesh is
+                // regenerated only when these dimensions change; saved pins are remapped safely.
+                float[] bounds = currentGroupBounds(layer);
+                if (bounds == null || bounds.length < 4) return null;
+                if (!ensureGroupMesh(layer, bounds)) return null;
+                float width = Math.abs(bounds[2] - bounds[0]);
+                float height = Math.abs(bounds[3] - bounds[1]);
+                if (!Float.isFinite(width) || !Float.isFinite(height)
+                        || width < MIN_SIZE || height < MIN_SIZE) return null;
+                Class<?> sizeType = Class.forName("xF8XICOE");
+                Constructor<?> constructor = sizeType.getConstructor(Float.TYPE, Float.TYPE);
+                return constructor.newInstance(Float.valueOf(width), Float.valueOf(height));
+            } catch (Throwable ignored) {
+                return null;
+            }
         }
     }
 
     /** Returns true only when the Group has a native-readable Puppet mesh attached. */
     public static boolean ensureGroupMesh(Object group) {
-        return ensureGroupMesh(group, currentGroupBounds(group));
+        if (group == null) return false;
+        synchronized (group) {
+            return ensureGroupMesh(group, currentGroupBounds(group));
+        }
     }
 
     private static boolean ensureGroupMesh(Object group, float[] bounds) {
@@ -95,8 +101,14 @@ public final class PuppetGroupMeshBridge {
                     || width < MIN_SIZE || height < MIN_SIZE) return false;
 
             String generatedPrefix = "puppetmesh_group_" + stableId(id) + "_";
-            boolean oldGenerated = oldPath != null
-                    && new File(oldPath).getName().startsWith(generatedPrefix);
+            File privateFilesDir = appFilesDir();
+            File oldFile = oldPath == null ? null : new File(oldPath);
+            // A filename prefix alone is not proof of ownership. Only files directly
+            // under this app's private files directory are bridge-managed artifacts.
+            boolean oldGenerated = oldFile != null && privateFilesDir != null
+                    && oldFile.getName().startsWith(generatedPrefix)
+                    && oldFile.getName().endsWith(".bin")
+                    && directChild(privateFilesDir, oldFile);
 
             // The Group size callback runs during rendering. Cache the native parser
             // result so unchanged meshes are not reparsed on every frame.
