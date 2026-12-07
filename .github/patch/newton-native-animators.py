@@ -139,7 +139,7 @@ def native():
 """
  put(t,"    return 0;\n",tests+"    return 0;\n","animator regression tests")
 def app():
- p="matterae-original/android/PluginsActivity.java"
+ p="keyflow-original/android/PluginsActivity.java"
  replace(p,"||target.teleportable||target.animatorMask!=0||target.exportContacts","||target.teleportable||target.exportContacts","allow native animator bodies")
  put(p,"                        definition.acceptsMagnetism=target.acceptsMagnetism;\n","""                        definition.acceptsMagnetism=target.acceptsMagnetism;
                         definition.animatorMask=target.animatorMask;
