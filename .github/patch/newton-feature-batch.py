@@ -323,24 +323,35 @@ path.write_text(source, encoding="utf-8")
 activity_path = ROOT / "PluginsActivity.java"
 activity = activity_path.read_text(encoding="utf-8")
 
-activity = replace_once(
-    activity,
-    '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,"newton-settings.json");',
-    '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Newton-Settings.nwt");',
-    "NWT save picker",
-)
-activity = replace_once(
-    activity,
-    '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json");',
-    '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/octet-stream","application/json"});',
-    "NWT load picker",
-)
-activity = replace_once(
-    activity,
-    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",1);',
-    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
-    "NWT settings version",
-)
+# The packed Newton workspace source archive can already contain the NWT4
+# container implementation. Avoid trying to reapply the earlier JSON->NWT
+# migration to a source that already has the complete reader/writer contract.
+nwt_ready = all(token in activity for token in (
+    'Intent.EXTRA_TITLE,"Newton-Settings.nwt"',
+    "new byte[]{'N','W','T','4'}",
+    "java.util.zip.DeflaterOutputStream",
+    "java.util.zip.InflaterInputStream",
+    'rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
+))
+if not nwt_ready:
+    activity = replace_once(
+        activity,
+        '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json").putExtra(Intent.EXTRA_TITLE,"newton-settings.json");',
+        '            Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,"Newton-Settings.nwt");',
+        "NWT save picker",
+    )
+    activity = replace_once(
+        activity,
+        '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("application/json");',
+        '            Intent load=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)\n                    .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/octet-stream","application/json"});',
+        "NWT load picker",
+    )
+    activity = replace_once(
+        activity,
+        '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",1);',
+        '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
+        "NWT settings version",
+    )
 activity = replace_once(
     activity,
     '''        try(java.io.OutputStream output=getContentResolver().openOutputStream(uri,"w")){
