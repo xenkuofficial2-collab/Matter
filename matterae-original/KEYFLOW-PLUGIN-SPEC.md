@@ -59,6 +59,12 @@ Current native routing covers ordinary Dynamic, Static and Kinematic contour bod
 
 The recent stabilization pass also separates the six workspace pages, applies aspect-preserving geometry mapping, corrects anchor-to-centre placement, refreshes native material settings when world sliders change, and batches native body-state transfer through JNI.
 
+## Group Puppet mesh preparation
+
+Keyflow already composites Group children in its native renderer and routes the Group model through the ordinary Puppet mesh evaluator. The Group mesh bridge obtains the actual Group bounds through Keyflow's native `sDnRi.eUCyQ` routine (with its required immutable empty-map singleton), creates a bounded rectangular triangle grid, serializes it with the native `xj.S0kCW1EOq` mesh serializer, validates it with Keyflow's own mesh parser, and attaches the mesh path to the existing Group Puppet state. The source children remain separate editable layers.
+
+The PUPPET eligibility branch prepares this mesh only for the native `CWUidU` Group source and enables the tool only when preparation succeeds. This is an initial uniform grid, not an alpha-contour mesh. It does not yet rebuild itself when Group contents or bounds change. Pin editing, deformation, masks, visibility, opacity, transforms and project save/reopen still require device verification.
+
 ## Required verification
 
 CI must pass the native C++ tests, Java regression suite, Android JNI/DEX integration, APK rebuild, alignment and signing. That is a build check only. The following still need on-device verification in Keyflow on Android 12:

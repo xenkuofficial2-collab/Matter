@@ -1,0 +1,320 @@
+package com.ryn.keyflaw.plugins;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.lang.ref.WeakReference;
+
+/** Prepares a native Puppet mesh for Keyflow's already-composited Group render path. */
+public final class PuppetGroupMeshBridge {
+    private static volatile WeakReference<Object> rendererRef = new WeakReference<Object>(null);
+    private static volatile WeakReference<List> layersRef = new WeakReference<List>(null);
+    private static volatile WeakReference<Map> transformsRef = new WeakReference<Map>(null);
+    private static volatile boolean warned;
+    private static final float MIN_SIZE = 2f;
+    private static final float PIN_SPACING = 4f;
+
+    private PuppetGroupMeshBridge() {}
+
+    @SuppressWarnings("rawtypes")
+    public static void captureFrame(Object renderer, List layers, Map transforms, long timeMs) {
+        if (renderer == null || layers == null || transforms == null) return;
+        rendererRef = new WeakReference<Object>(renderer);
+        layersRef = new WeakReference<List>(layers);
+        transformsRef = new WeakReference<Map>(transforms);
+    }
+
+    /** Returns true only when the Group has a native-readable Puppet mesh attached. */
+    public static boolean ensureGroupMesh(Object group) {
+        File target = null;
+        File filesDir = null;
+        try {
+            Object source = field(group, "JRlVn4f");
+            if (source == null || !"CWUidU".equals(source.getClass().getSimpleName())) return false;
+            String id = stringField(group, "fzZ6OQ2f");
+            if (id == null || id.trim().isEmpty()) return false;
+
+            Object state = field(group, "uRBL19FxQ");
+            String existing = stringField(state, "v1mQyGQ4");
+            if (nativeMeshValid(existing)) return true;
+            // Do not replace imported or hand-edited Puppet data when its mesh is unreadable.
+            if (!listField(state, "CndAFIXdM").isEmpty()) return false;
+
+            float[] bounds = currentGroupBounds(group);
+            if (bounds == null) return false;
+            float width = Math.abs(bounds[2] - bounds[0]);
+            float height = Math.abs(bounds[3] - bounds[1]);
+            if (!Float.isFinite(width) || !Float.isFinite(height)
+                    || width < MIN_SIZE || height < MIN_SIZE) return false;
+
+            Grid grid = gridForBounds(width, height);
+            byte[] bytes = serializeNativeMesh(grid);
+            if (bytes == null || bytes.length < 48) return false;
+
+            filesDir = appFilesDir();
+            if (filesDir == null || !filesDir.isDirectory()) return false;
+            target = new File(filesDir, "puppetmesh_group_" + stableId(id) + "_"
+                    + Long.toHexString(System.nanoTime()) + ".bin");
+            writeAtomically(filesDir, target, bytes);
+            String path = target.getAbsolutePath();
+            if (!nativeMeshValid(path)) {
+                safeDelete(filesDir, target);
+                return false;
+            }
+
+            Object next = makePuppetState(state, path);
+            if (next == null || !setField(group, "uRBL19FxQ", next)) {
+                safeDelete(filesDir, target);
+                return false;
+            }
+            return true;
+        } catch (Throwable error) {
+            if (target != null && filesDir != null) safeDelete(filesDir, target);
+            if (!warned) {
+                warned = true;
+                System.err.println("Group Puppet setup skipped: " + error.getClass().getSimpleName());
+            }
+            return false;
+        }
+    }
+
+    /** Calls the exact Group-bounds routine already used by Keyflow's group renderer. */
+    private static float[] currentGroupBounds(Object group) {
+        Object renderer = rendererRef.get();
+        List<?> all = layersRef.get();
+        Map<?,?> transforms = transformsRef.get();
+        if (renderer == null || all == null || transforms == null) return null;
+        try {
+            String groupId = stringField(group, "fzZ6OQ2f");
+            List<Object> children = new ArrayList<Object>();
+            for (Object layer : all) {
+                if (layer != null && groupId.equals(stringField(layer, "VcEHm"))) children.add(layer);
+            }
+            if (children.isEmpty()) return null;
+            Class<?> rendererType = Class.forName("sDnRi");
+            Method boundsMethod = rendererType.getMethod("eUCyQ", rendererType,
+                    List.class, Map.class, List.class, Map.class);
+            Object nativeEmptyMap = Class.forName("LLlvmIZX").getField("KUafst").get(null);
+            Object result = boundsMethod.invoke(null, renderer, children, transforms, all, nativeEmptyMap);
+            return result instanceof float[] && ((float[])result).length >= 4 ? (float[])result : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    static Grid gridForBounds(float width, float height) {
+        int columns = clamp((int)Math.ceil(width / 80f), 8, 24);
+        int rows = clamp((int)Math.ceil(height / 80f), 8, 24);
+        return buildGrid(width, height, columns, rows);
+    }
+
+    static Grid buildGrid(float width, float height, int columns, int rows) {
+        if (!Float.isFinite(width) || !Float.isFinite(height) || width < MIN_SIZE || height < MIN_SIZE
+                || columns < 1 || rows < 1 || columns > 64 || rows > 64) {
+            throw new IllegalArgumentException("Invalid Group Puppet grid");
+        }
+        int vertexColumns = columns + 1;
+        float[] vertices = new float[vertexColumns * (rows + 1) * 2];
+        for (int y = 0; y <= rows; y++) {
+            for (int x = 0; x <= columns; x++) {
+                int at = (y * vertexColumns + x) * 2;
+                vertices[at] = width * x / columns;
+                vertices[at + 1] = height * y / rows;
+            }
+        }
+        int faces = columns * rows * 2;
+        int[] triangles = new int[faces * 3];
+        int[] faceGroups = new int[faces];
+        int at = 0;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < columns; x++) {
+                int tl = y * vertexColumns + x;
+                int tr = tl + 1;
+                int bl = tl + vertexColumns;
+                int br = bl + 1;
+                triangles[at++] = tl; triangles[at++] = tr; triangles[at++] = br;
+                triangles[at++] = tl; triangles[at++] = br; triangles[at++] = bl;
+            }
+        }
+        if (!validGrid(vertices, triangles, faceGroups)) {
+            throw new IllegalStateException("Invalid generated Group Puppet topology");
+        }
+        return new Grid(width, height, columns, rows, vertices, triangles, faceGroups);
+    }
+
+    static boolean validGrid(float[] vertices, int[] triangles, int[] groups) {
+        if (vertices == null || vertices.length < 8 || (vertices.length & 1) != 0
+                || triangles == null || triangles.length < 6 || triangles.length % 3 != 0
+                || groups == null || groups.length != triangles.length / 3) return false;
+        int count = vertices.length / 2;
+        for (float value : vertices) if (!Float.isFinite(value)) return false;
+        for (int i = 0; i < triangles.length; i += 3) {
+            int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
+            if (a < 0 || b < 0 || c < 0 || a >= count || b >= count || c >= count
+                    || a == b || b == c || c == a) return false;
+        }
+        for (int value : groups) if (value != 0) return false;
+        return true;
+    }
+
+    static float[] nativeMetadata(Grid grid) {
+        if (grid == null) throw new IllegalArgumentException("Missing Group grid");
+        return new float[]{0f, 0f, grid.width, grid.height, PIN_SPACING};
+    }
+
+    private static byte[] serializeNativeMesh(Grid grid) throws Exception {
+        Class<?> meshType = Class.forName("lribxuVa");
+        Constructor<?> constructor = meshType.getConstructor(float[].class, int[].class, int[].class,
+                Integer.TYPE, Float.TYPE, Float.TYPE, Float.TYPE, Float.TYPE, Float.TYPE);
+        float[] meta = nativeMetadata(grid);
+        Object mesh = constructor.newInstance(grid.vertices, grid.triangles, grid.faceGroups,
+                1, meta[0], meta[1], meta[2], meta[3], meta[4]);
+        Object serialized = Class.forName("xj").getMethod("S0kCW1EOq", meshType).invoke(null, mesh);
+        return serialized instanceof byte[] ? (byte[])serialized : null;
+    }
+
+    private static Object makePuppetState(Object old, String path) throws Exception {
+        Class<?> stateType = Class.forName("Xe0mZuJH");
+        Constructor<?> constructor = stateType.getConstructor(Boolean.TYPE, String.class, Float.TYPE,
+                Integer.TYPE, Long.class, Long.TYPE, Long.TYPE, List.class, List.class);
+        boolean active = booleanField(old, "fzZ6OQ2f", true);
+        Object markerValue = field(old, "l5z18uwsb");
+        Long marker = markerValue instanceof Long ? (Long)markerValue : null;
+        long created = longField(old, "vrK4gU", 0L);
+        long updated = longField(old, "URJ8dKDdJ", 0L);
+        List<?> pins = listField(old, "CndAFIXdM");
+        List<?> sways = listField(old, "KUafst");
+        return constructor.newInstance(active, path, floatField(old, "cXGPd", 3f),
+                (int)longField(old, "JRlVn4f", 1L), marker, created, updated, pins, sways);
+    }
+
+    private static boolean nativeMeshValid(String path) {
+        if (path == null || path.trim().isEmpty()) return false;
+        try {
+            File file = new File(path);
+            if (!file.isFile() || file.length() < 48) return false;
+            Object mesh = Class.forName("lq").getMethod("rmCo4HrX", String.class).invoke(null, path);
+            Object vertices = field(mesh, "fzZ6OQ2f");
+            Object triangles = field(mesh, "v1mQyGQ4");
+            return vertices instanceof float[] && ((float[])vertices).length >= 8
+                    && triangles instanceof int[] && ((int[])triangles).length >= 6;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private static File appFilesDir() {
+        try {
+            Object context = Class.forName("com.ryn.keyflaw.firebase.UserScreenHelper")
+                    .getMethod("getContext").invoke(null);
+            if (context == null) {
+                context = Class.forName("android.app.ActivityThread")
+                        .getMethod("currentApplication").invoke(null);
+            }
+            if (context == null) return null;
+            Object value = Class.forName("android.content.Context").getMethod("getFilesDir").invoke(context);
+            return value instanceof File ? ((File)value).getCanonicalFile() : null;
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private static void writeAtomically(File root, File target, byte[] bytes) throws Exception {
+        File temp = new File(root, target.getName() + ".tmp");
+        if (!directChild(root, temp) || !directChild(root, target)) throw new SecurityException("Unsafe Group mesh path");
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            out.write(bytes);
+            out.flush();
+            out.getFD().sync();
+        }
+        if (!temp.renameTo(target)) {
+            temp.delete();
+            throw new IllegalStateException("Group mesh file commit failed");
+        }
+    }
+
+    private static void safeDelete(File root, File target) {
+        try {
+            if (root != null && target != null && target.getName().startsWith("puppetmesh_group_")
+                    && directChild(root, target)) target.delete();
+        } catch (Throwable ignored) { }
+    }
+
+    private static boolean directChild(File root, File file) {
+        try { return root.getCanonicalFile().equals(file.getCanonicalFile().getParentFile()); }
+        catch (Throwable ignored) { return false; }
+    }
+
+    private static String stableId(String value) throws Exception {
+        byte[] hash = MessageDigest.getInstance("SHA-256").digest(value.getBytes("UTF-8"));
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < 12; i++) {
+            out.append(String.format(java.util.Locale.US, "%02x", hash[i] & 255));
+        }
+        return out.toString();
+    }
+
+    private static Object field(Object target, String name) throws Exception {
+        if (target == null) return null;
+        try { return target.getClass().getField(name).get(target); }
+        catch (NoSuchFieldException missing) {
+            for (Class<?> type = target.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+                try {
+                    Field value = type.getDeclaredField(name);
+                    value.setAccessible(true);
+                    return value.get(target);
+                } catch (NoSuchFieldException ignored) { }
+            }
+            return null;
+        }
+    }
+
+    private static boolean setField(Object target, String name, Object value) throws Exception {
+        if (target == null) return false;
+        Field field;
+        try { field = target.getClass().getField(name); }
+        catch (NoSuchFieldException missing) { field = target.getClass().getDeclaredField(name); }
+        field.setAccessible(true);
+        field.set(target, value);
+        return field.get(target) == value;
+    }
+
+    private static String stringField(Object target, String name) throws Exception {
+        Object value = field(target, name);
+        return value instanceof String ? (String)value : null;
+    }
+    private static float floatField(Object target, String name, float fallback) throws Exception {
+        Object value = field(target, name);
+        return value instanceof Number ? ((Number)value).floatValue() : fallback;
+    }
+    private static long longField(Object target, String name, long fallback) throws Exception {
+        Object value = field(target, name);
+        return value instanceof Number ? ((Number)value).longValue() : fallback;
+    }
+    private static boolean booleanField(Object target, String name, boolean fallback) throws Exception {
+        Object value = field(target, name);
+        return value instanceof Boolean ? ((Boolean)value).booleanValue() : fallback;
+    }
+    private static List<?> listField(Object target, String name) throws Exception {
+        Object value = field(target, name);
+        return value instanceof List ? (List<?>)value : Collections.emptyList();
+    }
+    private static int clamp(int value, int minimum, int maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    static final class Grid {
+        final float width, height;
+        final int columns, rows;
+        final float[] vertices;
+        final int[] triangles, faceGroups;
+        Grid(float width, float height, int columns, int rows,
+             float[] vertices, int[] triangles, int[] faceGroups) {
+            this.width = width; this.height = height; this.columns = columns; this.rows = rows;
+            this.vertices = vertices; this.triangles = triangles; this.faceGroups = faceGroups;
+        }
+    }
+}
