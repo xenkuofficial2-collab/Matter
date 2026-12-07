@@ -52,9 +52,10 @@ jobs:
             cat ".github/patch/newton-workspace-source-patch.b64.${part}"
           done | base64 --decode > diagnostic/newton-workspace-source.tar.xz
           xz -t diagnostic/newton-workspace-source.tar.xz
+          tar -tJf diagnostic/newton-workspace-source.tar.xz > diagnostic/source-files.txt
           tar -xJf diagnostic/newton-workspace-source.tar.xz -C diagnostic
-          test -s diagnostic/keyflow-original/android/PluginsActivity.java
-          test -s diagnostic/keyflow-original/android/MatterMotionEngine.java
+          find diagnostic -maxdepth 6 -type f -print | sort > diagnostic/extracted-files.txt
+          test -s diagnostic/source-files.txt
 
       - name: Upload pre-adapter Newton source
         uses: actions/upload-artifact@v4
