@@ -517,7 +517,7 @@ jobs:
               switch_anchor = "    aget p0, p0, p1" + chr(10) + chr(10) + "    packed-switch p0, :pswitch_data_1"
               if switch_anchor not in gate_body:
                   raise SystemExit("Puppet layer-category switch anchor changed")
-              group_gate = chr(10).join([
+              group_gate_code = chr(10).join([
                   "    instance-of v4, v0, LCWUidU;",
                   "    if-eqz v4, :cond_keyflow_group_puppet_no_mesh",
                   "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z",
@@ -527,7 +527,7 @@ jobs:
               ])
               gate_body = gate_body.replace(
                   switch_anchor,
-                  "    aget p0, p0, p1" + chr(10) + chr(10) + group_gate + chr(10) + "    packed-switch p0, :pswitch_data_1", 1)
+                  "    aget p0, p0, p1" + chr(10) + chr(10) + group_gate_code + chr(10) + "    packed-switch p0, :pswitch_data_1", 1)
               gs = gs[:gate_start] + gate_body + gs[gate_end:]
               group_gate.write_text(gs, encoding="utf-8")
           else:
