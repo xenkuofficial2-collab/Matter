@@ -61,7 +61,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: newton-pre-adapter-source-diagnostic
-          path: diagnostic/keyflow-original/android/
+          path: diagnostic/
           if-no-files-found: error
           retention-days: 3
 
