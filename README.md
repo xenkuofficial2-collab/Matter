@@ -1,34 +1,30 @@
-# Keyflaw 1.6.0 recovery workspace
+# Keyflow — Newton integration
 
-This repository is being initialized from the surviving APK because the original source project was lost.
+This repository contains the existing Keyflow application and its recovery/build sources. The active product goal is to integrate a complete Newton-class 2D physics plugin into Keyflow itself.
 
-- `reconstructed-project/`: parallel-install Android recovery build. It now contains an early native editor foundation, but it is **not** a functionally complete restoration of the original Keyflaw app.
-- `recovered-apk/`: extracted APK contents (DEX bytecode, compiled resources, native libraries, and assets) for reverse engineering.
-- `upload-to-github.bat`: Windows uploader for the recovery folders.
+## Canonical project requirements
 
-The original APK's application ID is `com.ryn.keyflaw`; version string found in the DEX is `1.6.0`.
+- **Target: Newton feature and workflow parity.** Implement the complete Newton feature set, settings, controls, layer workflow, physics behavior, preview and export/bake behavior. A toy demo, renamed solver, reduced feature subset or superficial UI is not acceptable.
+- **Do not use Box2D.** Do not substitute Box2D, Planck.js, Matter.js or another off-the-shelf physics engine and call it Newton. Build the required engine behavior as a first-party implementation. Do not claim access to Newton's proprietary source code.
+- Keep Newton integrated in the existing Keyflow app. Do not create a separate replacement application or misleading “Newton Lite”, “Newton 4” or MatterAE product.
+- Keyflow already has a Puppet Tool. **Do not build another Puppet Tool or Puppet editor.**
+- Fix the existing parent/puppet deformation propagation bug: if a parent layer is deformed by Keyflow's Puppet Tool, parent-linked child layers (for example eyes or a mouth) must follow the parent's actual animated mesh deformation as well as its transforms. Preserve child offsets and the child's own animation. Merely copying position/rotation/scale is insufficient.
+- Grouping must preserve and continue to use Keyflow's existing Puppet Tool; it is not a request for a new Puppet feature.
 
-A compiled APK cannot be converted perfectly back into the original Kotlin/Java source. The DEX files and resources are preserved so we can continue decompilation and rebuild the project incrementally. The original signing private key cannot be recovered from the APK.
+## Development and verification rules
 
-## Recovery reports
+- Inspect the current repository and existing Keyflow implementation before changing code.
+- Do not mark a feature complete based only on compiling. Report build, automated test, APK inspection, emulator and physical-device verification separately.
+- Never claim device installation or runtime behavior without actually testing it.
+- Updates must be incremental: provide a ZIP containing only changed/new files, a progress report, remaining work, exact installation/GitHub upload steps, and explicit verified vs. unverified test results.
 
-- [Verified APK recovery findings](recovery/RECOVERY-FINDINGS.md)
-- [JADX failure triage](recovery/JADX-ERROR-TRIAGE.md)
-- [Dependency metadata inventory](recovery/DEPENDENCY-INVENTORY.md)
-- [Native/JNI and ML model analysis](recovery/NATIVE-AND-MODEL-ANALYSIS.md)
-- [Effect-suite package format and import lifecycle](recovery/SUITE-PACKAGE-FORMAT.md)
-- [Cache and export architecture](recovery/CACHE-AND-EXPORT-ARCHITECTURE.md)
-- [Parallel installation and project-data preservation](recovery/PARALLEL-INSTALL.md)
+## Repository structure
 
-- [MatterAE CEP compatibility map](recovery/MATTERAE-API-MAP.md)
-- [Project format and safe transfer](recovery/PROJECT-FORMAT-AND-TRANSFER.md)
+- `keyflow-original/`: original/recovered Keyflow material.
+- `reconstructed-project/`: active Android build and implementation workspace.
+- `recovered-apk/`: recovered APK contents used for inspection and compatibility work.
+- `recovery/`: historical reverse-engineering reports. Treat these as evidence about the recovered app, not as current product requirements when they conflict with the canonical requirements above.
 
-## Plugin support
+## Important distinction
 
-The recovery build includes a local Plugin Center and request form. Requests are saved locally and can be shared through Android's share sheet. MatterAE 2.1.2 is the first requested reference. We are taking the lower-risk route of building a native Keyflaw editor with similar useful motion-design workflows rather than trying to execute the Adobe CEP/ZXP or emulate After Effects. See [issue #8](https://github.com/xenkuofficial2-collab/Matter/issues/8) and [issue #10](https://github.com/xenkuofficial2-collab/Matter/issues/10).
-
-The latest successful decompilation/resource-decoding workflow is [run 47504547557](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47504547557). Its analysis artifact is retained for 30 days.
-
-## Native editor progress
-
-The current editor milestone includes a composition preview, shape/text layers, selection, visibility, lock, rename, reorder, delete, text editing, X/Y/scale/rotation/opacity controls, timeline scrubbing, opacity keyframes, undo/redo, and local project save/load. Project data has a versioned JSON model, interpolation/easing, bounded history, and atomic file replacement. JVM model tests and Android build/package identity passed in [workflow run #13](https://github.com/xenkuofficial2-collab/Matter/actions/runs/47507165378). No physical-device or emulator test has been performed yet. The editor is a foundation, not a finished MatterAE-equivalent or complete Keyflaw restoration.
+Newton is the product target, not a claim that Motion Boutique's proprietary Newton source code is present in this repository. The implementation must independently deliver Newton-level functionality without Box2D or another substitute engine.
