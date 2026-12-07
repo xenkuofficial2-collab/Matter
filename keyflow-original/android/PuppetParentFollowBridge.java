@@ -17,6 +17,16 @@ public final class PuppetParentFollowBridge {
 
     private PuppetParentFollowBridge() {}
 
+    /**
+     * Compatibility entry point for recovered Keyflow builds that may still call
+     * this during MainActivity startup. Parent links are stored on Keyflow's
+     * layer models (VcEHm) and are read directly by apply(); there is no separate
+     * saved-link registry to initialize.
+     */
+    public static void loadParentLinks(android.content.Context context) {
+        // Intentionally empty: native layer parent IDs are already persisted by Keyflow.
+    }
+
     /** Render-only pass: returns a copy and never changes layer models or keyframes. */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static Map apply(Object renderer, List layers, Map transforms, long timeMs) {
