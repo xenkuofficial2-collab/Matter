@@ -90,23 +90,10 @@ jobs:
           base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
             | gzip -d \
             | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
+          python3 .github/patch/newton-parent-link-patch-adapter.py work/newton-layer-parent-links.patch
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-baselines.py
-          python3 - <<'PY'
-          from pathlib import Path
-          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          active=False
-          print("=== FOLLOW PARENT PLUGINS ACTIVITY HUNKS ===")
-          for line in patch:
-              if line.startswith("diff --git "):
-                  active="PluginsActivity.java" in line
-              if active: print(line)
-          target=Path("keyflow-original/android/PluginsActivity.java")
-          lines=target.read_text(encoding="utf-8").splitlines()
-          print("=== BASE PLUGINS ACTIVITY LINES 390-455 ===")
-          for n in range(389,min(455,len(lines))): print(f"{n+1}: {lines[n]}")
-          PY
           cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
@@ -1126,6 +1113,7 @@ jobs:
           cp .github/patch/newton-remove-lite.py "$PATCH/.github/patch/"
           cp .github/patch/newton-keyflow-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-physics-links.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-parent-link-patch-adapter.py "$PATCH/.github/patch/"
           cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-link-baselines.py "$PATCH/.github/patch/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -1161,6 +1149,7 @@ jobs:
           - .github/patch/newton-identity-cleanup.py, which removes visible legacy Matter Motion branding in favour of Newton.
           - .github/patch/newton-remove-lite.py, which removes the bundled Newton Lite installer/web sidecar and keeps a single integrated Newton workspace.
           - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in preview and timeline export, including linked descendants.
+          - .github/patch/newton-parent-link-patch-adapter.py, which matches the persistent Follow Parent patch to the recovered Keyflow startup method before applying it.
           - .github/patch/newton-parent-link-baselines.py, which stores reference transforms when a parent link is created and restores them at startup.
           - .github/patch/newton-layer-parent-links.patch.gz.b64, which adds the persistent per-layer Follow Parent selector without reusing Keyflow's Group membership field.
 
