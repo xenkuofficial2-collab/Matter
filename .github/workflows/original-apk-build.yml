@@ -181,6 +181,8 @@ jobs:
           python3 work/newton-native-waterlike.py native
           gzip -dc .github/patch/newton-native-grenade.py.gz > work/newton-native-grenade.py
           python3 work/newton-native-grenade.py native
+          # Exercise the same right/bottom static-strip geometry used by the Android preview.
+          python3 .github/patch/newton-boundary-regression.py
 
           cmake -S native-newton -B work/native-host \
             -DCMAKE_BUILD_TYPE=Release \
@@ -1239,6 +1241,7 @@ jobs:
           cp .github/patch/newton-native-waterlike.py.gz "$PATCH/.github/patch/"
           cp .github/patch/newton-native-grenade.py.gz "$PATCH/.github/patch/"
           cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-boundary-regression.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -1282,6 +1285,7 @@ jobs:
           - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
           - .github/patch/newton-native-grenade.py.gz, a gzip-compressed helper adding timed radial grenades, ray-count sampling, solid occlusion, mass-scaled impulses, and regression tests.
           - .github/patch/newton-layer-parent-links.patch.gz.b64, a compressed source patch adding a persisted per-layer Follow Parent selector and parent-space position/rotation/scale propagation without reusing Keyflow's Group-membership parentId.
+          - .github/patch/newton-boundary-regression.py, which adds native Box2D falling-body and horizontal-body tests against the exact Android bottom/right composition-wall geometry.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
