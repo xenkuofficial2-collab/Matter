@@ -55,6 +55,26 @@ public final class PuppetParentFollowBridgeSelfTest {
                 100f,80f,1.25f,-.25f,0f,0f);
         near("unclamped external parent anchor X",125f,externalAnchor[0]);
         near("unclamped external parent anchor Y",-20f,externalAnchor[1]);
+        float[] rotatedParentPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
+                80f,220f,100f,200f,2f,1f,90f,100f,80f,.5f,.5f);
+        near("child world position is inverse-rotated into parent mesh X",60f,rotatedParentPoint[0]);
+        near("child world position is inverse-rotated into parent mesh Y",60f,rotatedParentPoint[1]);
+        float[] scaledParentPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
+                120f,260f,100f,200f,2f,3f,0f,100f,80f,.5f,.5f);
+        near("child world position is inverse-scaled into parent mesh X",60f,scaledParentPoint[0]);
+        near("child world position is inverse-scaled into parent mesh Y",60f,60f,scaledParentPoint[1]);
+        check("zero-scale parent cannot produce a mesh attachment",
+                PuppetParentFollowBridge.parentLocalPointToMesh(
+                        1f,1f,0f,0f,0f,1f,0f,100f,80f,.5f,.5f)==null);
+        PuppetParentFollowBridge.Deformation localStretch =
+                new PuppetParentFollowBridge.Deformation(3f,4f,1.1f,0f,0f,1.2f);
+        PuppetParentFollowBridge.Deformation worldStretch =
+                PuppetParentFollowBridge.toWorldDeformation(2f,1f,90f,localStretch);
+        near("parent transform rotates local displacement X",-4f,worldStretch.dx);
+        near("parent transform scales local displacement Y",6f,worldStretch.dy);
+        near("rotated parent conjugates local X stretch into world Y",1.1f,worldStretch.j11);
+        near("rotated parent conjugates local Y stretch into world X",1.2f,worldStretch.j00);
+        near("rotated parent keeps world cross-axis stretch zero",0f,worldStretch.j01);
         java.util.List<PuppetGroupMeshBridge.RectLayer> groupRects=new java.util.ArrayList<>();
         groupRects.add(new PuppetGroupMeshBridge.RectLayer(100f,100f,40f,20f,1f,1f,0f,.5f,.5f));
         float[] groupBounds=PuppetGroupMeshBridge.computeBounds(groupRects);
