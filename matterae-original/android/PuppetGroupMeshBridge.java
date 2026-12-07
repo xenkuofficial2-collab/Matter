@@ -18,6 +18,8 @@ public final class PuppetGroupMeshBridge {
     private static volatile WeakReference<List> layersRef = new WeakReference<List>(null);
     private static volatile WeakReference<Map> transformsRef = new WeakReference<Map>(null);
     private static volatile boolean warned;
+    private static final Map<String, MeshCacheEntry> MESH_CACHE =
+            Collections.synchronizedMap(new java.util.HashMap<String, MeshCacheEntry>());
     private static final float MIN_SIZE = 2f;
     private static final float PIN_SPACING = 4f;
 
@@ -46,6 +48,7 @@ public final class PuppetGroupMeshBridge {
         try {
             float[] bounds = currentGroupBounds(layer);
             if (bounds == null || bounds.length < 4) return null;
+            if (!ensureGroupMesh(layer, bounds)) return null;
             float width = Math.abs(bounds[2] - bounds[0]);
             float height = Math.abs(bounds[3] - bounds[1]);
             if (!Float.isFinite(width) || !Float.isFinite(height)
@@ -60,6 +63,10 @@ public final class PuppetGroupMeshBridge {
 
     /** Returns true only when the Group has a native-readable Puppet mesh attached. */
     public static boolean ensureGroupMesh(Object group) {
+        return ensureGroupMesh(group, currentGroupBounds(group));
+    }
+
+    private static boolean ensureGroupMesh(Object group, float[] bounds) {
         File target = null;
         File filesDir = null;
         String oldPath = null;
@@ -73,19 +80,24 @@ public final class PuppetGroupMeshBridge {
             if (state == null) return false;
             oldPath = stringField(state, "v1mQyGQ4");
 
-            // Use Keyflow's own Group compositor bounds from the live composition frame.
-            float[] bounds = currentGroupBounds(group);
+            // Bounds are captured from Keyflow's live Group compositor at this composition time.
             if (bounds == null || bounds.length < 4) return false;
             float width = Math.abs(bounds[2] - bounds[0]);
             float height = Math.abs(bounds[3] - bounds[1]);
             if (!Float.isFinite(width) || !Float.isFinite(height)
                     || width < MIN_SIZE || height < MIN_SIZE) return false;
 
-            if (nativeMeshMatchesBounds(oldPath, width, height)) return true;
-
             String generatedPrefix = "puppetmesh_group_" + stableId(id) + "_";
             boolean oldGenerated = oldPath != null
                     && new File(oldPath).getName().startsWith(generatedPrefix);
+
+            // The Group size callback runs during rendering. Cache the native parser
+            // result so unchanged meshes are not reparsed on every frame.
+            if (oldGenerated && cachedMeshMatches(id, oldPath, width, height)) return true;
+            if (nativeMeshMatchesBounds(oldPath, width, height)) {
+                if (oldGenerated) rememberGeneratedMesh(id, oldPath, width, height);
+                return true;
+            }
 
             // Do not replace an imported or hand-authored mesh that this bridge did not create.
             if (oldPath != null && !oldPath.trim().isEmpty() && !oldGenerated) return false;
@@ -120,6 +132,7 @@ public final class PuppetGroupMeshBridge {
             if (oldGenerated && oldPath != null && !oldPath.equals(path)) {
                 safeDelete(filesDir, new File(oldPath));
             }
+            rememberGeneratedMesh(id, path, width, height);
             return true;
         } catch (Throwable error) {
             if (target != null && filesDir != null) safeDelete(filesDir, target);
@@ -128,6 +141,26 @@ public final class PuppetGroupMeshBridge {
                 System.err.println("Group Puppet setup skipped: " + error.getClass().getSimpleName());
             }
             return false;
+        }
+    }
+
+    private static boolean cachedMeshMatches(String id, String path, float width, float height) {
+        if (id == null || path == null) return false;
+        MeshCacheEntry entry = MESH_CACHE.get(id);
+        if (entry == null || !path.equals(entry.path)
+                || Math.abs(entry.width - width) > 0.01f
+                || Math.abs(entry.height - height) > 0.01f) return false;
+        File file = new File(path);
+        return file.isFile() && file.length() == entry.length
+                && file.lastModified() == entry.modified;
+    }
+
+    private static void rememberGeneratedMesh(String id, String path, float width, float height) {
+        if (id == null || path == null) return;
+        File file = new File(path);
+        if (file.isFile()) {
+            MESH_CACHE.put(id, new MeshCacheEntry(path, width, height,
+                    file.length(), file.lastModified()));
         }
     }
 
@@ -423,6 +456,16 @@ public final class PuppetGroupMeshBridge {
             this.x=x; this.y=y; this.width=width; this.height=height;
             this.scaleX=scaleX; this.scaleY=scaleY; this.rotation=rotation;
             this.anchorX=anchorX; this.anchorY=anchorY;
+        }
+    }
+
+    static final class MeshCacheEntry {
+        final String path;
+        final float width, height;
+        final long length, modified;
+        MeshCacheEntry(String path, float width, float height, long length, long modified) {
+            this.path=path; this.width=width; this.height=height;
+            this.length=length; this.modified=modified;
         }
     }
 
