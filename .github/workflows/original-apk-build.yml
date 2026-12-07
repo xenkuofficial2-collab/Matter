@@ -43,104 +43,6 @@ jobs:
             -o "$RUNNER_TEMP/apktool.jar"
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
 
-      - name: Export pre-adapter Newton source for targeted patching
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p diagnostic
-          for part in 00 01 02 03 04 05 06 07 08 09 10 11; do
-            cat ".github/patch/newton-workspace-source-patch.b64.${part}"
-          done | base64 --decode > diagnostic/newton-workspace-source.tar.xz
-          xz -t diagnostic/newton-workspace-source.tar.xz
-          tar -tJf diagnostic/newton-workspace-source.tar.xz > diagnostic/source-files.txt
-          tar -xJf diagnostic/newton-workspace-source.tar.xz -C diagnostic
-          find diagnostic -maxdepth 6 -type f -print | sort > diagnostic/extracted-files.txt
-          test -s diagnostic/source-files.txt
-
-      - name: Upload pre-adapter Newton source
-        uses: actions/upload-artifact@v4
-        with:
-          name: newton-pre-adapter-source-diagnostic
-          path: diagnostic/
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Reconstruct native Newton workspace source bundle
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p work
-          for part in 00 01 02 03 04 05 06 07 08 09 10 11; do
-            cat ".github/patch/newton-workspace-source-patch.b64.${part}"
-          done | base64 --decode > work/newton-workspace-source.tar.xz
-          echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
-          xz -t work/newton-workspace-source.tar.xz
-          tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
-          # Older archive revision stores the recovered Keyflow host files under a legacy directory name.
-          # Merge those files into the current Keyflow workspace and remove the obsolete directory.
-          if [ -d matterae-original ]; then
-            mkdir -p keyflow-original
-            cp -R matterae-original/. keyflow-original/
-            rm -rf matterae-original
-          fi
-          # Newton is one integrated plugin; discard the old experimental web sidecar.
-          rm -rf plugins/newton-lite
-          rm -f recovered-apk/assets/newton-lite-plugin.zip
-          cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
-          git apply --check .github/patch/newton-dock-layout.patch
-          git apply .github/patch/newton-dock-layout.patch
-          cp .github/patch/newton-keyflow-install-guide.md PLUGIN-HOST-INSTALL.md
-          echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
-          # Keep the shared web-plugin request code declared once; the extracted
-          # Newton workspace adds settings import/export but reuses this constant.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("keyflow-original/android/PluginsActivity.java")
-          lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
-          target = "private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;"
-          matches = [i for i, line in enumerate(lines) if line.strip() == target]
-          if len(matches) == 2:
-              del lines[matches[1]]
-          elif len(matches) != 1:
-              raise SystemExit(f"Expected one or two shared plugin request declarations, found {len(matches)}")
-          if sum(1 for line in lines if line.strip() == target) != 1:
-              raise SystemExit("Shared web-plugin request code must be declared exactly once")
-          # Leave the original built-in registration metadata untouched here.
-          # newton-single-plugin-fixes.py is the sole owner of Newton identity consolidation.
-          source = "".join(lines)
-          p.write_text(source, encoding="utf-8")
-          print("Plugin request-code declaration: PASS")
-          print("Newton identity consolidation deferred to the single-plugin patch: PASS")
-          PY
-          python3 .github/patch/newton-feature-batch.py
-          # The saved parent-link patch targets the expanded Newton body inspector.
-          # Apply after feature-batch, but before the Body Props/UI remap.
-          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
-            | gzip -d \
-            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
-          python3 .github/patch/newton-parent-link-patch-adapter.py work/newton-layer-parent-links.patch
-          git apply --check work/newton-layer-parent-links.patch
-          git apply work/newton-layer-parent-links.patch
-          python3 .github/patch/newton-parent-link-baselines.py
-          python3 .github/patch/newton-java-contact-manifold.py
-          python3 .github/patch/newton-body-props-layout.py
-          python3 .github/patch/newton-identity-cleanup.py
-          python3 .github/patch/newton-remove-lite.py
-          echo "Newton Java solver, contact manifold, and workspace source patches: PASS"
-          test -s keyflow-original/android/PluginsActivity.java
-          test -s keyflow-original/android/MatterMotionEngine.java
-          test -s keyflow-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' keyflow-original/android/PluginsActivity.java
-          grep -F 'NEWTON_AEMATIC' keyflow-original/android/MatterMotionEngine.java
-          grep -F 'NEWTON_TRIGGermatic' keyflow-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' keyflow-original/android/MatterMotionEngine.java
-          grep -F 'final boolean dockedPanels=screenWidthDp>=720' keyflow-original/android/PluginsActivity.java
-          grep -F 'compound collider filled a transparent hole during collision solving' keyflow-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'buildNativeTextPath(text,width,height,source)' keyflow-original/android/MatterMotionBridge.java
-          grep -F 'findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())' keyflow-original/android/MatterMotionBridge.java
-          grep -F 'triangle collision was replaced by its rectangular bounding box' keyflow-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'Mesh precision' keyflow-original/android/PluginsActivity.java
-          echo "Native Newton workspace source extraction: PASS"
-
       - name: Reassemble recovered APK entries for decoding
         shell: bash
         run: |
@@ -269,7 +171,6 @@ jobs:
           }
           for class_name in (
               "com.ryn.keyflaw.plugins.PluginsActivity",
-              "com.ryn.keyflaw.plugins.PluginWebActivity",
           ):
               if class_name not in existing_classes:
                   attributes = dict(activity_defaults)
@@ -329,107 +230,11 @@ jobs:
           """, encoding="utf-8")
           PY
 
-          # Route the existing More Tools row into the native plugin host. Keep
-          # the separate Official Telegram row and Effect Suites subsystem intact.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MoreToolsOnClick.smali"))
-          if len(candidates) != 1:
-              raise SystemExit(f"Expected one MoreToolsOnClick class, found {len(candidates)}")
-          p = candidates[0]
-          s = p.read_text(encoding="utf-8")
-          replacement = """.method public final fzZ6OQ2f()Ljava/lang/Object;
-              .locals 1
-              invoke-static {}, Lcom/ryn/keyflaw/firebase/UserScreenHelper;->getContext()Landroid/content/Context;
-              move-result-object v0
-              if-nez v0, :cond_0
-              invoke-static {}, Lcom/ryn/keyflaw/effects/loader/SuiteManager;->getContext()Landroid/content/Context;
-              move-result-object v0
-              :cond_0
-              if-eqz v0, :cond_1
-              invoke-static {v0}, Lcom/ryn/keyflaw/plugins/PluginsActivity;->launch(Landroid/content/Context;)V
-              :cond_1
-              sget-object v0, LVwVEEfjrp;->fzZ6OQ2f:LVwVEEfjrp;
-              return-object v0
-          .end method"""
-          start = s.find(".method public final fzZ6OQ2f()Ljava/lang/Object;")
-          if start < 0:
-              raise SystemExit("MoreToolsOnClick callback signature not found: " + str(p))
-          end = s.find(".end method", start)
-          if end < 0:
-              raise SystemExit("MoreToolsOnClick callback end not found")
-          s = s[:start] + replacement + s[end + len(".end method"):]
-          p.write_text(s, encoding="utf-8")
 
-          menu = Path("work/keyflaw-decoded/smali/Xh2HLAC5V.smali")
-          m = menu.read_text(encoding="utf-8")
-          if "More tools by Ryn" not in m or "Open @depthmapmobile on Telegram" not in m:
-              raise SystemExit("Expected More Tools menu row text not found")
-          m = m.replace("More tools by Ryn", "Plugins", 1)
-          m = m.replace("Open @depthmapmobile on Telegram", "Open the native plugin hub", 1)
-          # Move the plugin entry out of Settings: Plugins is now reachable from
-          # the editor's own More pill, leaving the Settings page for app settings.
-          plugin_start = m.find('    const-string v8, "Plugins"')
-          effect_start = m.find('    const-string v8, "Effect Suites"', plugin_start)
-          if plugin_start < 0 or effect_start < 0:
-              raise SystemExit("Could not isolate the Plugins row in Settings")
-          m = m[:plugin_start] + m[effect_start:]
-          menu.write_text(m, encoding="utf-8")
-
-          # Suppress the first-launch Telegram promotion without changing
-          # unrelated Telegram import/scanning support elsewhere in Keyflaw.
-          gate = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/firebase/KeyflawGateManager.smali")
-          gs = gate.read_text(encoding="utf-8")
-          sig = ".method public static showFirstLaunchTelegramDialogIfNeeded(Landroid/app/Activity;)V"
-          start = gs.find(sig)
-          if start < 0:
-              raise SystemExit("First-launch Telegram dialog method not found")
-          end = gs.find(".end method", start)
-          if end < 0:
-              raise SystemExit("First-launch Telegram dialog method end not found")
-          replacement = sig + chr(10) + "    .locals 0" + chr(10) + "    return-void" + chr(10) + ".end method"
-          gs = gs[:start] + replacement + gs[end + len(".end method"):]
-          gate.write_text(gs, encoding="utf-8")
-
-          # Opt-in high-quality mode increases the bitrate of the original
-          # H.264 exporter while preserving its requested dimensions and FPS.
-          encoder = Path("work/keyflaw-decoded/smali/QSn8Elr.smali")
-          es = encoder.read_text(encoding="utf-8")
-          marker = ".method public static final v1mQyGQ4(IIII)Landroid/media/MediaFormat;" + chr(10) + "    .locals 1"
-          if marker not in es:
-              raise SystemExit("H.264 MediaFormat factory not found")
-          es = es.replace(marker, marker.replace(".locals 1", ".locals 3"), 1)
-          create = "    invoke-static {v0, p0, p1}, Landroid/media/MediaFormat;->createVideoFormat(Ljava/lang/String;II)Landroid/media/MediaFormat;" + chr(10) + chr(10) + "    move-result-object p0"
-          inject = "    move v1, p1" + chr(10) + "    move v2, p0" + chr(10) + create + chr(10) + chr(10) + "    invoke-static {v2, v1, p2}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(III)I" + chr(10) + "    move-result p2"
-          if create not in es:
-              raise SystemExit("H.264 format creation point not found")
-          es = es.replace(create, inject, 1)
-          encoder.write_text(es, encoding="utf-8")
-
-          # Also hook the current H.264/HEVC compatibility exporter. Its bitrate
-          # is computed in a separate class from the legacy QSn8Elr path above.
-          compat_encoder = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/export/ExportCodecCompatHelper.smali")
-          cs = compat_encoder.read_text(encoding="utf-8")
-          compat_call = "computeTargetBitrate(IIIILG98pEOaAH;)I"
-          positions = [i for i, line in enumerate(cs.splitlines()) if "invoke-static" in line and compat_call in line]
-          if len(positions) != 1:
-              raise SystemExit("Expected exactly one modern compatibility-export bitrate call")
-          compat_lines = cs.splitlines(keepends=True)
-          call_index = positions[0]
-          result_index = call_index + 1
-          while result_index < len(compat_lines) and not compat_lines[result_index].strip():
-              result_index += 1
-          if result_index >= len(compat_lines) or "move-result v5" not in compat_lines[result_index]:
-              raise SystemExit("Modern compatibility-export bitrate result register changed")
-          if "ExportQualityBridge;->applyBitrate(IIII)I" not in cs:
-              compat_lines.insert(result_index + 1,
-                  "    invoke-static {v1, v2, v4, v5}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(IIII)I\n"
-                  "    move-result v5\n")
-              cs = "".join(compat_lines)
-              compat_encoder.write_text(cs, encoding="utf-8")
-          else:
-              print("Modern compatibility-export quality hook already present")
+          # Keep the existing More Tools / Settings menu untouched. The new Plugins
+          # entry is installed directly into the editor chrome by PluginEntryBridge.
+          # The obsolete floating More pill and repurposed More Tools row are removed.
+          # The old experimental Newton UI and plugin web manager are not installed.
 
           # Apply parent Puppet deformation to child transforms in the render-only map.
           # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
@@ -699,11 +504,13 @@ jobs:
               ins = "".join(inspector_lines)
           inspector.write_text(ins, encoding="utf-8")
 
-          # Capture live references from the main editor composition (not the
-          # clipboard sheet) so the plugin can inspect the actual selected layers.
+
+          # Add one editor toolbar entry. Newton's old project-layer bridge is not
+          # loaded; the clean Newton shell will receive its source implementation later.
+          python3 - <<'PY'
+          from pathlib import Path
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           hs = host.read_text(encoding="utf-8")
-          bind_call = "invoke-static/range {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
           method_sig = ".method public static final v1mQyGQ4(LiTw0afA8;Ljava/lang/String;Ljava/lang/String;LAkmZSXMh;LpMq06i;LlqMEPc2X;LpMq06i;LpMq06i;LAkmZSXMh;Ljava/lang/String;ZZZZZZLPmaJrp;Ly2ZsNFm;II)V"
           if method_sig not in hs:
               raise SystemExit("Main editor method signature not found in WHNQv")
@@ -712,41 +519,16 @@ jobs:
           locals_pos = hs.find(locals_marker, method_start)
           if locals_pos < 0:
               raise SystemExit("Expected WHNQv editor method register layout changed")
-          hs = hs[:locals_pos] + hs[locals_pos:].replace(locals_marker, "    .locals 284", 1)
-          # Smali's move-object/from16 has an 8-bit destination, and ordinary
-          # invoke-static has 4-bit argument registers. These new locals are above
-          # v255, so use move-object/16 and invoke-static/range for valid encodings.
-          bridge_code = chr(10).join([
-              "    move-object/16 v280, v4",
-              "    move-object/16 v281, v7",
-              "    move-object/16 v282, v8",
-              "    move-object/16 v283, v28",
-              "    invoke-static/range {v280 .. v283}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
-              "    move-object/16 v280, v19",
-              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindComposition(Ljava/lang/Object;)V",
-              "    move-object/16 v280, v3",
-              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->installEditorMoreEntry(Ljava/lang/Object;)V",
-              "    move-object/16 v280, v6",
-              "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/MatterMotionBridge;->bindRootLayers(Ljava/lang/Object;)V",
-          ])
-          # The Compose editor Context is v3 at this hook point. Install the
-          # More pill into the editor content root; it opens the extensible Plugins menu.
+          hs = hs[:locals_pos] + hs[locals_pos:].replace(locals_marker, "    .locals 281", 1)
+          bind_call = "invoke-static {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+          call = "    move-object/16 v280, v3" + chr(10) + "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/PluginEntryBridge;->install(Ljava/lang/Object;)V"
           if bind_call not in hs:
-              raise SystemExit("Main editor live-reference bind call not found in WHNQv")
-          # This exact helper call stores v6 as sSheetLayers2Ref. Its native
-          # collection is what getSelectableProjectLayers() enumerates; v4 above
-          # is sSheetLayers1Ref and only backs the editor selection sheet.
-          native_layer_call = "invoke-static {v6}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindSheetMtLayers(Ljava/lang/Object;)V"
-          if native_layer_call not in hs:
-              raise SystemExit("Active composition layer collection bindSheetMtLayers(v6) not found")
-          # Use four newly allocated local registers. The prior injection reused v13,
-          # which is live as a boolean in this large obfuscated method and later feeds
-          # an object-typed register. ART rejected WHNQv with VerifyError on project
-          # open/create. Growing .locals preserves p-register aliases and prevents
-          # plugin binding from corrupting the original editor register types.
-          if "MatterMotionBridge;->bind" not in hs:
-              hs = hs.replace(bind_call, bind_call + chr(10) + bridge_code, 1)
+              raise SystemExit("Main editor live-reference bind call not found")
+          if "PluginEntryBridge;->install" not in hs:
+              hs = hs.replace(bind_call, bind_call + chr(10) + call, 1)
           host.write_text(hs, encoding="utf-8")
+          print("Native editor Plugins entry hook: PASS")
+          PY
 
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
