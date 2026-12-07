@@ -111,7 +111,11 @@ public final class PuppetParentFollowBridge {
                                 floatField(parentTransform, "l5z18uwsb"),
                                 sourceSize[0], sourceSize[1],
                                 parentAnchor[0], parentAnchor[1]);
-                        if (attachment == null) continue;
+                        if (attachment == null) {
+                            visiting.remove(childId);
+                            visited.add(childId);
+                            return;
+                        }
                         Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
                                 mesh.triangles, attachment[0], attachment[1],
                                 mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
