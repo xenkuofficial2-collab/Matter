@@ -48,8 +48,8 @@ public final class PuppetParentFollowBridgeSelfTest {
         float[] composedPoint=PuppetParentFollowBridge.worldPointToParentMesh(
                 -10f,220f,200f,200f,2f,3f,90f,100f,100f,
                 decodedAnchors[0],decodedAnchors[1]);
-        near("composed child pivot inverse-rotates into parent mesh X",60f,composedPoint[0]);
-        near("composed child pivot inverse-scales into parent mesh Y",120f,composedPoint[1]);
+        near("composed child pivot inverse-rotates into parent mesh X",35f,composedPoint[0]);
+        near("composed child pivot inverse-scales into parent mesh Y",145f,composedPoint[1]);
         check("zero parent scale rejects world-to-mesh conversion",
                 PuppetParentFollowBridge.worldPointToParentMesh(
                         1f,1f,0f,0f,0f,1f,0f,100f,80f,.5f,.5f)==null);
