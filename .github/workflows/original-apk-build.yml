@@ -913,7 +913,7 @@ jobs:
           echo "Persistent parent-link UI and render transform bridge: PASS"
 
           # Re-run the Newton and export-policy regression suites after all source patches.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
