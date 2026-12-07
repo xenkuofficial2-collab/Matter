@@ -727,10 +727,11 @@ jobs:
           PY
 
           # Re-run the Newton and export-policy regression suites after all source patches.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java
+          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"}' matterae-original/android/PluginsActivity.java
           grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
           grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
@@ -743,7 +744,7 @@ jobs:
           mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
           cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -893,6 +894,7 @@ jobs:
           cp matterae-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityPolicySelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PuppetParentFollowBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PuppetGroupMeshBridge.java dist/claude-matter-motion/
           cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
@@ -952,6 +954,7 @@ jobs:
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
           cp matterae-original/android/PuppetParentFollowBridge.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PuppetGroupMeshBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/matterae-original/android/"
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
