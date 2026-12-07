@@ -498,7 +498,7 @@ jobs:
               gs = gs.replace(size_call, size_hook, 1)
 
           # Include CWUidU in the same rasterized mesh-source route as vectors/text.
-          group_source_test = "    instance-of v4, v4, LsqNQyj4;\n    if-eqz v4, :cond_6"
+          group_source_test = "    instance-of v4, v4, LsqNQyj4;\n\n    if-eqz v4, :cond_6"
           if gs.count(group_source_test) != 1:
               raise SystemExit("Puppet source-type dispatch changed; Group render hook not applied")
           group_check = chr(10).join([
