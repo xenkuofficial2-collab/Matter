@@ -62,7 +62,7 @@ public final class PuppetParentFollowBridgeSelfTest {
         float[] scaledParentPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
                 120f,260f,100f,200f,2f,3f,0f,100f,80f,.5f,.5f);
         near("child world position is inverse-scaled into parent mesh X",60f,scaledParentPoint[0]);
-        near("child world position is inverse-scaled into parent mesh Y",60f,60f,scaledParentPoint[1]);
+        near("child world position is inverse-scaled into parent mesh Y",60f,scaledParentPoint[1]);
         check("zero-scale parent cannot produce a mesh attachment",
                 PuppetParentFollowBridge.parentLocalPointToMesh(
                         1f,1f,0f,0f,0f,1f,0f,100f,80f,.5f,.5f)==null);
