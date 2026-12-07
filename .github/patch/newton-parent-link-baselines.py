@@ -2,7 +2,7 @@
 """Persist parent/child reference poses when a Follow Parent relationship is created."""
 from pathlib import Path
 
-bridge = Path("matterae-original/android/PuppetParentFollowBridge.java")
+bridge = Path("keyflow-original/android/PuppetParentFollowBridge.java")
 s = bridge.read_text(encoding="utf-8")
 
 old_load = """            manualParentLinks = Collections.unmodifiableMap(loaded);
@@ -133,7 +133,7 @@ elif "this.parentPose=parentPose==null?null:parentPose.clone();" not in s:
 
 bridge.write_text(s, encoding="utf-8")
 
-ui = Path("matterae-original/android/PluginsActivity.java")
+ui = Path("keyflow-original/android/PluginsActivity.java")
 u = ui.read_text(encoding="utf-8")
 old_call = "                    PuppetParentFollowBridge.setParentLink(PluginsActivity.this,body.targetLayerId,parentId);"
 new_call = """                    MatterMotionBridge.ProjectLayer childLayer=projectLayer(body.targetLayerId);
