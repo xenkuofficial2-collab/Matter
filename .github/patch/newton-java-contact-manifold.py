@@ -98,6 +98,9 @@ engine = once(engine,
 # The packed Keyflow archive may already include the contact-event hook. Only
 # add it to the older source variant that lacks the real SAT contact callback.
 if "recordContact(a,b,contact);" not in engine:
+    # Earlier Newton revisions already record the first point of a contact.
+# Add the hook only if the recovered source archive does not already contain it.
+if "recordContact(a,b,contact);" not in engine:
     engine = once(engine,
 """                    a.collided = true; b.collided = true;
                     if (a.sensor || b.sensor || a.waterlike || b.waterlike) {""",
@@ -277,6 +280,15 @@ new_contact = """    private static final class Contact {
         }
     }"""
 engine = once(engine, old_contact, new_contact, "Two-point contact manifold model")
+
+# Upgrade the existing first-point contact exporter to emit the second clipped
+# support point when a face manifold is available.
+old_export = "contactEvents.add(new ContactEvent(first,second,c.px,c.py,c.nx,c.ny,c.depth,elapsedSeconds));"
+new_export = old_export + "\\n            if(c.pointCount>1)contactEvents.add(new ContactEvent(first,second,c.px2,c.py2,c.nx,c.ny,c.depth,elapsedSeconds));"
+if new_export not in engine:
+    if engine.count(old_export)!=1:
+        raise SystemExit("Existing contact-keyframe export point not found exactly once")
+    engine=engine.replace(old_export,new_export,1)
 
 engine_path.write_text(engine, encoding="utf-8")
 
