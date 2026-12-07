@@ -119,32 +119,6 @@ jobs:
             | gzip -d \
             | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-patch-adapter.py work/newton-layer-parent-links.patch
-          python3 - <<'PY'
-          from pathlib import Path
-          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          print("=== FOLLOW PARENT PLUGINS ACTIVITY DIFF ===")
-          begin=next((i for i,line in enumerate(patch) if line=="--- a/keyflow-original/android/PluginsActivity.java"),-1)
-          if begin<0:
-              begin=next((i for i,line in enumerate(patch) if line=="--- a/matterae-original/android/PluginsActivity.java"),-1)
-          if begin>=0:
-              for line in patch[begin:]:
-                  if line.startswith("--- a/") and line!="--- a/keyflow-original/android/PluginsActivity.java" and line!="--- a/matterae-original/android/PluginsActivity.java":
-                      break
-                  print(line)
-          current=Path("keyflow-original/android/PluginsActivity.java").read_text(encoding="utf-8").splitlines()
-          print("=== EXPANDED INSPECTOR AREA ===")
-          for n in range(930,min(1005,len(current))): print(f"{n+1}: {current[n]}")
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          print("=== COMPLETE FOLLOW PARENT PATCH ===")
-          for line in patch: print(line)
-          target=Path("keyflow-original/android/PluginsActivity.java")
-          lines=target.read_text(encoding="utf-8").splitlines()
-          print("=== BASE PLUGINS ACTIVITY LINES 930-995 ===")
-          for n in range(929,min(995,len(lines))): print(f"{n+1}: {lines[n]}")
-          PY
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-baselines.py
