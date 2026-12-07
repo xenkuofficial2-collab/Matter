@@ -95,10 +95,16 @@ public final class PuppetParentFollowBridge {
                 if (mesh != null) {
                     float childX = floatField(childTransform, "fzZ6OQ2f");
                     float childY = floatField(childTransform, "v1mQyGQ4");
-                    float anchorX = clamp(floatField(parentTransform, "URJ8dKDdJ"), 0f, 1f);
-                    float anchorY = clamp(floatField(parentTransform, "CndAFIXdM"), 0f, 1f);
-                    float px = mesh.minX + anchorX * (mesh.maxX - mesh.minX) + childX;
-                    float py = mesh.minY + anchorY * (mesh.maxY - mesh.minY) + childY;
+                    float[] sourceSize = sourceDimensions(parent);
+                    if (sourceSize == null) continue;
+                    // Match Keyflow's CndAFIXdM renderer path: anchorX is
+                    // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
+                    // Child position is relative to that parent pivot in parent-local pixels.
+                    float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
+                            floatField(parentTransform, "CndAFIXdM"),
+                            floatField(parentTransform, "URJ8dKDdJ"), childX, childY);
+                    float px = attachment[0];
+                    float py = attachment[1];
                     Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
                             mesh.triangles, px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
                     if (deformation != null && deformation.isFinite()
@@ -115,6 +121,33 @@ public final class PuppetParentFollowBridge {
         }
         visiting.remove(childId);
         visited.add(childId);
+    }
+
+    /** Reads intrinsic source dimensions through the same accessor as Keyflow's renderer. */
+    private static float[] sourceDimensions(Object layer) throws Exception {
+        if (layer == null) return null;
+        Object size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
+        if (size == null) return null;
+        float width = numberResult(size.getClass().getMethod("fzZ6OQ2f").invoke(size));
+        float height = numberResult(size.getClass().getMethod("v1mQyGQ4").invoke(size));
+        if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0f || height <= 0f) return null;
+        return new float[]{width,height};
+    }
+
+    private static float numberResult(Object value) {
+        return value instanceof Number ? ((Number)value).floatValue() : Float.NaN;
+    }
+
+    /**
+     * Converts the child's parent-local pivot position into the parent's source mesh
+     * coordinates. These exact anchor multipliers are used by Keyflow's own renderer:
+     * CndAFIXdM * width and URJ8dKDdJ * height. No clamping is applied, because off-layer
+     * anchors are valid authoring choices.
+     */
+    static float[] attachmentPointInParentMeshLocal(float parentWidth,float parentHeight,
+                                                      float anchorX,float anchorY,
+                                                      float childX,float childY) {
+        return new float[]{anchorX*parentWidth+childX, anchorY*parentHeight+childY};
     }
 
     private static Mesh evaluateMesh(Object renderer, Object parent, long timeMs) throws Exception {

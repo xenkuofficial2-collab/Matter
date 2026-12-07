@@ -20,6 +20,14 @@ public final class PuppetParentFollowBridgeSelfTest {
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","other-value"))));
         check("empty parentId stays unparented even if another string field is set",
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture(null,"group-like-value")) == null);
+        float[] centred=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
+                100f,80f,.5f,.5f,10f,-5f);
+        near("parent-centred child anchor X",60f,centred[0]);
+        near("parent-centred child anchor Y",35f,centred[1]);
+        float[] externalAnchor=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
+                100f,80f,1.25f,-.25f,0f,0f);
+        near("unclamped external parent anchor X",125f,externalAnchor[0]);
+        near("unclamped external parent anchor Y",-20f,externalAnchor[1]);
         float[] rest={0,0,100,0,100,100,0,100};
         float[] deformed={0,0,110,0,110,120,0,120};
         int[] triangles={0,1,2,0,2,3};
