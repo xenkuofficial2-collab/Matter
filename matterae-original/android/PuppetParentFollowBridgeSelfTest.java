@@ -13,34 +13,13 @@ public final class PuppetParentFollowBridgeSelfTest {
     private static final class LayerFixture {
         public final String VcEHm;
         public final String SxeTCYIx;
-        public final Object JRlVn4f;
-        public final Object uRBL19FxQ;
-        LayerFixture(String parentId,String groupId,Object source,Object puppet) {
-            VcEHm=parentId; SxeTCYIx=groupId; JRlVn4f=source; uRBL19FxQ=puppet;
-        }
-    }
-    private static final class CWUidU {}
-    private static final class PuppetFixture {
-        public boolean cXGPd() { return true; }
+        LayerFixture(String parentId,String otherId) { VcEHm=parentId; SxeTCYIx=otherId; }
     }
     public static void main(String[] args) throws Exception {
         check("actual Keyflow parentId is read from VcEHm", "head".equals(
-                PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","scene-1",null,null))));
-        check("groupId is not mistaken for parentId", PuppetParentFollowBridge.parentIdForLayer(
-                new LayerFixture(null,"scene-1",null,null)) == null);
-        java.util.Map<String,Object> groupModels=new java.util.HashMap<>();
-        LayerFixture groupLayer=new LayerFixture(null,null,new CWUidU(),new PuppetFixture());
-        groupModels.put("group",groupLayer);
-        check("rigged Group can drive its members",
-                "group".equals(PuppetParentFollowBridge.effectiveParentIdForLayer(
-                        new LayerFixture(null,"group",null,null),groupModels)));
-        groupModels.put("plain",new LayerFixture(null,null,new CWUidU(),null));
-        check("unrigged Group does not drive its members",
-                PuppetParentFollowBridge.effectiveParentIdForLayer(
-                        new LayerFixture(null,"plain",null,null),groupModels)==null);
-        check("explicit parent takes priority over Group membership",
-                "head".equals(PuppetParentFollowBridge.effectiveParentIdForLayer(
-                        new LayerFixture("head","group",null,null),groupModels)));
+                PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","other-value"))));
+        check("empty parentId stays unparented even if another string field is set",
+                PuppetParentFollowBridge.parentIdForLayer(new LayerFixture(null,"group-like-value")) == null);
         float[] rest={0,0,100,0,100,100,0,100};
         float[] deformed={0,0,110,0,110,120,0,120};
         int[] triangles={0,1,2,0,2,3};

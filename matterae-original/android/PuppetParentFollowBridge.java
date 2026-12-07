@@ -30,13 +30,9 @@ public final class PuppetParentFollowBridge {
                 String id = stringField(layer, "fzZ6OQ2f");
                 if (id == null || id.isEmpty()) continue;
                 models.put(id, layer);
-            }
-            // Explicit parentId always wins. When absent, a child may inherit from
-            // its containing Group only when that Group has an enabled Puppet rig.
-            for (Map.Entry<String,Object> item : models.entrySet()) {
-                String parentId = effectiveParentIdForLayer(item.getValue(), models);
-                if (parentId != null && !parentId.isEmpty() && !item.getKey().equals(parentId)) {
-                    parents.put(item.getKey(), parentId);
+                String parentId = parentIdForLayer(layer);
+                if (parentId != null && !parentId.isEmpty() && !id.equals(parentId)) {
+                    parents.put(id, parentId);
                 }
             }
             if (parents.isEmpty()) return transforms;
@@ -47,8 +43,7 @@ public final class PuppetParentFollowBridge {
             Set<String> visited = new HashSet<>();
             Set<String> changed = new HashSet<>();
 
-            // Resolve chains parent-first. A rigged Group can be the root parent for
-            // multiple children; nested head -> eyes/mouth links then follow naturally.
+            // Process the true native parentId chain in parent-first order.
             for (String childId : parents.keySet()) {
                 if (!hasParentCycle(childId, parents)) {
                     applyParentFirst(childId, renderer, models, parents, adjusted,
@@ -65,45 +60,10 @@ public final class PuppetParentFollowBridge {
         }
     }
 
-    /** Keyflow's KR2XxHdAY model maps VcEHm to parentId. */
+    /** Keyflow's own ancestor-chain resolver confirms VcEHm is parentId. */
     static String parentIdForLayer(Object layer) throws Exception {
         String value = stringField(layer, "VcEHm");
         return value == null || value.isEmpty() ? null : value;
-    }
-
-    /** Keyflow maps SxeTCYIx to groupId; membership alone is not parenting. */
-    static String groupIdForLayer(Object layer) throws Exception {
-        String value = stringField(layer, "SxeTCYIx");
-        return value == null || value.isEmpty() ? null : value;
-    }
-
-    /**
-     * A rigged group can drive its member layers as a composite parent. The source
-     * type must be CWUidU and the Group itself must have an active LayerPuppet mesh.
-     * Unrigged groups never change the ordinary group-membership behavior.
-     */
-    static String effectiveParentIdForLayer(Object layer, Map<String,Object> models) throws Exception {
-        String parentId = parentIdForLayer(layer);
-        if (parentId != null) return parentId;
-
-        String groupId = groupIdForLayer(layer);
-        if (groupId == null || models == null) return null;
-        Object group = models.get(groupId);
-        if (group == null || !isRiggedGroup(group)) return null;
-        return groupId;
-    }
-
-    private static boolean isRiggedGroup(Object layer) throws Exception {
-        Object source = publicField(layer, "JRlVn4f");
-        if (source == null || !"CWUidU".equals(source.getClass().getSimpleName())) return false;
-        Object puppet = publicField(layer, "uRBL19FxQ");
-        if (puppet == null) return false;
-        try {
-            Object active = puppet.getClass().getMethod("cXGPd").invoke(puppet);
-            return Boolean.TRUE.equals(active);
-        } catch (NoSuchMethodException ignored) {
-            return false;
-        }
     }
 
     private static void applyParentFirst(String childId, Object renderer,
@@ -137,9 +97,6 @@ public final class PuppetParentFollowBridge {
                     float childY = floatField(childTransform, "v1mQyGQ4");
                     float anchorX = clamp(floatField(parentTransform, "URJ8dKDdJ"), 0f, 1f);
                     float anchorY = clamp(floatField(parentTransform, "CndAFIXdM"), 0f, 1f);
-
-                    // Child positions are in the parent's source-local pixel space.
-                    // The renderer applies the parent's own matrix after this pass.
                     float px = mesh.minX + anchorX * (mesh.maxX - mesh.minX) + childX;
                     float py = mesh.minY + anchorY * (mesh.maxY - mesh.minY) + childY;
                     Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
