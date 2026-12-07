@@ -32,6 +32,8 @@ public final class PuppetParentFollowBridgeSelfTest {
         public BoundsFixture fzZ6OQ2f() { return new BoundsFixture(); }
     }
     public static void main(String[] args) throws Exception {
+        PuppetParentFollowBridge.loadParentLinks(null);
+        check("legacy MainActivity Puppet startup entry exists and is safe", true);
         check("actual Keyflow parentId is read from VcEHm", "head".equals(
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","other-value"))));
         check("empty parentId stays unparented even if another string field is set",
