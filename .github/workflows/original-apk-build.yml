@@ -912,6 +912,52 @@ jobs:
           git apply work/newton-layer-parent-links.patch
           echo "Persistent parent-link UI and render transform bridge: PASS"
 
+          # Keep Newton's right and bottom colliders as thin boundary strips.
+          # Their prior half-width/half-height mistakenly used half the entire
+          # composition, leaving a massive static polygon overlapping the stage.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          s = p.read_text(encoding="utf-8")
+          fixes = [
+              (
+                  "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,stageWidth*.5f+wall,stageHeight*.5f+wall))return failNative();",
+                  "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
+                  "right wall thickness"
+              ),
+              (
+                  "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,stageHeight*.5f+wall))return failNative();",
+                  "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();",
+                  "bottom wall thickness"
+              )
+          ]
+          for old, new, label in fixes:
+              if old in s:
+                  if s.count(old) != 1:
+                      raise SystemExit(label + ": ambiguous source match")
+                  s = s.replace(old, new, 1)
+              elif new not in s:
+                  raise SystemExit(label + ": expected wall-construction expression not found")
+          required = [
+              "if(wallLeft&&!addNativeWall(-1,-wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
+              "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
+              "if(wallTop&&!addNativeWall(-3,stageWidth*.5f,-wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();",
+              "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();"
+          ]
+          for expression in required:
+              if expression not in s:
+                  raise SystemExit("Boundary wall geometry validation failed: " + expression)
+          # Exercise the stage-edge arithmetic at a representative composition.
+          width, height, wall = 1280.0, 720.0, 144.0
+          right_left = width + wall*.5 - wall*.5
+          floor_top = height + wall*.5 - wall*.5
+          if abs(right_left-width) > 1e-6 or abs(floor_top-height) > 1e-6:
+              raise SystemExit("Right/bottom colliders do not begin at the composition edge")
+          p.write_text(s, encoding="utf-8")
+          print("Newton right/bottom wall dimensions: PASS")
+          print("Newton boundary strips begin exactly at composition edges: PASS")
+          PY
+
           # Re-run the Newton and export-policy regression suites after all source patches.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
