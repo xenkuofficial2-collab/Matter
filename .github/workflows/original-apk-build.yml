@@ -805,12 +805,8 @@ jobs:
           import difflib
           from pathlib import Path
           patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          print("=== FOLLOW PARENT PATCH HUNKS ===")
-          active=False
-          for line in patch:
-              if line.startswith("diff --git "):
-                  active="PluginsActivity.java" in line
-              if active: print(line)
+          print("=== COMPLETE FOLLOW PARENT PATCH ===")
+          for line in patch: print(line)
           target=Path("keyflow-original/android/PluginsActivity.java")
           lines=target.read_text(encoding="utf-8").splitlines()
           print("=== POST-ADAPTER PLUGINS ACTIVITY LINES 405-455 ===")
