@@ -43,6 +43,27 @@ jobs:
             -o "$RUNNER_TEMP/apktool.jar"
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
 
+      - name: Export pre-adapter Newton source for targeted patching
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostic
+          for part in 00 01 02 03 04 05 06 07 08 09 10 11; do
+            cat ".github/patch/newton-workspace-source-patch.b64.${part}"
+          done | base64 --decode > diagnostic/newton-workspace-source.tar.xz
+          xz -t diagnostic/newton-workspace-source.tar.xz
+          tar -xJf diagnostic/newton-workspace-source.tar.xz -C diagnostic
+          test -s diagnostic/keyflow-original/android/PluginsActivity.java
+          test -s diagnostic/keyflow-original/android/MatterMotionEngine.java
+
+      - name: Upload pre-adapter Newton source
+        uses: actions/upload-artifact@v4
+        with:
+          name: newton-pre-adapter-source-diagnostic
+          path: diagnostic/keyflow-original/android/
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Reconstruct native Newton workspace source bundle
         shell: bash
         run: |
