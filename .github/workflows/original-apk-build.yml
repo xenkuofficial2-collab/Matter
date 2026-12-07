@@ -251,7 +251,7 @@ jobs:
               raise SystemExit("First-launch Telegram dialog method not found exactly once")
           start = source.index(signature)
           end = source.index(".end method", start) + len(".end method")
-          replacement = signature + "\\n    .locals 0\\n    return-void\\n.end method"
+          replacement = signature + chr(10) + "    .locals 0" + chr(10) + "    return-void" + chr(10) + ".end method"
           source = source[:start] + replacement + source[end:]
           gate.write_text(source, encoding="utf-8")
           verify = gate.read_text(encoding="utf-8")
