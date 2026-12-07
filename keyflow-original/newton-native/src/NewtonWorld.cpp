@@ -625,8 +625,10 @@ void NewtonWorld::applyWaterlike() {
         const b2Vec2 gravity = world_.GetGravity();
         const float gravityMagnitude = gravity.Length();
         if (gravityMagnitude > 1.0e-4f) {
-            const b2Vec2 buoyancy = (-gravity / gravityMagnitude) *
-                water->desc.waterlike.density * area * gravityMagnitude;
+            b2Vec2 buoyancyDirection = -gravity;
+            buoyancyDirection *= (1.0f / gravityMagnitude);
+            const b2Vec2 buoyancy = (water->desc.waterlike.density * area * gravityMagnitude) *
+                                    buoyancyDirection;
             other->body->ApplyForceToCenter(buoyancy, true);
         }
         const b2Vec2 velocity = other->body->GetLinearVelocity();
@@ -648,7 +650,7 @@ void NewtonWorld::applyAEmatic(float dt) {
         const b2Vec2 positionError = record.aEmaticTarget - record.body->GetPosition();
         const b2Vec2 force = record.aEmaticTension * positionError -
                              record.aEmaticDamping * record.body->GetLinearVelocity();
-        record.body->ApplyForceToCenter(force * record.body->GetMass(), true);
+        record.body->ApplyForceToCenter(record.body->GetMass() * force, true);
 
         float angleError = record.aEmaticTargetAngle - record.body->GetAngle();
         while (angleError > kPi) angleError -= 2.0f * kPi;
