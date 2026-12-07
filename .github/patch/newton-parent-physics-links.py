@@ -121,5 +121,36 @@ if step_new not in s:
         raise SystemExit("SimulationSession step anchor not found exactly once")
     s = s.replace(step_old, step_new, 1)
 
+bake_old = """        List<String> targetLayerIds() {
+            List<String> ids=new ArrayList<>();
+            for(Body b:bodies)if(b.simulationSelected&&b.physicsEnabled&&b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
+            return ids;
+        }
+"""
+bake_new = """        List<String> targetLayerIds() {
+            List<String> ids=new ArrayList<>();
+            for(Body b:bodies)if(b.simulationSelected&&b.physicsEnabled&&b.targetLayerId!=null&&!ids.contains(b.targetLayerId))ids.add(b.targetLayerId);
+            // A selected parent carries every saved linked descendant into the bake,
+            // even when the child is not separately selected in the Bodies panel.
+            boolean changed;
+            do {
+                changed=false;
+                for(Body child:bodies){
+                    if(child==null||!child.physicsEnabled||child.targetLayerId==null
+                            ||child.targetLayerId.isEmpty()||ids.contains(child.targetLayerId))continue;
+                    String parentId=PuppetParentFollowBridge.getParentLink(child.targetLayerId);
+                    if(parentId!=null&&ids.contains(parentId)){
+                        ids.add(child.targetLayerId);changed=true;
+                    }
+                }
+            } while(changed);
+            return ids;
+        }
+"""
+if bake_new not in s:
+    if s.count(bake_old)!=1:
+        raise SystemExit("targetLayerIds bake anchor not found exactly once")
+    s=s.replace(bake_old,bake_new,1)
+
 path.write_text(s, encoding="utf-8")
-print("Newton parent links now create Weld constraints in preview and bake")
+print("Newton parent links now create Weld constraints in preview and bake, and linked descendants are included in timeline export")
