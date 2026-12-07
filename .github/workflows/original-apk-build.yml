@@ -587,7 +587,7 @@ jobs:
           if local_pos < 0:
               raise SystemExit("Puppet inspector register layout changed")
           if "PuppetGroupMeshBridge;->isEligible" not in ins:
-              ins = ins[:local_pos] + ins[local_pos:].replace(local_line, "    .locals 6", 1)
+              ins = ins[:local_pos] + ins[local_pos:].replace(local_line, "    .locals 7", 1)
               method_body = ins.find("    iget-object v0, p1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;", start)
               if method_body < 0:
                   raise SystemExit("Puppet inspector layer source lookup changed")
@@ -605,8 +605,8 @@ jobs:
               if switch_idx >= len(inspector_lines) or inspector_lines[switch_idx].strip() != "packed-switch p0, :pswitch_data_1":
                   raise SystemExit("Puppet layer-type enum switch changed")
               group_gate = chr(10).join([
-                  "    const/16 v1, 0xc",
-                  "    if-ne p0, v1, :puppet_group_type_native",
+                  "    const/16 v6, 0xc",
+                  "    if-ne p0, v6, :puppet_group_type_native",
                   "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
                   "    move-result p0",
                   "    return p0",
