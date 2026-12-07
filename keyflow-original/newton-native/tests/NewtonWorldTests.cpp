@@ -43,6 +43,15 @@ void gravityAndStaticBody() {
     const auto finalGround = world.bodyState(ground);
     const auto finalBall = world.bodyState(ball);
     require(finalGround && finalBall, "final body states remain readable");
+    const auto actualSettings = world.solverSettings();
+    std::cerr << "gravity diagnostic: gY=" << actualSettings.gravityMetersPerSecond.y
+              << " ppm=" << actualSettings.pixelsPerMeter
+              << " initialY=" << initialBall->positionPixels.y
+              << " initialAwake=" << initialBall->awake
+              << " finalY=" << finalBall->positionPixels.y
+              << " finalVy=" << finalBall->linearVelocityPixels.y
+              << " finalAwake=" << finalBall->awake
+              << " active=" << finalBall->active << std::endl;
     require(std::fabs(finalGround->positionPixels.y) < 0.01f, "static body remains fixed");
     std::cerr << "gravity diagnostic: initialY=" << initialBall->positionPixels.y
               << " finalY=" << finalBall->positionPixels.y

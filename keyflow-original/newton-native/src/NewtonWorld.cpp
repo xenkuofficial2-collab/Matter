@@ -237,18 +237,19 @@ bool NewtonWorld::addPolygonFixture(BodyHandle handle,
 
     b2FixtureDef fixture;
     fixture.shape = &shape;
-    fixture.density = clampFinite(desc.density, 0.0f, 100000.0f,
-                                  clampFinite(record->desc.density, 0.0f, 100000.0f, 1.0f));
-    fixture.friction = clampFinite(desc.friction, 0.0f, 10.0f,
-                                   clampFinite(record->desc.friction, 0.0f, 10.0f, 0.3f));
-    fixture.restitution = clampFinite(desc.restitution, 0.0f, 1.0f,
-                                      clampFinite(record->desc.restitution, 0.0f, 1.0f, 0.0f));
+    const float density = desc.density < 0.0f ? record->desc.density : desc.density;
+    const float friction = desc.friction < 0.0f ? record->desc.friction : desc.friction;
+    const float restitution = desc.restitution < 0.0f ? record->desc.restitution : desc.restitution;
+    fixture.density = clampFinite(density, 0.0f, 100000.0f, 1.0f);
+    fixture.friction = clampFinite(friction, 0.0f, 10.0f, 0.3f);
+    fixture.restitution = clampFinite(restitution, 0.0f, 1.0f, 0.0f);
     fixture.isSensor = desc.sensor || record->desc.type == BodyType::TriggerMatic;
     const auto group = desc.collisionGroup >= 0 ? desc.collisionGroup : record->desc.collisionGroup;
     const auto mask = desc.collidesWithMask != 0xffff ? desc.collidesWithMask : record->desc.collidesWithMask;
     const auto groupIndex = desc.collisionGroupIndex != 0 ? desc.collisionGroupIndex : record->desc.collisionGroupIndex;
     fixture.filter = makeFilter(group, mask, groupIndex, record->desc.type == BodyType::Dead);
     record->body->CreateFixture(&fixture);
+    record->body->SetAwake(true);
     return true;
 }
 
@@ -262,18 +263,19 @@ bool NewtonWorld::addCircleFixture(BodyHandle handle, float radiusPixels, Vec2 l
     shape.m_p = toWorld(localCenterPixels, settings_.pixelsPerMeter);
     b2FixtureDef fixture;
     fixture.shape = &shape;
-    fixture.density = clampFinite(desc.density, 0.0f, 100000.0f,
-                                  clampFinite(record->desc.density, 0.0f, 100000.0f, 1.0f));
-    fixture.friction = clampFinite(desc.friction, 0.0f, 10.0f,
-                                   clampFinite(record->desc.friction, 0.0f, 10.0f, 0.3f));
-    fixture.restitution = clampFinite(desc.restitution, 0.0f, 1.0f,
-                                      clampFinite(record->desc.restitution, 0.0f, 1.0f, 0.0f));
+    const float density = desc.density < 0.0f ? record->desc.density : desc.density;
+    const float friction = desc.friction < 0.0f ? record->desc.friction : desc.friction;
+    const float restitution = desc.restitution < 0.0f ? record->desc.restitution : desc.restitution;
+    fixture.density = clampFinite(density, 0.0f, 100000.0f, 1.0f);
+    fixture.friction = clampFinite(friction, 0.0f, 10.0f, 0.3f);
+    fixture.restitution = clampFinite(restitution, 0.0f, 1.0f, 0.0f);
     fixture.isSensor = desc.sensor || record->desc.type == BodyType::TriggerMatic;
     const auto group = desc.collisionGroup >= 0 ? desc.collisionGroup : record->desc.collisionGroup;
     const auto mask = desc.collidesWithMask != 0xffff ? desc.collidesWithMask : record->desc.collidesWithMask;
     const auto groupIndex = desc.collisionGroupIndex != 0 ? desc.collisionGroupIndex : record->desc.collisionGroupIndex;
     fixture.filter = makeFilter(group, mask, groupIndex, record->desc.type == BodyType::Dead);
     record->body->CreateFixture(&fixture);
+    record->body->SetAwake(true);
     return true;
 }
 
@@ -287,16 +289,17 @@ bool NewtonWorld::addEdgeFixture(BodyHandle handle, Vec2 firstLocalPixels,
     b2FixtureDef fixture;
     fixture.shape = &shape;
     fixture.density = 0.0f;
-    fixture.friction = clampFinite(desc.friction, 0.0f, 10.0f,
-                                   clampFinite(record->desc.friction, 0.0f, 10.0f, 0.3f));
-    fixture.restitution = clampFinite(desc.restitution, 0.0f, 1.0f,
-                                      clampFinite(record->desc.restitution, 0.0f, 1.0f, 0.0f));
+    const float friction = desc.friction < 0.0f ? record->desc.friction : desc.friction;
+    const float restitution = desc.restitution < 0.0f ? record->desc.restitution : desc.restitution;
+    fixture.friction = clampFinite(friction, 0.0f, 10.0f, 0.3f);
+    fixture.restitution = clampFinite(restitution, 0.0f, 1.0f, 0.0f);
     fixture.isSensor = desc.sensor;
     const auto group = desc.collisionGroup >= 0 ? desc.collisionGroup : record->desc.collisionGroup;
     const auto mask = desc.collidesWithMask != 0xffff ? desc.collidesWithMask : record->desc.collidesWithMask;
     const auto groupIndex = desc.collisionGroupIndex != 0 ? desc.collisionGroupIndex : record->desc.collisionGroupIndex;
     fixture.filter = makeFilter(group, mask, groupIndex, record->desc.type == BodyType::Dead);
     record->body->CreateFixture(&fixture);
+    record->body->SetAwake(true);
     return true;
 }
 
