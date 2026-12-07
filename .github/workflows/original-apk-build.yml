@@ -912,6 +912,7 @@ jobs:
           base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 | gzip -d > work/newton-layer-parent-links.patch
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
+          python3 .github/patch/newton-parent-link-baselines.py
           # Load saved user-authored layer links during normal Keyflow startup,
           # not only when the user opens the Newton plugin screen.
           python3 - <<'PY'
@@ -941,7 +942,7 @@ jobs:
               raise SystemExit("Saved parent links are not loaded by MainActivity startup")
           print("Parent-link startup initialization: PASS")
           PY
-          echo "Persistent parent-link UI and render transform bridge: PASS"
+          echo "Persistent parent-link UI, saved reference poses and render transform bridge: PASS"
 
           # Keep Newton's right and bottom colliders as thin boundary strips.
           # Their prior half-width/half-height mistakenly used half the entire
@@ -1270,6 +1271,7 @@ jobs:
           cp .github/patch/newton-native-waterlike.py.gz "$PATCH/.github/patch/"
           cp .github/patch/newton-native-grenade.py.gz "$PATCH/.github/patch/"
           cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-parent-link-baselines.py "$PATCH/.github/patch/"
           cp .github/patch/newton-boundary-regression.py "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
@@ -1314,6 +1316,7 @@ jobs:
           - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
           - .github/patch/newton-native-grenade.py.gz, a gzip-compressed helper adding timed radial grenades, ray-count sampling, solid occlusion, mass-scaled impulses, and regression tests.
           - .github/patch/newton-layer-parent-links.patch.gz.b64, a compressed source patch adding a persisted per-layer Follow Parent selector and parent-space position/rotation/scale propagation without reusing Keyflow's Group-membership parentId.
+          - .github/patch/newton-parent-link-baselines.py, which stores the parent and child reference transforms when a link is created and restores them at startup.
           - .github/patch/newton-boundary-regression.py, which adds native Box2D falling-body and horizontal-body tests against the exact Android bottom/right composition-wall geometry.
 
           Native UI:
