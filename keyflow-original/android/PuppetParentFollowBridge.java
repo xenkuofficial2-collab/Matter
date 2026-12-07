@@ -108,6 +108,12 @@ public final class PuppetParentFollowBridge {
         }
     }
 
+    /** Keyflow stores the native linked-parent layer ID in VcEHm. */
+    static String parentIdForLayer(Object layer) throws Exception {
+        String value = stringField(layer, "VcEHm");
+        return value == null || value.isEmpty() ? null : value;
+    }
+
     private static void applyParentFirstComposed(String childId, Object renderer,
                                                   List<?> allLayers,
                                                   Map<String,Object> models,
