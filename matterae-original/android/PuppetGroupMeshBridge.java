@@ -26,9 +26,27 @@ public final class PuppetGroupMeshBridge {
     /** Called by the Puppet inspector gate; empty groups remain ineligible. */
     public static boolean isEligible(Object layer) {
         try {
-            return groupSize(layer, null, 0L) != null;
+            return groupSize(layer, liveRootLayers(), 0L) != null;
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    /** Group renderers use this overload to obtain bounds at their composition timestamp. */
+    public static Object groupSize(Object layer, long timeMs) {
+        return groupSize(layer, liveRootLayers(), timeMs);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<?> liveRootLayers() {
+        try {
+            Class<?> bridge = Class.forName("com.ryn.keyflaw.plugins.MatterMotionBridge");
+            Method method = bridge.getDeclaredMethod("rootListSnapshot");
+            method.setAccessible(true);
+            Object value = method.invoke(null);
+            return value instanceof List ? (List<?>)value : java.util.Collections.emptyList();
+        } catch (Throwable ignored) {
+            return java.util.Collections.emptyList();
         }
     }
 
@@ -48,6 +66,7 @@ public final class PuppetGroupMeshBridge {
             if (evaluated.isEmpty()) return null;
 
             Map<String,Object> sourceModels = new HashMap<>();
+            if (rootLayers == null) rootLayers = liveRootLayers();
             indexModels(rootLayers, sourceModels);
             indexEvaluatedModels(evaluated, sourceModels);
 

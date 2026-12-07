@@ -498,33 +498,81 @@ jobs:
               gs = gs.replace(size_call, size_hook, 1)
 
           # Include CWUidU in the same rasterized mesh-source route as vectors/text.
-          group_source_test = chr(10).join([
-              "    instance-of v5, v4, LDuKQPd;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LU1bO46f;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LiiIXfGJZC;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v4, v4, LsqNQyj4;",
-              "    if-eqz v4, :cond_6",
-          ])
-          if gs.count(group_source_test) != 1:
-              raise SystemExit("Puppet source-type dispatch changed; refusing to overwrite another renderer path")
-          group_check = chr(10).join([
-              "    instance-of v5, v4, LDuKQPd;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LU1bO46f;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LiiIXfGJZC;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LsqNQyj4;",
-              "    if-nez v5, :cond_c",
-              "    instance-of v5, v4, LCWUidU;",
-              "    if-eqz v5, :cond_6",
-          ])
+          # Match the two smali instructions structurally; apktool inserts blank lines
+          # between instructions, so brittle literal multi-line matches are unsafe.
+          source_lines = gs.splitlines(keepends=True)
+          source_idx = [i for i, line in enumerate(source_lines)
+                        if line.strip() == "instance-of v4, v4, LsqNQyj4;"]
+          if len(source_idx) != 1:
+              raise SystemExit("Puppet vector source test changed; cannot add Group source safely")
+          source_idx = source_idx[0]
+          branch_idx = source_idx + 1
+          while branch_idx < len(source_lines) and not source_lines[branch_idx].strip():
+              branch_idx += 1
+          if branch_idx >= len(source_lines) or source_lines[branch_idx].strip() != "if-eqz v4, :cond_6":
+              raise SystemExit("Puppet vector source branch changed; refusing an unsafe Group patch")
           if "instance-of v5, v4, LCWUidU;" not in gs:
-              gs = gs.replace(group_source_test, group_check, 1)
+              replacement = chr(10).join([
+                  "    instance-of v5, v4, LsqNQyj4;",
+                  "    if-nez v5, :cond_c",
+                  "    instance-of v5, v4, LCWUidU;",
+                  "    if-eqz v5, :cond_6",
+                  "",
+              ])
+              source_lines[source_idx:branch_idx+1] = [replacement]
+              gs = "".join(source_lines)
           group_mesh.write_text(gs, encoding="utf-8")
+
+          # Keyflow's GL renderer also rejects native Group layers because their
+          # intrinsic dimensions are 0x0. Supply the same computed composite bounds
+          # before it begins the existing off-screen Group draw.
+          group_renderer = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
+          gr = group_renderer.read_text(encoding="utf-8")
+          renderer_sig = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
+          if renderer_sig not in gr:
+              raise SystemExit("Keyflow GL layer renderer signature changed")
+          renderer_start = gr.find(renderer_sig)
+          renderer_end = gr.find(".end method", renderer_start)
+          if renderer_end < 0:
+              raise SystemExit("Keyflow GL layer renderer method end not found")
+          renderer_body = gr[renderer_start:renderer_end]
+          group_size_call = "PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;"
+          if group_size_call not in renderer_body:
+              size_lines = renderer_body.splitlines(keepends=True)
+              size_idx = [i for i, line in enumerate(size_lines)
+                          if line.strip() == "invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
+              if len(size_idx) != 1:
+                  raise SystemExit("Keyflow GL native size lookup changed")
+              size_idx = size_idx[0]
+              result_idx = size_idx + 1
+              while result_idx < len(size_lines) and not size_lines[result_idx].strip():
+                  result_idx += 1
+              if result_idx >= len(size_lines) or size_lines[result_idx].strip() != "move-result-object v6":
+                  raise SystemExit("Keyflow GL size result register changed")
+              size_hook = chr(10).join([
+                  "    iget-object v6, v0, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
+                  "    instance-of v6, v6, LCWUidU;",
+                  "    if-eqz v6, :keyflow_group_native_size",
+                  "    move-wide/from16 v1, p8",
+                  "    invoke-static/range {v0 .. v2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;",
+                  "    move-result-object v6",
+                  "    check-cast v6, LxF8XICOE;",
+                  "    if-nez v6, :keyflow_group_size_ready",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    goto :keyflow_group_size_ready",
+                  "    :keyflow_group_native_size",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    :keyflow_group_size_ready",
+                  "    move-object/from16 v1, p3",
+                  "    move-object/from16 v2, p4",
+                  "",
+              ])
+              size_lines[size_idx:result_idx+1] = [size_hook]
+              renderer_body = "".join(size_lines)
+              gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
+              group_renderer.write_text(gr, encoding="utf-8")
 
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
