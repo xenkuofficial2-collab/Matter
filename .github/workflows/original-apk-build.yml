@@ -263,80 +263,129 @@ jobs:
           print("First-launch Telegram channel popup disabled: PASS")
           PY
 
-          # Capture Group inputs before rendering; parent-follow itself runs only after
-          # Keyflow's native htdfeW() parent-chain composition has produced world transforms.
+          # Enable Keyflow's native parent-matrix resolver for ordinary 2D layers.
+          # htdfeW() already walks parentId chains and composes anchor-aware matrices;
+          # the old fast-path returned early unless a layer was 3D, so 2D children
+          # never reached that existing implementation.
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
-          rs = renderer.read_text(encoding="utf-8")
-          render_sig = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
-          if rs.count(render_sig) != 1:
-              raise SystemExit("Keyflow per-frame transform builder signature not found exactly once")
-          render_start = rs.index(render_sig)
-          render_end = rs.index(".end method", render_start) + len(".end method")
-          method = rs[render_start:render_end]
-          locals_marker = "    .locals 40"
-          if locals_marker not in method:
-              raise SystemExit("Keyflow transform builder register layout changed")
 
+          target = Path("work/keyflaw-decoded/smali/T4F0PWOc.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;"
+          if source.count(signature) != 1:
+              raise SystemExit("Native parent matrix resolver not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start) + len(".end method")
+          method = source[start:end]
+
+          old = chr(10).join([
+              "    if-nez v3, :cond_0",
+              "",
+              "    new-instance v2, Lqs;",
+              "",
+              "    invoke-direct {v2, v0, v1}, Lqs;-><init>(Ljava/util/List;Ljava/util/Map;)V",
+              "",
+              "    return-object v2",
+              "",
+              "    :cond_0",
+          ])
+          replacement = chr(10).join([
+              "    if-nez v3, :cond_0",
+              "",
+              "    # No 3D layer activated the original resolver: check for any 2D parentId.",
+              "    invoke-interface {v0}, Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;",
+              "    move-result-object v26",
+              "",
+              "    :keyflaw_parent_check_loop",
+              "    invoke-interface {v26}, Ljava/util/Iterator;->hasNext()Z",
+              "    move-result v27",
+              "    if-eqz v27, :keyflaw_parent_check_none",
+              "",
+              "    invoke-interface {v26}, Ljava/util/Iterator;->next()Ljava/lang/Object;",
+              "    move-result-object v27",
+              "    check-cast v27, LKR2XxHdAY;",
+              "    iget-object v27, v27, LKR2XxHdAY;->VcEHm:Ljava/lang/String;",
+              "    if-eqz v27, :keyflaw_parent_check_loop",
+              "    invoke-virtual {v27}, Ljava/lang/String;->isEmpty()Z",
+              "    move-result v27",
+              "    if-nez v27, :keyflaw_parent_check_loop",
+              "    goto :cond_0",
+              "",
+              "    :keyflaw_parent_check_none",
+              "    new-instance v2, Lqs;",
+              "    invoke-direct {v2, v0, v1}, Lqs;-><init>(Ljava/util/List;Ljava/util/Map;)V",
+              "    return-object v2",
+              "",
+              "    :cond_0",
+          ])
+          if method.count(old) != 1:
+              raise SystemExit("Expected native htdfeW early-return guard changed; refusing blind edit")
+          method = method.replace(old, replacement, 1)
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          # Verify the original 3D predicate is untouched and htdfeW now also
+          # checks 2D parentId before returning without native composition.
+          verify = target.read_text(encoding="utf-8")
+          gate_sig = ".method public static KUafst(Ljava/util/List;)Z"
+          ga = verify.index(gate_sig)
+          gb = verify.index(".end method", ga)
+          gate = verify[ga:gb]
+          if "LfYOcvv;->vrK4gU(LKR2XxHdAY;)Z" not in gate:
+              raise SystemExit("Original 3D resolver activation predicate changed")
+          a = verify.index(signature)
+          b = verify.index(".end method", a)
+          native = verify[a:b]
+          required = [
+              "LKR2XxHdAY;->VcEHm:Ljava/lang/String;",
+              "Ljava/lang/String;->isEmpty()Z",
+              "LT4F0PWOc;->frg9L65",
+              "LDGxFVy;->cXGPd(LtHyXZiAF;FFLlBMPG;)LtHyXZiAF;",
+              "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+          ]
+          for token in required:
+              if token not in native:
+                  raise SystemExit("Native parent resolver check missing: " + token)
+          renderer_source = Path("work/keyflaw-decoded/smali/sDnRi.smali").read_text(encoding="utf-8")
+          if "LT4F0PWOc;->htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;" not in renderer_source:
+              raise SystemExit("Per-frame renderer no longer calls native htdfeW resolver")
+          print("Native 2D Parent Link activation + nested matrix resolver: PASS")
+          PY
+
+          # Preserve only the existing Group Puppet frame capture. Do not wrap
+          # W1zmcafL returns or inject an extra parent-deformation transform pass.
+          python3 - <<'PY'
+          from pathlib import Path
+          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source = renderer.read_text(encoding="utf-8")
+          signature = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
+          if source.count(signature) != 1:
+              raise SystemExit("Keyflow per-frame renderer method not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start) + len(".end method")
+          method = source[start:end]
+          if "PuppetParentFollowBridge;->applyToResult" in method or "PuppetParentFollowBridge;->apply(" in method:
+              raise SystemExit("Obsolete Puppet parent post-render injection found")
+          marker = "    .locals 40"
+          if marker not in method:
+              raise SystemExit("Keyflow renderer register layout changed")
           group_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
           if group_call not in method:
-              capture_hook = chr(10).join([
+              hook = chr(10).join([
                   "    move-object/from16 v32, p0",
                   "    move-object/from16 v33, p5",
                   "    move-object/from16 v34, p6",
                   "    move-wide/from16 v35, p1",
                   "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
               ])
-              at = method.index(locals_marker) + len(locals_marker)
-              method = method[:at] + chr(10) + capture_hook + method[at:]
+              at = method.index(marker) + len(marker)
+              method = method[:at] + chr(10) + hook + method[at:]
+          source = source[:start] + method + source[end:]
+          renderer.write_text(source, encoding="utf-8")
+          print("Existing Group Puppet frame capture retained; no return hooks: PASS")
+          PY
 
-          # Never modify the local input map. Wrap every qs return after native
-          # hierarchy composition, when qs.SxeTCYIx contains world-space transforms.
-          if "PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)" in method:
-              raise SystemExit("Old pre-compose Puppet hook found; refusing mixed coordinate spaces")
-          pattern = re.compile(r"(?m)^    return-object (v[0-9]+)\s*$")
-          def wrap_return(match):
-              result_reg = match.group(1)
-              return chr(10).join([
-                  "    move-object/from16 v32, p0",
-                  "    move-object/from16 v33, " + result_reg,
-                  "    move-wide/from16 v34, p1",
-                  "    invoke-static/range {v32 .. v35}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->applyToResult(Ljava/lang/Object;Ljava/lang/Object;J)Ljava/lang/Object;",
-                  "    move-result-object " + result_reg,
-                  # applyToResult is declared Object for package-boundary independence.
-                  # W1zmcafL returns qs, so restore the concrete DEX verifier type.
-                  "    check-cast " + result_reg + ", Lqs;",
-                  "    return-object " + result_reg,
-              ])
-          method, count = pattern.subn(wrap_return, method)
-          if count < 3:
-              raise SystemExit(f"Expected at least three W1zmcafL result exits, wrapped {count}")
-          if method.count("PuppetParentFollowBridge;->applyToResult") != count:
-              raise SystemExit("Not all native-composed return paths received Puppet follow")
-          rs = rs[:render_start] + method + rs[render_end:]
-          renderer.write_text(rs, encoding="utf-8")
-
-          # A method declared ->Lqs must never return the Object-typed result
-          # of applyToResult directly. Verify each injected return has a cast.
-          lines = method.splitlines()
-          typed_returns = 0
-          for i, line in enumerate(lines):
-              match = re.fullmatch(r"    return-object (v[0-9]+)", line)
-              if not match:
-                  continue
-              reg = match.group(1)
-              if (i < 2
-                      or lines[i-1].strip() != f"check-cast {reg}, Lqs;"
-                      or lines[i-2].strip() != f"move-result-object {reg}"):
-                  raise SystemExit(f"Untyped qs return after Puppet hook: {line.strip()}")
-              typed_returns += 1
-          if typed_returns != count:
-              raise SystemExit(f"Expected {count} typed qs exits, found {typed_returns}")
-          print(f"DEX return-type verifier guard: PASS ({typed_returns} qs casts)")
-
-          print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
           gs = group_mesh.read_text(encoding="utf-8")
@@ -586,60 +635,59 @@ jobs:
           PY
 
 
-          # Compile the existing Puppet bridges and their regression tests.
+          # Compile and package the existing Group Puppet bridge only. Parent links now use
+          # Keyflow's native 2D matrix resolver patched directly in the decoded app.
           ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$ANDROID_JAR"
           mkdir -p work/puppet-test-classes work/plugin-classes dist/plugin-dex
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
-          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
-          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java
-          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
-          test "${#CLASS_FILES[@]}" -gt 0
-          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
-          javap -classpath "work/plugin-classes:$ANDROID_JAR" -s -p com.ryn.keyflaw.plugins.PuppetParentFollowBridge | grep -A1 'loadParentLinks' | grep -F '(Landroid/content/Context;)V'
-          cp dist/plugin-dex/classes.dex dist/classes5.dex
-          echo "Existing Puppet bridges compiled: PASS"
-
-          # Exercise the real public apply() bridge against test-only mirrors of
-          # the exact obfuscated Keyflow model/result classes. This catches a
-          # wrong transform-map coordinate space or base-transform fallback.
-          mkdir -p work/puppet-runtime-classes
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-runtime-classes \
-            keyflow-original/android/PuppetParentFollowBridge.java \
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
-            keyflow-original/tests/puppet-runtime/*.java
-          java -cp work/puppet-runtime-classes PuppetParentFollowRuntimeSelfTest
-          echo "Puppet apply() runtime reflection regression: PASS"
+            keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
 
-          # Parent links are stored on Keyflow layer models (VcEHm) and read
-          # directly by the render bridge. Do not call a nonexistent startup loader.
+          # Check that the native resolver is still called each frame and that it
+          # now activates for non-empty 2D parentId while preserving its matrix chain.
           python3 - <<'PY'
           from pathlib import Path
-          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
-          if len(candidates) != 1:
-              raise SystemExit(f"Expected one MainActivity smali file, found {len(candidates)}")
-          source = candidates[0].read_text(encoding="utf-8")
-          dangling = "PuppetParentFollowBridge;->loadParentLinks(Landroid/content/Context;)V"
-          if dangling in source:
-              raise SystemExit("MainActivity contains a call to an unimplemented Puppet startup loader")
-          print("No dangling Puppet startup invocation: PASS")
+          model = Path("work/keyflaw-decoded/smali/T4F0PWOc.smali").read_text(encoding="utf-8")
+          gate_sig = ".method public static KUafst(Ljava/util/List;)Z"
+          ga = model.index(gate_sig)
+          gb = model.index(".end method", ga)
+          assert "LfYOcvv;->vrK4gU(LKR2XxHdAY;)Z" in model[ga:gb]
+          sig = ".method public static htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;"
+          a = model.index(sig)
+          b = model.index(".end method", a)
+          native = model[a:b]
+          for token in (
+              "LKR2XxHdAY;->VcEHm:Ljava/lang/String;",
+              "Ljava/lang/String;->isEmpty()Z",
+              "LT4F0PWOc;->frg9L65",
+              "LDGxFVy;->cXGPd(LtHyXZiAF;FFLlBMPG;)LtHyXZiAF;",
+              "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+          ):
+              if token not in native:
+                  raise SystemExit("Native parent matrix stage missing: " + token)
+          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali").read_text(encoding="utf-8")
+          if "LT4F0PWOc;->htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;" not in renderer:
+              raise SystemExit("Per-frame renderer not invoking native parent resolver")
+          print("2D parentId activation + native nested transform matrix path: PASS")
           PY
-          echo "Existing Puppet bridges preserved: PASS"
 
-          # Verify the preserved Puppet features.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
-          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
-          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          echo "Puppet parent-follow and Group mesh regression suites: PASS"
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
+            keyflow-original/android/PuppetGroupMeshBridge.java
+          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
+          if [ "${#CLASS_FILES[@]}" -eq 0 ]; then echo "No Group Puppet bridge classes" >&2; exit 1; fi
+          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
+          cp dist/plugin-dex/classes.dex dist/classes5.dex
+          echo "Existing Group Puppet bridge compiled: PASS"
 
           # Rebuild the decoded original app, then append the Puppet bridge DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated Puppet bridge DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
-          strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
+          ! strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
@@ -784,37 +832,32 @@ jobs:
           retention-days: 30
 
 
-      - name: Package Puppet parent-link fix patch
+      - name: Package 2D parent-link fix patch
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/puppet-parent-link-incremental-patch"
-          mkdir -p "$PATCH/keyflow-original/android" "$PATCH/keyflow-original/tests/puppet-runtime" \
-            "$PATCH/keyflow-original/assets" "$PATCH/.github/workflows"
-          cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/tests/puppet-runtime/*.java "$PATCH/keyflow-original/tests/puppet-runtime/"
-          cp keyflow-original/assets/keyflaw-logo.webp "$PATCH/keyflow-original/assets/"
+          PATCH="dist/2d-parent-link-incremental-patch"
+          mkdir -p "$PATCH/.github/workflows"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow Auto Sway / Puppet parent-follow fix
+          # Keyflow 2D Parent Link — incremental patch
 
-          Apply the included files at the repository root. This is an incremental source patch, not the full application.
+          Apply the included workflow file at the repository root. This is an incremental patch, not the full application or an APK.
 
-          The parent-follow pass now runs after Keyflow's native htdfeW() hierarchy resolver has produced composition/world transforms. The smali bridge's Object return is explicitly cast back to qs at every W1zmcafL exit, preserving the method's declared DEX return type. It converts the child's composed pivot back into the parent's mesh-local coordinates, samples the parent's evaluated mesh at the current frame time, then maps the full displacement/stretch/rotation back into composition space. The mesh evaluation goes through Keyflow's Y83ic7() renderer method, which invokes its configured frame callback (including Auto Sway physics).
+          Keyflow already has a native, anchor-aware parent-chain matrix resolver in T4F0PWOc.htdfeW(). It follows each layer parentId, composes nested ancestor transforms, and reads the per-frame transform map. The original fast-path only enabled that resolver when a layer was 3D, so ordinary 2D child layers such as a mouth image could have a parent assigned but still remain stationary.
 
-          This removes the previous pre-compose/local-map assumption that passed synthetic geometry tests but did not follow the actual editor render path. The existing Group Puppet pipeline is retained.
+          This patch enables the existing native resolver in htdfeW() whenever a layer in the frame list has a non-empty parentId, while preserving the existing 3D activation condition. It does not add a second transform pass, does not alter the layer parent data, and does not replace the Puppet or Group Puppet tools.
 
-          The automatic first-launch Telegram channel popup remains disabled, and the supplied launcher logo is retained. Newton is not included; no replacement Puppet tool, toy engine, or placeholder plugin UI is added.
+          The automatic first-launch Telegram channel popup remains disabled, and the supplied launcher logo remains included. Newton is not included in this patch.
           EOF
-          (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
-          sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
+          (cd dist && zip -q -9 -r Keyflow-2D-Parent-Link-Fix-Patch.zip 2d-parent-link-incremental-patch)
+          sha256sum dist/Keyflow-2D-Parent-Link-Fix-Patch.zip
 
       - name: Upload Puppet parent-link fix patch
         uses: actions/upload-artifact@v4
         with:
-          name: keyflow-puppet-parent-link-fix
-          path: dist/Keyflow-Puppet-Link-Fix-Patch.zip
+          name: keyflow-2d-parent-link-fix
+          path: dist/Keyflow-2D-Parent-Link-Fix-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
