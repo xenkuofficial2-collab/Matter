@@ -127,6 +127,7 @@ dock_block = '''            LinearLayout leftDock=new LinearLayout(this);leftDoc
             int workspaceHeight=Math.max(dp(420),getResources().getDisplayMetrics().heightPixels-dp(180));
             workspaceShell.addView(dockStack,new LinearLayout.LayoutParams(-1,workspaceHeight));
 
+'''
 source = source[:dock_start] + dock_block + source[dock_end:]
 
 source = source.replace('label("PHYSICS VIEWPORT",10,0xffd2a18e)', 'label("SIMULATION VIEW",10,0xff72c5d2)')
