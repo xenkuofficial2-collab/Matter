@@ -176,7 +176,7 @@ jobs:
           python3 .github/patch/newton-native-sensors.py native
           python3 .github/patch/newton-native-animators.py native
           python3 .github/patch/newton-native-aematic.py native
-          base64 --decode .github/patch/newton-native-waterlike.py.gz.b64 | gzip -dc > work/newton-native-waterlike.py
+          gzip -dc .github/patch/newton-native-waterlike.py.gz > work/newton-native-waterlike.py
           python3 work/newton-native-waterlike.py native
 
           cmake -S native-newton -B work/native-host \
@@ -545,8 +545,8 @@ jobs:
           python3 .github/patch/newton-native-magnetism.py app
           python3 .github/patch/newton-native-sensors.py app
           python3 .github/patch/newton-native-animators.py app
-          python3 work/newton-native-waterlike.py app
           python3 .github/patch/newton-native-aematic.py app
+          python3 work/newton-native-waterlike.py app
           python3 .github/patch/newton-native-feature-routing.py
           python3 - <<'PY'
           from pathlib import Path
@@ -784,7 +784,7 @@ jobs:
           cp .github/patch/newton-native-animators.py "$PATCH/.github/patch/"
           cp .github/patch/newton-native-feature-routing.py "$PATCH/.github/patch/"
           cp .github/patch/newton-native-aematic.py "$PATCH/.github/patch/"
-          cp .github/patch/newton-native-waterlike.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-waterlike.py.gz "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -820,7 +820,7 @@ jobs:
           - .github/patch/newton-native-animators.py, which ports the Float, Wiggle and Orbit animator velocity curves (including strength and frequency) into native Box2D stepping.
           - .github/patch/newton-native-feature-routing.py, which asserts supported sensor and animator bodies are no longer blocked by stale Java-fallback gates.
           - .github/patch/newton-native-aematic.py, which passes sampled AEmatic targets and spring/damper properties through JNI and updates them during each frame before Box2D stepping.
-          - .github/patch/newton-native-waterlike.py.gz.b64, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
+          - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
