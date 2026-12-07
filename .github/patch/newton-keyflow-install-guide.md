@@ -8,7 +8,7 @@ Integrate Newton into the existing Keyflow app. Deliver Newton's complete featur
 
 ## Engine constraint
 
-**Do not use Box2D.** Do not substitute Planck.js, Matter.js or another off-the-shelf physics engine. The required physics behavior must be implemented in a first-party engine. Do not claim that Motion Boutique's proprietary Newton source or binary is present.
+Choose the engine based on measured Newton feature coverage and correctness. The existing independent Java solver is the preferred live route while its regression suite passes and it meets requirements. Box2D is permitted if evidence shows it is necessary for missing Newton behavior or stability; do not add it without a demonstrated need. Do not claim Motion Boutique's proprietary Newton source or binary is present.
 
 ## Existing Puppet Tool
 
