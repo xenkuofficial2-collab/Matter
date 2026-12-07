@@ -1,26 +1,16 @@
-KEYFLOW — NEWTON PROJECT
+KEYFLOW — NEWTON CLEAN RESTART
 
-IMPORTANT: Read PROJECT-HANDOFF.md first. It is the canonical and current project specification.
+Read PROJECT-HANDOFF.md first.
 
-THE ACTUAL GOAL
-Integrate Newton into the existing Keyflow app with its complete features, settings, controls, physics behavior, preview and export workflow. Do not create a separate app, toy demo, Newton Lite, Newton 4, MatterAE or Matter Motion replacement.
+The old experimental Newton/Matter Motion workspace, engine, Lite sidecar, web-plugin installer and floating More menu entry are being removed. Do not restore those components.
 
-ENGINE RULE: DO NOT USE BOX2D. Do not substitute Box2D, Planck.js, Matter.js or another off-the-shelf physics engine. Implement the required engine behavior independently as a first-party engine. Do not claim to have Newton's proprietary source.
+The user will provide Newton source files. Inspect those exact files before implementing the new engine or UI. Newton must be integrated into Keyflow with its actual features and settings. Box2D is allowed if Newton requires it; do not assume either way before inspecting the supplied files.
 
-PUPPET RULE
-Keyflow ALREADY has a Puppet Tool. Do not build another one. Fix the existing parenting/deformation bug so linked child layers (such as eyes/mouth) follow the parent's actual animated Puppet mesh deformation, preserving local offsets and their own animation. Ordinary transform inheritance alone is not enough.
+Keyflow already has a Puppet Tool. Do not build another one. The existing parent/child Puppet deformation bug remains a separate task.
 
-PROJECT REQUIREMENTS
-- Modify the existing Keyflow app.
-- Deliver incremental ZIP patches containing only changed/new files.
-- Include progress, remaining work, exact installation/GitHub upload steps, and verified vs. unverified tests.
-- Never claim a build, device test, feature or full Newton parity without evidence.
+The current branch contains only a clean Plugins entry shell and Newton placeholder, not a finished Newton implementation. CI success does not prove correct toolbar placement or device behavior.
 
-RECOVERY MATERIAL
-This repository contains recovered APK contents and reverse-engineering material. It is not a perfect reconstruction of the original source project. Historical files under recovery/ are archival evidence, not current feature requirements.
+For every update: provide a small incremental ZIP, progress, remaining work, exact GitHub/install steps, and verified vs. unverified tests.
 
-REPOSITORY
-https://github.com/xenkuofficial2-collab/Matter
-
-WINDOWS UPLOADER
-upload-to-github.bat is retained for the repository's existing upload workflow. Run it from the extracted kit directory after checking its prompts and target branch.
+Repository: https://github.com/xenkuofficial2-collab/Matter
+Branch: work/newton-clean-restart
