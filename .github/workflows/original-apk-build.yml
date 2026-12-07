@@ -5,7 +5,7 @@ on:
   push:
     paths:
       - "recovered-apk/**"
-      - "matterae-original/**"
+      - "keyflow-original/**"
       - ".github/patch/**"
       - ".github/workflows/original-apk-build.yml"
       - "native-newton-source.tar.xz.b64.*"
@@ -55,7 +55,7 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
-          cp .github/patch/keyflow-export-quality-bridge.java matterae-original/android/ExportQualityBridge.java
+          cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
           cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
@@ -64,7 +64,7 @@ jobs:
           # Newton workspace adds settings import/export but reuses this constant.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("matterae-original/android/PluginsActivity.java")
+          p = Path("keyflow-original/android/PluginsActivity.java")
           lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
           target = "private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;"
           matches = [i for i, line in enumerate(lines) if line.strip() == target]
@@ -83,18 +83,18 @@ jobs:
           PY
           python3 .github/patch/newton-feature-batch.py
           echo "Newton text/custom geometry and mesh precision patch: PASS"
-          test -s matterae-original/android/PluginsActivity.java
-          test -s matterae-original/android/MatterMotionEngine.java
-          test -s matterae-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' matterae-original/android/PluginsActivity.java
-          grep -F 'NEWTON_AEMATIC' matterae-original/android/MatterMotionEngine.java
-          grep -F 'NEWTON_TRIGGermatic' matterae-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' matterae-original/android/MatterMotionEngine.java
-          grep -F 'final boolean dockedPanels=screenWidthDp>=720' matterae-original/android/PluginsActivity.java
-          grep -F 'compound collider filled a transparent hole during collision solving' matterae-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'buildNativeTextPath(text,width,height,source)' matterae-original/android/MatterMotionBridge.java
-          grep -F 'findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())' matterae-original/android/MatterMotionBridge.java
-          grep -F 'triangle collision was replaced by its rectangular bounding box' matterae-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'Mesh precision' matterae-original/android/PluginsActivity.java
+          test -s keyflow-original/android/PluginsActivity.java
+          test -s keyflow-original/android/MatterMotionEngine.java
+          test -s keyflow-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' keyflow-original/android/PluginsActivity.java
+          grep -F 'NEWTON_AEMATIC' keyflow-original/android/MatterMotionEngine.java
+          grep -F 'NEWTON_TRIGGermatic' keyflow-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' keyflow-original/android/MatterMotionEngine.java
+          grep -F 'final boolean dockedPanels=screenWidthDp>=720' keyflow-original/android/PluginsActivity.java
+          grep -F 'compound collider filled a transparent hole during collision solving' keyflow-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'buildNativeTextPath(text,width,height,source)' keyflow-original/android/MatterMotionBridge.java
+          grep -F 'findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())' keyflow-original/android/MatterMotionBridge.java
+          grep -F 'triangle collision was replaced by its rectangular bounding box' keyflow-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'Mesh precision' keyflow-original/android/PluginsActivity.java
           echo "Native Newton workspace source extraction: PASS"
 
       - name: Reassemble recovered APK entries for decoding
@@ -818,7 +818,7 @@ jobs:
           test -s "$ANDROID_JAR"
           mkdir -p work/engine-test-classes work/plugin-classes dist/plugin-dex
           # Test the plugin-owned physics engine before packaging.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
+          javac --release 8 -d work/engine-test-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           # Wire the native contour solver into the Newton viewport and timeline keyframe simulation.
           base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
@@ -853,7 +853,7 @@ jobs:
                   print(f"Newton patch context {index}:")
                   for n in range(lo,hi):
                       print(f"  {n+1}: {source_lines[n]}")
-          app_lines = Path("matterae-original/android/PluginsActivity.java").read_text(encoding="utf-8").splitlines()
+          app_lines = Path("keyflow-original/android/PluginsActivity.java").read_text(encoding="utf-8").splitlines()
           print("Newton app identity strings after prior adapters:")
           for index, line in enumerate(app_lines, 1):
               if any(term in line for term in ("ID  ", "Matter Motion enabled", "Open Matter Motion", "Open Newton", "Newton engine enabled", "Newton 4")):
@@ -874,7 +874,7 @@ jobs:
           python3 .github/patch/newton-native-feature-routing.py
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("matterae-original/android/PluginsActivity.java")
+          p = Path("keyflow-original/android/PluginsActivity.java")
           s = p.read_text(encoding="utf-8")
           old = "                                ||target.magnetismType!=0\n"
           if old in s:
@@ -889,7 +889,7 @@ jobs:
           # Rebind the high-quality switch to the shared bridge after Newton's UI patches run.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("matterae-original/android/PluginsActivity.java")
+          p = Path("keyflow-original/android/PluginsActivity.java")
           s = p.read_text(encoding="utf-8")
           old = 'qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());'
           new = 'qualitySwitch.setOnCheckedChangeListener((v,on)->ExportQualityBridge.setHighQuality(this,on));'
@@ -909,7 +909,7 @@ jobs:
           # Apply the final Newton workspace layout after every feature adapter has edited the UI.
           python3 .github/patch/newton-workspace-ui.py
           # Convert saved Follow Parent relationships into physics Weld constraints in preview and bake.
-          python3 .github/patch/newton-parent-physics-links.py matterae-original/android/PluginsActivity.java
+          python3 .github/patch/newton-parent-physics-links.py keyflow-original/android/PluginsActivity.java
 
           # Add persistent user-authored layer parenting as a separate relationship;
           # do not overload Keyflow's VcEHm field, which also participates in Group membership.
@@ -953,7 +953,7 @@ jobs:
           # composition, leaving a massive static polygon overlapping the stage.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("matterae-original/android/PluginsActivity.java")
+          p = Path("keyflow-original/android/PluginsActivity.java")
           s = p.read_text(encoding="utf-8")
           fixes = [
               (
@@ -995,30 +995,30 @@ jobs:
           PY
 
           # Re-run the Newton and export-policy regression suites after all source patches.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java matterae-original/android/PuppetPhysicsLinkSelfTest.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java keyflow-original/android/ExportQualityPolicy.java keyflow-original/android/ExportQualityPolicySelfTest.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java keyflow-original/android/PuppetPhysicsLinkSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetPhysicsLinkSelfTest
-          grep -F 'parent-follow-' matterae-original/android/PluginsActivity.java
-          grep -F 'linkedParents.isEmpty()' matterae-original/android/PluginsActivity.java
-          grep -F 'ids.add(child.targetLayerId);changed=true;' matterae-original/android/PluginsActivity.java
-          grep -F 'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
-          grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' matterae-original/android/PluginsActivity.java
-          grep -F 'workspaceNavScroll.addView(workspaceNav' matterae-original/android/PluginsActivity.java
-          grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
-          grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
-          grep -F 'workspacePages[2].addView(inspector)' matterae-original/android/PluginsActivity.java
-          grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
-          ! grep -F 'BAKE MOTION' matterae-original/android/PluginsActivity.java
-          ! grep -F 'Bake / replace motion' matterae-original/android/PluginsActivity.java
-          ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
-          ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
+          grep -F 'parent-follow-' keyflow-original/android/PluginsActivity.java
+          grep -F 'linkedParents.isEmpty()' keyflow-original/android/PluginsActivity.java
+          grep -F 'ids.add(child.targetLayerId);changed=true;' keyflow-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"}' keyflow-original/android/PluginsActivity.java
+          grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' keyflow-original/android/PluginsActivity.java
+          grep -F 'workspaceNavScroll.addView(workspaceNav' keyflow-original/android/PluginsActivity.java
+          grep -F 'section("TIMELINE")' keyflow-original/android/PluginsActivity.java
+          grep -F 'Apply to Timeline' keyflow-original/android/PluginsActivity.java
+          grep -F 'workspacePages[2].addView(inspector)' keyflow-original/android/PluginsActivity.java
+          grep -F 'root=workspacePages[5];' keyflow-original/android/PluginsActivity.java
+          ! grep -F 'BAKE MOTION' keyflow-original/android/PluginsActivity.java
+          ! grep -F 'Bake / replace motion' keyflow-original/android/PluginsActivity.java
+          ! grep -F 'ensureBundledNewtonLite' keyflow-original/android/PluginsActivity.java
+          ! grep -F 'newton-lite-plugin.zip' keyflow-original/android/PluginsActivity.java
           mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
           cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/PluginsActivity.java keyflow-original/android/MatterMotionBridge.java keyflow-original/android/ExportQualityBridge.java keyflow-original/android/ExportQualityPolicy.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java keyflow-original/android/PluginRegistry.java keyflow-original/android/HostApi.java keyflow-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -1040,7 +1040,7 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'MatterMotionEngine'
           strings dist/classes5.dex | grep -F 'rotationDegrees'
-          ! grep -F 'onNativeRendererFrame' matterae-original/android/MatterMotionBridge.java
+          ! grep -F 'onNativeRendererFrame' keyflow-original/android/MatterMotionBridge.java
           strings dist/classes5.dex | grep -F 'keyflaw.physics.keyframes'
           test -s dist/Keyflaw-parallel-unsigned.apk
           for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
@@ -1069,9 +1069,9 @@ jobs:
             work/keyflaw-decoded/smali_classes4/**
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
-            matterae-original/android/PluginsActivity.java
-            matterae-original/android/MatterMotionBridge.java
-            matterae-original/android/KEYFLAW-ARCHITECTURE.md
+            keyflow-original/android/PluginsActivity.java
+            keyflow-original/android/MatterMotionBridge.java
+            keyflow-original/android/KEYFLAW-ARCHITECTURE.md
             native-newton/**
             dist/native-libs/arm64-v8a/libkeyflow_newton.so
             dist/classes5.dex
@@ -1191,24 +1191,24 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/claude-matter-motion
-          cp matterae-original/android/MatterMotionBridge.java dist/claude-matter-motion/
-          cp matterae-original/android/MatterMotionEngine.java dist/claude-matter-motion/
-          cp matterae-original/android/MatterMotionEngineSelfTest.java dist/claude-matter-motion/
-          cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
-          cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
-          cp matterae-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
-          cp matterae-original/android/ExportQualityPolicySelfTest.java dist/claude-matter-motion/
-          cp matterae-original/android/PuppetParentFollowBridge.java dist/claude-matter-motion/
-          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java dist/claude-matter-motion/
-          cp matterae-original/android/PuppetGroupMeshBridge.java dist/claude-matter-motion/
-          cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java dist/claude-matter-motion/
-          cp matterae-original/android/PuppetPhysicsLinkSelfTest.java dist/claude-matter-motion/
-          cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
-          cp matterae-original/android/HostApi.java dist/claude-matter-motion/
-          cp matterae-original/android/PluginWebActivity.java dist/claude-matter-motion/
-          cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
-          cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
-          cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
+          cp keyflow-original/android/MatterMotionBridge.java dist/claude-matter-motion/
+          cp keyflow-original/android/MatterMotionEngine.java dist/claude-matter-motion/
+          cp keyflow-original/android/MatterMotionEngineSelfTest.java dist/claude-matter-motion/
+          cp keyflow-original/android/PluginsActivity.java dist/claude-matter-motion/
+          cp keyflow-original/android/ExportQualityBridge.java dist/claude-matter-motion/
+          cp keyflow-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
+          cp keyflow-original/android/ExportQualityPolicySelfTest.java dist/claude-matter-motion/
+          cp keyflow-original/android/PuppetParentFollowBridge.java dist/claude-matter-motion/
+          cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java dist/claude-matter-motion/
+          cp keyflow-original/android/PuppetGroupMeshBridge.java dist/claude-matter-motion/
+          cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java dist/claude-matter-motion/
+          cp keyflow-original/android/PuppetPhysicsLinkSelfTest.java dist/claude-matter-motion/
+          cp keyflow-original/android/PluginRegistry.java dist/claude-matter-motion/
+          cp keyflow-original/android/HostApi.java dist/claude-matter-motion/
+          cp keyflow-original/android/PluginWebActivity.java dist/claude-matter-motion/
+          cp keyflow-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
+          cp keyflow-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
+          cp keyflow-original/hostscript-readable.jsx dist/claude-matter-motion/
           git rev-parse HEAD > dist/claude-matter-motion/REPOSITORY-COMMIT.txt
           cat > dist/claude-matter-motion/README.txt <<'EOF'
           Newton / Keyflaw source-review bundle
@@ -1247,23 +1247,23 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="dist/newton-incremental-patch"
-          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch"
-          cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/MatterMotionBridge.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PluginRegistry.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/HostApi.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PluginWebActivity.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/ExportQualityBridge.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/ExportQualityPolicy.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/ExportQualityPolicySelfTest.java "$PATCH/matterae-original/android/"
+          mkdir -p "$PATCH/keyflow-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch"
+          cp keyflow-original/android/MatterMotionEngine.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/MatterMotionEngineSelfTest.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PluginsActivity.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/MatterMotionBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PluginRegistry.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/HostApi.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PluginWebActivity.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/ExportQualityBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/ExportQualityPolicy.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/ExportQualityPolicySelfTest.java "$PATCH/keyflow-original/android/"
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
-          cp matterae-original/android/PuppetParentFollowBridge.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PuppetGroupMeshBridge.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/matterae-original/android/"
-          cp matterae-original/android/PuppetPhysicsLinkSelfTest.java "$PATCH/matterae-original/android/"
+          cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetGroupMeshBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetPhysicsLinkSelfTest.java "$PATCH/keyflow-original/android/"
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
@@ -1299,19 +1299,19 @@ jobs:
           Apply all included paths at the repository root. This ZIP contains only the incremental Newton workspace changes and the source-bundle files required to apply them; it is not a full application or APK.
 
           Included changed/new source files:
-          - matterae-original/android/PluginsActivity.java
-          - matterae-original/android/MatterMotionEngine.java
-          - matterae-original/android/MatterMotionEngineSelfTest.java
-          - matterae-original/android/MatterMotionBridge.java
-          - matterae-original/android/PluginRegistry.java
-          - matterae-original/android/HostApi.java
-          - matterae-original/android/PluginWebActivity.java
-          - matterae-original/android/ExportQualityBridge.java
-          - matterae-original/android/PuppetParentFollowBridge.java
-          - matterae-original/android/PuppetParentFollowBridgeSelfTest.java
-          - matterae-original/android/PuppetPhysicsLinkSelfTest.java
-          - matterae-original/android/ExportQualityPolicy.java
-          - matterae-original/android/ExportQualityPolicySelfTest.java
+          - keyflow-original/android/PluginsActivity.java
+          - keyflow-original/android/MatterMotionEngine.java
+          - keyflow-original/android/MatterMotionEngineSelfTest.java
+          - keyflow-original/android/MatterMotionBridge.java
+          - keyflow-original/android/PluginRegistry.java
+          - keyflow-original/android/HostApi.java
+          - keyflow-original/android/PluginWebActivity.java
+          - keyflow-original/android/ExportQualityBridge.java
+          - keyflow-original/android/PuppetParentFollowBridge.java
+          - keyflow-original/android/PuppetParentFollowBridgeSelfTest.java
+          - keyflow-original/android/PuppetPhysicsLinkSelfTest.java
+          - keyflow-original/android/ExportQualityPolicy.java
+          - keyflow-original/android/ExportQualityPolicySelfTest.java
           - PLUGIN-HOST-INSTALL.md
 
           Build integration:
