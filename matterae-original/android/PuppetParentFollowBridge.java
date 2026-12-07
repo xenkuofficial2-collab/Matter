@@ -272,6 +272,11 @@ public final class PuppetParentFollowBridge {
                 bestValue=edgeValue;
             }
         }
+        // A point within the mesh bounds but outside every triangle can be in a
+        // transparent hole or a concave cutout. Do not attach it to the nearest,
+        // unrelated edge; extrapolation is reserved for anchors outside the mesh.
+        if (x >= minX-EPSILON && x <= maxX+EPSILON
+                && y >= minY-EPSILON && y <= maxY+EPSILON) return null;
         return bestValue;
     }
 
