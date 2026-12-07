@@ -536,10 +536,40 @@ jobs:
               "    goto :puppet_group_size_ready",
               "    :puppet_group_size_native",
               size_call,
+              "    move-result-object v0",
               "    :puppet_group_size_ready",
           ])
           if "PuppetGroupMeshBridge;->groupSize" not in gs:
               gs = gs.replace(size_call, size_hook, 1)
+              # Each invoke-result pair must remain local to its own path. Keeping
+              # the original result instruction after the join makes the native
+              # branch target a move-result-object, which ART rejects at startup.
+              group_lines = gs.splitlines(keepends=True)
+              ready_idx = [i for i, line in enumerate(group_lines)
+                           if line.strip() == ":puppet_group_size_ready"]
+              if len(ready_idx) != 1:
+                  raise SystemExit("Expected one Group mesh size join label")
+              result_idx = ready_idx[0] + 1
+              while result_idx < len(group_lines) and not group_lines[result_idx].strip():
+                  result_idx += 1
+              if result_idx >= len(group_lines) or group_lines[result_idx].strip() != "move-result-object v0":
+                  raise SystemExit("Unexpected instruction after Group mesh size join")
+              del group_lines[result_idx]
+              gs = "".join(group_lines)
+          # Guard the exact ART VerifyError reported on Android 12: no branch label
+          # may land on the shared move-result-object after the native invoke.
+          if ":puppet_group_size_ready" not in gs or "    :puppet_group_size_ready\n\n    move-result-object v0" in gs:
+              raise SystemExit("Group mesh size join still targets a move-result-object")
+          group_lines = gs.splitlines()
+          native_idx = [i for i, line in enumerate(group_lines)
+                        if line.strip() == "invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
+          if len(native_idx) != 1:
+              raise SystemExit("Expected one native Group size invoke")
+          next_native = native_idx[0] + 1
+          while next_native < len(group_lines) and not group_lines[next_native].strip():
+              next_native += 1
+          if next_native >= len(group_lines) or group_lines[next_native].strip() != "move-result-object v0":
+              raise SystemExit("Native Group size invoke is not followed by move-result-object")
 
           # Include CWUidU in the same rasterized mesh-source route as vectors/text.
           # Match the two smali instructions structurally; apktool inserts blank lines
