@@ -33,7 +33,7 @@ constructor_old = """                for(Body body:state){
                     MatterMotionEngine.Body a=engineBodies.get(ids.get(first)),b=engineBodies.get(ids.get(second));
                     if(a!=null&&b!=null)engine.addConstraint(MatterMotionEngine.Constraint.between(
                             "legacy-link",a,b,MatterMotionEngine.ConstraintType.DISTANCE));
-                }                nativeActive=tryCreateNativeWorld(joints,zones,sensorSeed,linked);
+                }
 """
 constructor_new = """                for(Body body:state){
                     MatterMotionEngine.Body nativeBody=engineBody(body);
@@ -87,39 +87,39 @@ constructor_new = """                for(Body body:state){
                 // Linked child bodies can inherit a parent's runtime body mode (for example,
                 // when a trigger wakes). Keep these scenes on the compatibility solver until
                 // the native JNI bridge supports live body-type switching for linked pairs.
-                nativeActive=linkedParents.isEmpty()&&tryCreateNativeWorld(sessionJoints,zones,sensorSeed,linked);
+                if(status!=null)status.post(()->status.setText("Newton solver · independent rigid-body engine"));
 """
 if constructor_new not in s:
     if s.count(constructor_old) != 1:
         raise SystemExit("SimulationSession constructor anchor not found exactly once")
     s = s.replace(constructor_old, constructor_new, 1)
 
-step_old = """                if(nativeActive) {
-                    try { stepNative(dt); }
-"""
-step_new = """                // Keep linked children in the same participation state as their parent
-                // when a trigger/dormant body changes state during the simulation.
+step_old = """                engine.stepFrame(dt);"""
+step_new = """                // A linked child follows the parent's body state while retaining
+                // its own collider geometry and material properties.
                 for(Map.Entry<Body,Body> relation:linkedParents.entrySet()){
                     MatterMotionEngine.Body childTarget=engineBodies.get(ids.get(relation.getKey()));
                     MatterMotionEngine.Body parentTarget=engineBodies.get(ids.get(relation.getValue()));
                     if(childTarget==null||parentTarget==null)continue;
-                    int parentType=parentTarget.physicsType();
-                    if(parentTarget.isDynamicActive()||parentType==MatterMotionEngine.NEWTON_KINEMATIC){
-                        childTarget.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;childTarget.mode=0;
-                    }else{
-                        childTarget.newtonType=parentType;childTarget.mode=parentTarget.mode;
-                    }
-                    childTarget.enabled=relation.getKey().physicsEnabled&&parentTarget.enabled;
+                    childTarget.enabled=parentTarget.enabled;
+                    childTarget.mode=parentTarget.mode;
+                    childTarget.newtonType=parentTarget.newtonType;
                     childTarget.gravityScale=parentTarget.gravityScale;
                     childTarget.sleeping=parentTarget.sleeping;
+                    childTarget.dormantAwake=parentTarget.dormantAwake;
+                    childTarget.triggerActive=parentTarget.triggerActive;
+                    childTarget.hasAematicTarget=parentTarget.hasAematicTarget;
+                    childTarget.aematicTargetX=parentTarget.aematicTargetX;
+                    childTarget.aematicTargetY=parentTarget.aematicTargetY;
+                    childTarget.aematicTargetAngle=parentTarget.aematicTargetAngle;
+                    childTarget.aematicTension=parentTarget.aematicTension;
+                    childTarget.aematicDamping=parentTarget.aematicDamping;
                 }
-                if(nativeActive) {
-                    try { stepNative(dt); }
-"""
+                engine.stepFrame(dt);"""
 if step_new not in s:
-    if s.count(step_old) != 1:
-        raise SystemExit("SimulationSession step anchor not found exactly once")
-    s = s.replace(step_old, step_new, 1)
+    if s.count(step_old)!=1:
+        raise SystemExit("Java simulation step anchor not found exactly once")
+    s=s.replace(step_old,step_new,1)
 
 bake_old = """        List<String> targetLayerIds() {
             List<String> ids=new ArrayList<>();
@@ -151,6 +151,24 @@ if bake_new not in s:
     if s.count(bake_old)!=1:
         raise SystemExit("targetLayerIds bake anchor not found exactly once")
     s=s.replace(bake_old,bake_new,1)
+
+
+# A rigid Weld needs coincident local anchors and a fixed relative angle.
+engine_path = Path("keyflow-original/android/MatterMotionEngine.java")
+engine = engine_path.read_text(encoding="utf-8")
+old_anchor = "if(type==ConstraintType.PIN||type==ConstraintType.PIVOT||type==ConstraintType.WHEEL){"
+new_anchor = "if(type==ConstraintType.PIN||type==ConstraintType.PIVOT||type==ConstraintType.WHEEL||type==ConstraintType.WELD){"
+if new_anchor not in engine:
+    if engine.count(old_anchor)!=1:
+        raise SystemExit("Weld local-anchor construction point not found exactly once")
+    engine=engine.replace(old_anchor,new_anchor,1)
+old_length = "float restLength=type==ConstraintType.PIN||type==ConstraintType.PIVOT?0f:distance;"
+new_length = "float restLength=type==ConstraintType.PIN||type==ConstraintType.PIVOT||type==ConstraintType.WELD?0f:distance;"
+if new_length not in engine:
+    if engine.count(old_length)!=1:
+        raise SystemExit("Weld zero-length anchor constraint point not found exactly once")
+    engine=engine.replace(old_length,new_length,1)
+engine_path.write_text(engine,encoding="utf-8")
 
 path.write_text(s, encoding="utf-8")
 print("Newton parent links now create Weld constraints in preview and bake, and linked descendants are included in timeline export")
