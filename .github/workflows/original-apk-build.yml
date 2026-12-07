@@ -627,7 +627,7 @@ jobs:
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           grep -F 'PluginEntryBridge' keyflow-original/android/PluginEntryBridge.java
           grep -F 'Newton' keyflow-original/android/PluginsActivity.java
-          ! grep -E 'MatterMotionEngine|PluginRegistry|PluginWebActivity|HostApi|NewtonLite' keyflow-original/android/PluginsActivity.java
+          ! grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite' keyflow-original/android/PluginsActivity.java
           ! grep -F 'installEditorMoreEntry' keyflow-original/android/PluginEntryBridge.java
           echo "Clean plugin shell and preserved Puppet regression suites: PASS"
 
@@ -810,11 +810,11 @@ jobs:
           (cd dist && zip -q -9 -r Keyflow-Clean-Plugins-Patch.zip plugin-entry-incremental-patch)
           sha256sum dist/Keyflow-Clean-Plugins-Patch.zip
 
-      - name: Upload incremental Newton patch
+      - name: Upload clean Plugins patch
         uses: actions/upload-artifact@v4
         with:
-          name: newton-keyflow-incremental-patch
-          path: dist/Newton-Keyflow-Incremental-Patch.zip
+          name: keyflow-clean-plugins-patch
+          path: dist/Keyflow-Clean-Plugins-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
