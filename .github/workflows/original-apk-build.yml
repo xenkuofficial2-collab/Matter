@@ -227,6 +227,22 @@ jobs:
           # The obsolete floating More pill and repurposed More Tools row are removed.
           # The old experimental Newton UI and plugin web manager are not installed.
 
+          # Remove only the obsolete Plugins row from Settings. Preserve the original
+          # More Tools and Effect Suites rows and all unrelated Settings controls.
+          python3 - <<'PY'
+          from pathlib import Path
+          menu = Path("work/keyflaw-decoded/smali/Xh2HLAC5V.smali")
+          m = menu.read_text(encoding="utf-8")
+          plugin_start = m.find('    const-string v8, "Plugins"')
+          effect_start = m.find('    const-string v8, "Effect Suites"', plugin_start)
+          if plugin_start >= 0:
+              if effect_start < 0:
+                  raise SystemExit("Could not locate Effect Suites after obsolete Plugins row")
+              m = m[:plugin_start] + m[effect_start:]
+              menu.write_text(m, encoding="utf-8")
+          print("Removed obsolete Settings Plugins row: PASS")
+          PY
+
           # Apply parent Puppet deformation to child transforms in the render-only map.
           # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
           # p1 is the composition time consumed by Y83ic7(layer, timeMs).
@@ -587,39 +603,6 @@ jobs:
           print("Puppet parent-link startup initialization: PASS")
           PY
           echo "Existing Puppet bridges preserved: PASS"
-
-          # Follow Parent UI and saved reference-pose support were installed before UI re-layout.
-          # Load saved user-authored layer links during normal Keyflow startup,
-          # not only when the user opens the Plugins panel.
-          python3 - <<'PY'
-          from pathlib import Path
-          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
-          if len(candidates) != 1:
-              raise SystemExit(f"Expected one MainActivity smali file, found {len(candidates)}")
-          p = candidates[0]
-          source = p.read_text(encoding="utf-8")
-          method = ".method public onCreate(Landroid/os/Bundle;)V"
-          start = source.find(method)
-          end = source.find(".end method", start)
-          if start < 0 or end < 0:
-              raise SystemExit("MainActivity.onCreate method not found")
-          body = source[start:end]
-          anchor = "    invoke-super {p0, p1}, Lcom/ryn/keyflaw/KeyflowMainBase;->onCreate(Landroid/os/Bundle;)V"
-          call = "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->loadParentLinks(Landroid/content/Context;)V"
-          if call not in body:
-              if body.count(anchor) != 1:
-                  raise SystemExit("MainActivity superclass onCreate call changed")
-              source = source[:start] + body.replace(anchor, anchor + chr(10) + call, 1) + source[end:]
-              p.write_text(source, encoding="utf-8")
-          verify = p.read_text(encoding="utf-8")
-          verify_start = verify.find(method)
-          verify_end = verify.find(".end method", verify_start)
-          if call not in verify[verify_start:verify_end]:
-              raise SystemExit("Saved parent links are not loaded by MainActivity startup")
-          print("Parent-link startup initialization: PASS")
-          PY
-          echo "Persistent parent-link UI, saved reference poses and render transform bridge: PASS"
-
 
           # Verify the preserved Puppet features and clean plugin entry.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
