@@ -160,9 +160,7 @@ jobs:
               android + "theme": "@style/Theme.Keyflaw",
               android + "screenOrientation": "unspecified",
           }
-          for class_name in (
-              "com.ryn.keyflaw.plugins.PluginsActivity",
-          ):
+          for class_name in ():
               if class_name not in existing_classes:
                   attributes = dict(activity_defaults)
                   attributes[android + "name"] = class_name
@@ -516,29 +514,8 @@ jobs:
 
           PY
 
-          # Add one editor toolbar entry. Newton's old project-layer bridge is not
-          # loaded; the clean Newton shell will receive its source implementation later.
-          python3 - <<'PY'
-          from pathlib import Path
-          host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
-          hs = host.read_text(encoding="utf-8")
-          method_sig = ".method public static final v1mQyGQ4(LiTw0afA8;Ljava/lang/String;Ljava/lang/String;LAkmZSXMh;LpMq06i;LlqMEPc2X;LpMq06i;LpMq06i;LAkmZSXMh;Ljava/lang/String;ZZZZZZLPmaJrp;Ly2ZsNFm;II)V"
-          start = hs.find(method_sig)
-          end = hs.find(".end method", start)
-          if start < 0 or end < 0:
-              raise SystemExit("Main editor method signature not found in WHNQv")
-          body = hs[start:end]
-          anchor = "invoke-static/range {v2 .. v21}, LWHNQv;->d9vUs6C("
-          matches = [line for line in body.splitlines() if anchor in line]
-          if len(matches) != 1:
-              raise SystemExit(f"Expected one stable editor-context call, found {len(matches)}")
-          call = "    invoke-static {v2}, Lcom/ryn/keyflaw/plugins/PluginEntryBridge;->install(Ljava/lang/Object;)V"
-          if "PluginEntryBridge;->install" not in body:
-              body = body.replace(matches[0], matches[0] + chr(10) + call, 1)
-              hs = hs[:start] + body + hs[end:]
-          host.write_text(hs, encoding="utf-8")
-          print("Native editor Plugins entry hook: PASS")
-          PY
+          # No floating plugin button or placeholder Plugins screen is installed.
+          # The real Plugins toolbar section will be implemented with the supplied Newton files.
 
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
@@ -564,7 +541,7 @@ jobs:
           PY
 
 
-          # Compile only the clean plugin entry and the existing Puppet bridges.
+          # Compile the existing Puppet bridges and their regression tests.
           ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$ANDROID_JAR"
@@ -572,12 +549,12 @@ jobs:
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/PluginsActivity.java keyflow-original/android/PluginEntryBridge.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
           cp dist/plugin-dex/classes.dex dist/classes5.dex
-          echo "Clean Plugins entry + existing Puppet bridges compiled: PASS"
+          echo "Existing Puppet bridges compiled: PASS"
 
           # Load saved Puppet parent links during normal Keyflow startup.
           python3 - <<'PY'
@@ -609,17 +586,13 @@ jobs:
           PY
           echo "Existing Puppet bridges preserved: PASS"
 
-          # Verify the preserved Puppet features and clean plugin entry.
+          # Verify the preserved Puppet features.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          grep -F 'PluginEntryBridge' keyflow-original/android/PluginEntryBridge.java
-          grep -F 'Newton' keyflow-original/android/PluginsActivity.java
-          ! grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite' keyflow-original/android/PluginsActivity.java
-          ! grep -F 'installEditorMoreEntry' keyflow-original/android/PluginEntryBridge.java
-          echo "Clean plugin shell and preserved Puppet regression suites: PASS"
+          echo "Puppet parent-follow and Group mesh regression suites: PASS"
 
-          # Rebuild the decoded original app, then append the clean plugin-entry DEX.
+          # Rebuild the decoded original app, then append the Puppet bridge DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated plugin DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
@@ -773,29 +746,27 @@ jobs:
           retention-days: 30
 
 
-      - name: Package clean plugin-entry patch
+      - name: Package Puppet parent-link fix patch
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/plugin-entry-incremental-patch"
+          PATCH="dist/puppet-parent-link-incremental-patch"
           mkdir -p "$PATCH/keyflow-original/android" "$PATCH/.github/workflows"
-          cp keyflow-original/android/PluginEntryBridge.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/android/PluginsActivity.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetGroupMeshBridge.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/keyflow-original/android/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow clean Plugins entry — incremental patch
+          # Keyflow Puppet parent-link fix — incremental patch
 
           Apply the included paths at the repository root. This is a small source patch, not the full application or an APK.
 
-          The patch removes the previous floating More/Plugins entry and replaces it with a native editor Plugins entry. The Plugins screen is a clean shell containing Newton only. The old Newton experimental UI, physics engine, web-plugin installer and old plugin host are not part of this build.
+          This patch contains the corrected existing Puppet parent-child deformation bridge and regression tests. No replacement Puppet tool, floating More button, placeholder Plugins screen or experimental Newton engine is included. The real Newton toolbar section and implementation will be built after inspecting the Newton source files supplied by the user.
 
           Existing Keyflow Puppet parent-follow and Group mesh bridges are retained. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
           EOF
-          (cd dist && zip -q -9 -r Keyflow-Clean-Plugins-Patch.zip plugin-entry-incremental-patch)
+          (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip plugin-entry-incremental-patch)
           sha256sum dist/Keyflow-Clean-Plugins-Patch.zip
 
       - name: Upload clean Plugins patch
