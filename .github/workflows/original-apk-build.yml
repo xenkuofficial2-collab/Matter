@@ -843,7 +843,10 @@ jobs:
           grep -F 'parent-follow-' keyflow-original/android/PluginsActivity.java
           grep -F 'linkedParents.isEmpty()' keyflow-original/android/PluginsActivity.java
           grep -F 'ids.add(child.targetLayerId);changed=true;' keyflow-original/android/PluginsActivity.java
-          grep -F 'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"}' keyflow-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"BODIES","PLAYBACK","PROPS","JOINTS","WORLD","EXPORT"}' keyflow-original/android/PluginsActivity.java
+          grep -F 'bottomDock.addView(workspaceScrolls[0],bottomBodiesP)' keyflow-original/android/PluginsActivity.java
+          grep -F 'bottomDock.addView(workspaceScrolls[3],bottomJointsP)' keyflow-original/android/PluginsActivity.java
+          grep -F 'bottomDock.addView(workspaceScrolls[5],bottomExportP)' keyflow-original/android/PluginsActivity.java
           grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' keyflow-original/android/PluginsActivity.java
           grep -F 'workspaceNavScroll.addView(workspaceNav' keyflow-original/android/PluginsActivity.java
           grep -F 'section("TIMELINE")' keyflow-original/android/PluginsActivity.java
