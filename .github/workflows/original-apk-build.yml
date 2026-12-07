@@ -427,7 +427,7 @@ jobs:
           compat_encoder = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/export/ExportCodecCompatHelper.smali")
           cs = compat_encoder.read_text(encoding="utf-8")
           compat_call = "computeTargetBitrate(IIIILG98pEOaAH;)I"
-          positions = [i for i, line in enumerate(cs.splitlines()) if compat_call in line]
+          positions = [i for i, line in enumerate(cs.splitlines()) if "invoke-static" in line and compat_call in line]
           if len(positions) != 1:
               raise SystemExit("Expected exactly one modern compatibility-export bitrate call")
           compat_lines = cs.splitlines(keepends=True)
