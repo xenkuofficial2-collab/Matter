@@ -750,8 +750,6 @@ jobs:
           mkdir -p "$PATCH/keyflow-original/android" "$PATCH/.github/workflows"
           cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/android/PuppetGroupMeshBridge.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/keyflow-original/android/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
           # Keyflow Puppet parent-link fix — incremental patch
@@ -760,7 +758,7 @@ jobs:
 
           This patch contains the corrected existing Puppet parent-child deformation bridge and regression tests. No replacement Puppet tool, floating More button, placeholder Plugins screen or experimental Newton engine is included. The real Newton toolbar section and implementation will be built after inspecting the Newton source files supplied by the user.
 
-          Existing Keyflow Puppet parent-follow and Group mesh bridges are retained. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
+          The existing Group Puppet implementation is preserved unchanged. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
           EOF
           (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
           sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
