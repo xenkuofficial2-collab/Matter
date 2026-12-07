@@ -1,13 +1,5 @@
---- a/matterae-original/android/PluginsActivity.java
-+++ b/matterae-original/android/PluginsActivity.java
-@@ -611,7 +611,6 @@
-                 }).show();
-     }
- 
--    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;
- 
-     private void pickWebPlugin() {
-         try {
+--- a/keyflow-original/android/PluginsActivity.java
++++ b/keyflow-original/android/PluginsActivity.java
 @@ -688,14 +687,17 @@
              if(i>0)tabParams.leftMargin=dp(4);
              workspaceNav.addView(tab,tabParams);
@@ -87,8 +79,8 @@
  
          root=workspacePages[0];
          LinearLayout layerSectionHeader=new LinearLayout(this);layerSectionHeader.setOrientation(0);
---- a/matterae-original/android/MatterMotionEngineSelfTest.java
-+++ b/matterae-original/android/MatterMotionEngineSelfTest.java
+--- a/keyflow-original/android/MatterMotionEngineSelfTest.java
++++ b/keyflow-original/android/MatterMotionEngineSelfTest.java
 @@ -98,6 +98,34 @@
          check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
          check(!holeCovered,"transparent hole was incorrectly treated as solid");
