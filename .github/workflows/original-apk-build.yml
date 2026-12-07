@@ -76,6 +76,16 @@ jobs:
           echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
           xz -t work/newton-workspace-source.tar.xz
           tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          # Older archive revision stores the recovered Keyflow host files under a legacy directory name.
+          # Merge those files into the current Keyflow workspace and remove the obsolete directory.
+          if [ -d matterae-original ]; then
+            mkdir -p keyflow-original
+            cp -R matterae-original/. keyflow-original/
+            rm -rf matterae-original
+          fi
+          # Newton is one integrated plugin; discard the old experimental web sidecar.
+          rm -rf plugins/newton-lite
+          rm -f recovered-apk/assets/newton-lite-plugin.zip
           cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
@@ -106,6 +116,7 @@ jobs:
           python3 .github/patch/newton-java-contact-manifold.py
           python3 .github/patch/newton-body-props-layout.py
           python3 .github/patch/newton-identity-cleanup.py
+          python3 .github/patch/newton-remove-lite.py
           echo "Newton Java solver, contact manifold, and workspace source patches: PASS"
           test -s keyflow-original/android/PluginsActivity.java
           test -s keyflow-original/android/MatterMotionEngine.java
@@ -1093,6 +1104,7 @@ jobs:
           cp .github/patch/newton-workspace-ui.py "$PATCH/.github/patch/"
           cp .github/patch/newton-java-contact-manifold.py "$PATCH/.github/patch/"
           cp .github/patch/newton-identity-cleanup.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-remove-lite.py "$PATCH/.github/patch/"
           cp .github/patch/newton-keyflow-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-physics-links.py "$PATCH/.github/patch/"
           cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
@@ -1128,6 +1140,7 @@ jobs:
           - .github/patch/newton-body-props-layout.py, which separates the Body Properties workspace from the layer list.
           - .github/patch/newton-workspace-ui.py, which applies Newton studio branding and the responsive dock workspace.
           - .github/patch/newton-identity-cleanup.py, which removes visible legacy Matter Motion branding in favour of Newton.
+          - .github/patch/newton-remove-lite.py, which removes the bundled Newton Lite installer/web sidecar and keeps a single integrated Newton workspace.
           - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in preview and timeline export, including linked descendants.
           - .github/patch/newton-parent-link-baselines.py, which stores reference transforms when a parent link is created and restores them at startup.
           - .github/patch/newton-layer-parent-links.patch.gz.b64, which adds the persistent per-layer Follow Parent selector without reusing Keyflow's Group membership field.
