@@ -1073,11 +1073,8 @@ jobs:
           cp .github/patch/newton-identity-cleanup.py "$PATCH/.github/patch/"
           cp .github/patch/newton-keyflow-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-physics-links.py "$PATCH/.github/patch/"
-          cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
-          cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
           cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-link-baselines.py "$PATCH/.github/patch/"
-          cp .github/patch/newton-boundary-regression.py "$PATCH/.github/patch/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
           cp .github/patch/newton-feature-batch.py "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
