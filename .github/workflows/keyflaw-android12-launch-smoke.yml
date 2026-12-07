@@ -1,0 +1,69 @@
+name: Keyflaw Android 12 launch smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/keyflaw-android12-launch-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  launch-api-31-arm64:
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - name: Download the exact APK from failed device-test report
+        uses: actions/download-artifact@v4
+        with:
+          name: keyflaw-parallel-install-apk
+          path: artifact
+          run-id: 47830588841
+          github-token: ${{ github.token }}
+
+      - name: Install and launch on Android 12 ARM64
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK="$(find "$GITHUB_WORKSPACE/artifact" -name 'Keyflaw-Parallel.apk' -print -quit)"
+            test -n "$APK"
+            trap 'adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/launch-logcat.txt" 2>&1 || true; adb shell dumpsys activity activities > "$GITHUB_WORKSPACE/activities.txt" 2>&1 || true' EXIT
+
+            adb install -r "$APK"
+            adb logcat -c
+            adb shell am force-stop com.ryn.keyflaw.pluginhost
+            adb shell am start -W -n com.ryn.keyflaw.pluginhost/com.ryn.keyflaw.MainActivity | tee "$GITHUB_WORKSPACE/start-output.txt"
+            sleep 20
+
+            adb logcat -d -v threadtime > "$GITHUB_WORKSPACE/launch-logcat.txt"
+            adb shell dumpsys activity activities > "$GITHUB_WORKSPACE/activities.txt"
+
+            if grep -E 'FATAL EXCEPTION|Fatal signal|VerifyError|NoClassDefFoundError|UnsatisfiedLinkError|Resources\$NotFoundException|SecurityException' "$GITHUB_WORKSPACE/launch-logcat.txt"; then
+              echo "Android 12 launch produced a fatal startup error"
+              exit 1
+            fi
+            adb shell pidof -s com.ryn.keyflaw.pluginhost
+            grep -E 'mResumedActivity|topResumedActivity|ResumedActivity' "$GITHUB_WORKSPACE/activities.txt"
+            grep -F 'com.ryn.keyflaw.pluginhost/com.ryn.keyflaw.MainActivity' "$GITHUB_WORKSPACE/activities.txt"
+
+      - name: Preserve launch report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-api31-launch-report
+          path: |
+            launch-logcat.txt
+            start-output.txt
+            activities.txt
+          if-no-files-found: warn
+          retention-days: 14
