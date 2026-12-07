@@ -26,6 +26,12 @@ public final class PuppetPhysicsLinkSelfTest {
         float dx=mouth.x-body.x, dy=mouth.y-body.y;
         near("linked mouth preserves parent-relative distance",45f,(float)Math.hypot(dx,dy),0.15f);
         near("linked mouth preserves parent-relative angle",0f,mouth.angle-body.angle,0.005f);
+        // Distance + relative angle alone still allows a child to orbit around its
+        // parent. Compare the post-simulation offset in the parent's local frame.
+        float c=(float)Math.cos(body.angle),sn=(float)Math.sin(body.angle);
+        float localX=dx*c+dy*sn,localY=-dx*sn+dy*c;
+        near("linked mouth preserves parent-local horizontal offset",45f,localX,0.2f);
+        near("linked mouth preserves parent-local vertical offset",0f,localY,0.2f);
         check("linked mouth inherits parent translation",mouth.x>245f);
         check("linked mouth inherits parent rotation",Math.abs(body.angle)>0.1f);
     }
