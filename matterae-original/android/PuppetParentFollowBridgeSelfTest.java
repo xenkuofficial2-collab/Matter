@@ -38,6 +38,19 @@ public final class PuppetParentFollowBridgeSelfTest {
                 100f,80f,1.25f,-.25f,0f,0f);
         near("unclamped external parent anchor X",125f,externalAnchor[0]);
         near("unclamped external parent anchor Y",-20f,externalAnchor[1]);
+        java.util.List<PuppetGroupMeshBridge.RectLayer> groupRects=new java.util.ArrayList<>();
+        groupRects.add(new PuppetGroupMeshBridge.RectLayer(100f,100f,40f,20f,1f,1f,0f,.5f,.5f));
+        float[] groupBounds=PuppetGroupMeshBridge.computeBounds(groupRects);
+        near("Group single-child width",40f,groupBounds[2]-groupBounds[0]);
+        near("Group single-child height",20f,groupBounds[3]-groupBounds[1]);
+        near("Group centred X origin",80f,groupBounds[0]);
+        near("Group centred Y origin",90f,groupBounds[1]);
+        groupRects.add(new PuppetGroupMeshBridge.RectLayer(170f,100f,20f,20f,2f,1f,90f,.5f,.5f));
+        groupBounds=PuppetGroupMeshBridge.computeBounds(groupRects);
+        near("Group union max X includes rotation and scale",180f,groupBounds[2]);
+        near("Group union max Y includes rotation and scale",120f,groupBounds[3]);
+        check("empty Group has no generated bounds",
+                PuppetGroupMeshBridge.computeBounds(new java.util.ArrayList<PuppetGroupMeshBridge.RectLayer>())==null);
         float[] rest={0,0,100,0,100,100,0,100};
         float[] deformed={0,0,110,0,110,120,0,120};
         int[] triangles={0,1,2,0,2,3};

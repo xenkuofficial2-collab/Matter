@@ -77,3 +77,8 @@ CI must pass the native C++ tests, Java regression suite, Android JNI/DEX integr
 - Keyframe application, reopening the project, and undo behavior.
 
 Do not claim full Newton parity or exact shape support until these device cases pass.
+## Non-destructive Group Puppet mesh preparation (in progress)
+
+The Group mesh source is being routed through Keyflow's existing off-screen layer renderer. The new bridge computes animated descendant bounds from Keyflow's live layer snapshot, including each child's anchor, scale and rotation, then provides dimensions to Keyflow's alpha-mask rasterizer. The actual mask therefore comes from the Group compositor rather than a solid replacement rectangle, retaining transparent gaps and the renderer's child content.
+
+The Puppet inspector is gated on a Group having measurable child content. Children remain separate source layers and are not merged or replaced. This is an initial composite-mesh integration; group-local coordinates, nested groups, masks, re-parenting and full deformed composite rendering still require runtime/device validation.

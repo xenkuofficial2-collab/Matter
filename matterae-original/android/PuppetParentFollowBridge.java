@@ -46,7 +46,7 @@ public final class PuppetParentFollowBridge {
             // Process the true native parentId chain in parent-first order.
             for (String childId : parents.keySet()) {
                 if (!hasParentCycle(childId, parents)) {
-                    applyParentFirst(childId, renderer, models, parents, adjusted,
+                    applyParentFirst(childId, renderer, layers, models, parents, adjusted,
                             meshCache, visiting, visited, changed, timeMs);
                 }
             }
@@ -67,6 +67,7 @@ public final class PuppetParentFollowBridge {
     }
 
     private static void applyParentFirst(String childId, Object renderer,
+                                         List<?> allLayers,
                                          Map<String,Object> models,
                                          Map<String,String> parents,
                                          Map<String,Object> adjusted,
@@ -80,7 +81,7 @@ public final class PuppetParentFollowBridge {
         String parentId = parents.get(childId);
         if (parentId != null && models.containsKey(parentId)
                 && !hasParentCycle(childId, parents)) {
-            applyParentFirst(parentId, renderer, models, parents, adjusted,
+            applyParentFirst(parentId, renderer, allLayers, models, parents, adjusted,
                     meshCache, visiting, visited, changed, timeMs);
 
             Object parent = models.get(parentId);
@@ -95,7 +96,7 @@ public final class PuppetParentFollowBridge {
                 if (mesh != null) {
                     float childX = floatField(childTransform, "fzZ6OQ2f");
                     float childY = floatField(childTransform, "v1mQyGQ4");
-                    float[] sourceSize = sourceDimensions(parent);
+                    float[] sourceSize = sourceDimensions(parent, allLayers, timeMs);
                     if (sourceSize != null) {
                         // Match Keyflow's CndAFIXdM renderer path: anchorX is
                         // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
@@ -125,14 +126,31 @@ public final class PuppetParentFollowBridge {
     }
 
     /** Reads intrinsic source dimensions through the same accessor as Keyflow's renderer. */
-    static float[] sourceDimensions(Object layer) throws Exception {
+    /** Reads native bounds, or the computed composite bounds for a Group parent. */
+    static float[] sourceDimensions(Object layer,List<?> allLayers,long timeMs) throws Exception {
         if (layer == null) return null;
-        Object size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
+        Object source = fieldValue(layer,"JRlVn4f");
+        Object size;
+        if (source != null && "CWUidU".equals(source.getClass().getSimpleName())) {
+            size = PuppetGroupMeshBridge.groupSize(layer, allLayers, timeMs);
+        } else {
+            size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
+        }
         if (size == null) return null;
         float width = numberResult(size.getClass().getMethod("fzZ6OQ2f").invoke(size));
         float height = numberResult(size.getClass().getMethod("v1mQyGQ4").invoke(size));
         if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0f || height <= 0f) return null;
         return new float[]{width,height};
+    }
+
+    private static Object fieldValue(Object target,String name) throws Exception {
+        if(target==null)return null;
+        for(Class<?> c=target.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()) {
+            try {
+                Field f=c.getDeclaredField(name);f.setAccessible(true);return f.get(target);
+            } catch(NoSuchFieldException ignored) {}
+        }
+        return null;
     }
 
     private static float numberResult(Object value) {
