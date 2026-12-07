@@ -1,29 +1,31 @@
-# Newton for Keyflow — installation and verification
+# Newton for Keyflow — requirements and verification
 
-Newton is the single built-in 2D rigid-body simulation workspace inside Keyflow. It does not install a second physics extension.
+This guide describes the requested product target. It is not proof that a current APK has full Newton parity.
 
-## Physics runtime
+## Product target
 
-Newton uses the standalone Java rigid-body solver in `keyflow-original/android/MatterMotionEngine.java`. This build does not compile, link, load or package Box2D or a native physics shared library. The same Java solver is used by the live preview and timeline simulation so settings and behaviour do not silently switch between two engines.
+Integrate Newton into the existing Keyflow app. Deliver Newton's complete feature set, settings, controls, workflow, physics behavior, preview and export/bake behavior. Do not create a separate app, toy demo, renamed physics sample, or reduced Lite edition.
 
-The solver implements polygon SAT collision detection, fixed-step integration, linear and angular impulse response, friction, restitution, body damping, sleeping, collision filters, composition bounds, sensors and trigger events. Face-to-face contacts use two clipped support points; vertex contacts remain single-point manifolds. Contact-keyframe export records the actual contact location and normal when enabled on either body.
+## Engine constraint
 
-## Body modes and features
+**Do not use Box2D.** Do not substitute Planck.js, Matter.js or another off-the-shelf physics engine. The required physics behavior must be implemented in a first-party engine. Do not claim that Motion Boutique's proprietary Newton source or binary is present.
 
-Supported body modes include Dynamic, Static, Kinematic, Dormant, AEmatic, Dead and Triggermatic. Body properties include mass/density, friction, restitution, gravity scale, linear/angular damping, fixed rotation, collision category/mask and preview colour.
+## Existing Puppet Tool
 
-Newton joint types include Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld. Blob-style soft links are constructed from spring constraints. Advanced behaviours include magnetism, Float/Wiggle/Orbit animators, Waterlike buoyancy/drag/lift, timed Grenade impulses, sensor zones, trigger activation and teleportation portals.
+Keyflow already has a Puppet Tool. Do not add another Puppet Tool or Puppet editor.
 
-## Keyflow integration
+Fix the existing parent-link bug: when a parent image/head is animated or deformed with Keyflow's Puppet Tool, linked child layers such as eyes or mouth must follow the parent's actual time-varying mesh deformation. Preserve the child's local offset and independent animation. Copying only position, rotation and scale does not satisfy this requirement.
 
-Keyflow layer sources are converted into path/mesh colliders. Text uses glyph outlines where the source exposes a Typeface; otherwise a fallback font is used. Alpha masks and compound contours preserve transparent holes and detached opaque islands where image geometry is available. Exact rendering of every custom Keyflow effect, font, precomposition and media source still requires device verification.
+## Acceptance criteria
 
-Saved Follow Parent links are represented as physics Weld constraints during simulation. Linked descendants are carried into timeline export when their parent is selected. Parent/child offsets remain relative to the saved reference pose.
+- Complete Newton feature/settings inventory, with each item mapped to implementation and a test.
+- Accurate Keyflow source geometry and collision shapes; no silent inaccurate bounding-box substitutions.
+- All body, hitbox, world, joint, force, sensor, trigger, animator and timeline controls affect real behavior.
+- Preview and export/bake use consistent simulation state and timing.
+- Baked animation remains editable in native Keyflow projects.
+- Existing Puppet parenting propagates actual mesh deformation to linked descendants.
+- Settings, presets, history and undo behave correctly and persist as intended.
 
-Simulation writes editable position and rotation keyframes to the original Keyflow layers. Settings import/export, snapshots, Actions History and timeline undo are part of the workspace.
+## Verification discipline
 
-## Build and device verification
-
-CI compiles the Java engine and plugin DEX, builds the parallel-install APK, signs it, and verifies that no Box2D runtime or `libkeyflow_newton.so` is packaged. CI tests are not a substitute for on-device verification of Keyflow's renderer transforms, composition scaling, long simulations, export and editor interactions.
-
-This is an independent Newton-compatible implementation integrated into Keyflow, not Motion Boutique's original Newton binary or source.
+Report source inspection, automated tests, CI/build, APK inspection, emulator runtime and physical-device runtime separately. A successful build is not proof of physics correctness, full parity, correct parenting, or working export. Re-check the current branch and artifact before giving any status report.
