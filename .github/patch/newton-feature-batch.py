@@ -254,7 +254,7 @@ source = replace_once(
 source = replace_once(
     source,
     'layerSimplifyControl=layerPropertySlider(simplifyRow,"Simplification",100,25,n->{\n            updateSelectedBody(body->body.colliderDetail=128-Math.round(n*.96f));',
-    'layerSimplifyControl=layerPropertySlider(simplifyRow,"Mesh precision",100,0,n->{\n            updateSelectedBody(body->body.colliderDetail=32+Math.round(n*2.24f));',
+    'layerSimplifyControl=layerPropertySlider(simplifyRow,"Mesh precision",100,32,n->{\n            updateSelectedBody(body->body.colliderDetail=32+Math.round(n*2.24f));',
     "Newton mesh precision control",
 )
 source = replace_once(
