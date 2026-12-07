@@ -46,9 +46,8 @@ public final class PuppetGroupMeshBridge {
     /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
     public static Object groupSize(Object layer, List<?> rootLayers, long timeMs) {
         try {
-            // Recheck at render time: if child bounds have changed, refresh the generated
-            // mesh and remap any existing pins before Keyflow samples this Group.
-            if (!ensureGroupMesh(layer)) return null;
+            // Recheck once per render using the live composition bounds. The mesh is
+            // regenerated only when these dimensions change; saved pins are remapped safely.
             float[] bounds = currentGroupBounds(layer);
             if (bounds == null || bounds.length < 4) return null;
             if (!ensureGroupMesh(layer, bounds)) return null;
