@@ -1,9 +1,19 @@
-# Newton — Keyflow built-in physics workspace
+# Newton — Keyflow integration
 
-Newton is integrated into the existing Keyflow app as one native plugin entry. Do not install a separate Newton Lite/Planck.js web plugin. The build removes the previous bundled Newton Lite entry once while leaving unrelated user-installed tools untouched.
+Newton is the requested physics plugin integrated into the existing Keyflow application. It is not a separate app, a “Newton Lite” plugin, MatterAE/Matter Motion, or a renamed physics demo.
 
-Use the built-in **Newton** card in Plugins to open the workspace. On phones, the workspace is separated into VIEW, BODIES, BODY PROPS, JOINTS, WORLD and EXPORT. The preview shows Keyflow project layers in composition space; BODIES controls which layers participate in the simulation; BODY PROPS edits the selected collider and body; JOINTS and WORLD control scene behavior; EXPORT writes editable keyframes back to the selected original layers.
+## Non-negotiable engine requirement
 
-The physics backend is independent of Motion Boutique's proprietary Newton source. Eligible basic rigid-body scenes run through Box2D/Poly2Tri natively. Advanced features and settings that Box2D cannot represent are routed to the compatibility solver, and the active solver is shown in the UI.
+**Box2D must not be used.** Do not route scenes through Box2D, Planck.js, Matter.js or another off-the-shelf substitute engine. The implementation target is a first-party engine delivering Newton's complete feature set and behavior. Do not claim to possess Newton's proprietary source code.
 
-The build does not claim full parity or exact rendering for every Keyflow source class. Text font/style recovery, unusual paths, custom shape sources, transform edge cases, long previews and Android 12 runtime behavior must still be checked on device.
+## Feature and quality requirement
+
+The finished integration must provide Newton's full feature set, settings, controls and workflow—not just a basic rigid-body preview. UI controls must be connected to real behavior, and preview and export/bake must agree. Every feature must be tested before being described as working.
+
+## Existing Keyflow Puppet Tool
+
+Keyflow already has a Puppet Tool. Do not add another Puppet Tool/editor. Fix the existing parent-link behavior so child layers (such as eyes or a mouth) follow the parent's actual animated Puppet mesh deformation, not just ordinary transforms. Preserve child local offsets and independent animation.
+
+## Status honesty
+
+This document is a requirements statement, not proof that Newton parity is complete. Check the current branch, build and runtime tests before describing what is implemented.
