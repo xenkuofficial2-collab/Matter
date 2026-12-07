@@ -27,4 +27,4 @@ This repository contains the existing Keyflow application and its recovery/build
 
 ## Important distinction
 
-Newton is the product target, not a claim that Motion Boutique's proprietary Newton source code is present in this repository. The implementation must independently deliver Newton-level functionality without Box2D or another substitute engine.
+Newton is the product target, not a claim that Motion Boutique's proprietary Newton source code is present in this repository. The implementation must deliver Newton-level functionality. Choose or combine engine components based on measured feature coverage, correctness, stability, and integration cost; Box2D is permitted if it proves necessary.
