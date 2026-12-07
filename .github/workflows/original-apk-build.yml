@@ -327,14 +327,16 @@ jobs:
               if not match:
                   continue
               reg = match.group(1)
-              if i < 2 or lines[i-1].strip() != f"check-cast {reg}, Lqs;"                       or lines[i-2].strip() != f"move-result-object {reg}":
+              if (i < 2
+                      or lines[i-1].strip() != f"check-cast {reg}, Lqs;"
+                      or lines[i-2].strip() != f"move-result-object {reg}"):
                   raise SystemExit(f"Untyped qs return after Puppet hook: {line.strip()}")
               typed_returns += 1
           if typed_returns != count:
               raise SystemExit(f"Expected {count} typed qs exits, found {typed_returns}")
           print(f"DEX return-type verifier guard: PASS ({typed_returns} qs casts)")
 
-                    print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
+          print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
           gs = group_mesh.read_text(encoding="utf-8")
