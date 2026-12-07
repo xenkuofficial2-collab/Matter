@@ -300,6 +300,9 @@ public final class PuppetParentFollowBridge {
         float x=ax-bx,y=ay-by; return x*x+y*y;
     }
     private static float mix(float a,float b,float t) { return a+(b-a)*t; }
+    private static float clamp(float value,float minimum,float maximum) {
+        return Math.max(minimum,Math.min(maximum,value));
+    }
 
     static float[] mapOrientationAndScale(float scaleX,float scaleY,float rotationDegrees,
                                           Deformation deformation) {
