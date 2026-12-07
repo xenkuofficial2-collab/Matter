@@ -96,24 +96,25 @@ public final class PuppetParentFollowBridge {
                     float childX = floatField(childTransform, "fzZ6OQ2f");
                     float childY = floatField(childTransform, "v1mQyGQ4");
                     float[] sourceSize = sourceDimensions(parent);
-                    if (sourceSize == null) continue;
-                    // Match Keyflow's CndAFIXdM renderer path: anchorX is
-                    // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
-                    // Child position is relative to that parent pivot in parent-local pixels.
-                    float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
-                            floatField(parentTransform, "CndAFIXdM"),
-                            floatField(parentTransform, "URJ8dKDdJ"), childX, childY);
-                    float px = attachment[0];
-                    float py = attachment[1];
-                    Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
-                            mesh.triangles, px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
-                    if (deformation != null && deformation.isFinite()
-                            && (Math.abs(deformation.dx) >= 0.01f || Math.abs(deformation.dy) >= 0.01f
-                            || !deformation.isIdentity(0.001f))) {
-                        Object next = withDeformation(childTransform, deformation);
-                        if (next != null) {
-                            adjusted.put(childId, next);
-                            changed.add(childId);
+                    if (sourceSize != null) {
+                        // Match Keyflow's CndAFIXdM renderer path: anchorX is
+                        // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
+                        // Child position is relative to that parent pivot in parent-local pixels.
+                        float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
+                                floatField(parentTransform, "CndAFIXdM"),
+                                floatField(parentTransform, "URJ8dKDdJ"), childX, childY);
+                        float px = attachment[0];
+                        float py = attachment[1];
+                        Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
+                                mesh.triangles, px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
+                        if (deformation != null && deformation.isFinite()
+                                && (Math.abs(deformation.dx) >= 0.01f || Math.abs(deformation.dy) >= 0.01f
+                                || !deformation.isIdentity(0.001f))) {
+                            Object next = withDeformation(childTransform, deformation);
+                            if (next != null) {
+                                adjusted.put(childId, next);
+                                changed.add(childId);
+                            }
                         }
                     }
                 }
