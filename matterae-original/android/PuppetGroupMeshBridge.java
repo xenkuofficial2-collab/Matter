@@ -92,10 +92,27 @@ public final class PuppetGroupMeshBridge {
         Map<?,?> transforms = transformsRef.get();
         if (renderer == null || all == null || transforms == null) return null;
         try {
-            String groupId = stringField(group, "fzZ6OQ2f");
-            List<Object> children = new ArrayList<Object>();
+            Object groupSource = field(group, "JRlVn4f");
+            Object childRefsValue = field(groupSource, "fzZ6OQ2f");
+            if (!(childRefsValue instanceof List)) return null;
+
+            // CWUidU stores the Group's child layer IDs in order. Resolve those IDs
+            // against the live composition snapshot instead of treating Group
+            // membership as a parentId field.
+            Map<String,Object> byId = new java.util.HashMap<String,Object>();
             for (Object layer : all) {
-                if (layer != null && groupId.equals(stringField(layer, "VcEHm"))) children.add(layer);
+                if (layer == null) continue;
+                String childId = stringField(layer, "fzZ6OQ2f");
+                if (childId != null && !childId.isEmpty()) byId.put(childId, layer);
+            }
+            List<Object> children = new ArrayList<Object>();
+            java.util.HashSet<String> seen = new java.util.HashSet<String>();
+            for (Object childRef : (List<?>)childRefsValue) {
+                String childId = childRef instanceof String ? (String)childRef
+                        : stringField(childRef, "fzZ6OQ2f");
+                if (childId == null || !seen.add(childId)) continue;
+                Object child = childRef instanceof String ? byId.get(childId) : childRef;
+                if (child != null) children.add(child);
             }
             if (children.isEmpty()) return null;
             Class<?> rendererType = Class.forName("sDnRi");
