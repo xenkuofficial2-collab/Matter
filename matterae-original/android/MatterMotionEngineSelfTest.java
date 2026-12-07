@@ -98,6 +98,49 @@ public final class MatterMotionEngineSelfTest {
         check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
         check(!holeCovered,"transparent hole was incorrectly treated as solid");
         check(islandCovered,"disconnected opaque island was lost");
+        // The imported contour must drive the solver. A body inside the transparent
+        // hole must not collide; a body touching opaque pixels must collide.
+        boolean[] ringMask=new boolean[maskW*maskH];
+        for(int y=1;y<=7;y++)for(int x=1;x<=7;x++)ringMask[y*maskW+x]=true;
+        for(int y=3;y<=5;y++)for(int x=3;x<=5;x++)ringMask[y*maskW+x]=false;
+        float[][] ringParts=MatterMotionEngine.decomposeAlphaMask(ringMask,maskW,maskH,90f,90f,128);
+        float[] ringHull={-45f,-45f,45f,-45f,45f,45f,-45f,45f};
+        MatterMotionEngine.World throughHole=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        MatterMotionEngine.Body ring=body("ring-wall",120f,100f,45f,45f,1);
+        ring.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        ring.setPolygon(ringHull,ringParts);
+        MatterMotionEngine.Body holeBody=body("hole-body",120f,100f,4f,4f,0);
+        throughHole.addBody(ring).addBody(holeBody);
+        throughHole.stepFrame(1f/60f);
+        check(!holeBody.collided && Math.abs(holeBody.x-120f)<.01f && Math.abs(holeBody.y-100f)<.01f,
+                "compound collider filled a transparent hole during collision solving");
+
+        MatterMotionEngine.World ontoSilhouette=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        MatterMotionEngine.Body secondRing=body("ring-wall-contact",120f,100f,45f,45f,1);
+        secondRing.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        secondRing.setPolygon(ringHull,ringParts);
+        MatterMotionEngine.Body silhouetteBody=body("silhouette-body",150f,100f,4f,4f,0);
+        ontoSilhouette.addBody(secondRing).addBody(silhouetteBody);
+        ontoSilhouette.stepFrame(1f/60f);
+        check(silhouetteBody.collided,
+                "compound collider did not detect contact with an opaque silhouette region");
+
+        // Shape SAT must reject a body that is inside a triangle's bounding box but
+        // outside the triangle itself. This catches accidental rectangular hitboxes.
+        MatterMotionEngine.World arbitraryShape=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
+        float[] actualTriangle={-30f,-30f,30f,-30f,0f,30f};
+        MatterMotionEngine.Body triangleWall=body("triangle-wall",120f,100f,30f,30f,1);
+        triangleWall.newtonType=MatterMotionEngine.NEWTON_STATIC;
+        triangleWall.setPolygon(actualTriangle,new float[][]{actualTriangle});
+        MatterMotionEngine.Body outsideTriangle=body("outside-triangle",95f,125f,3f,3f,0);
+        arbitraryShape.addBody(triangleWall).addBody(outsideTriangle);
+        arbitraryShape.stepFrame(1f/60f);
+        check(!outsideTriangle.collided,
+                "triangle collision was replaced by its rectangular bounding box");
+
         boolean[] onePixel=new boolean[25];onePixel[12]=true;
         boolean[] expanded=MatterMotionEngine.padAlphaMask(onePixel,5,5,1,1);
         check(expanded[12]&&expanded[11]&&expanded[13]&&expanded[7]&&expanded[17],
@@ -208,6 +251,27 @@ public final class MatterMotionEngineSelfTest {
         contacts.addBody(left).addBody(right);
         for (int i = 0; i < 30; i++) contacts.stepFrame(1f / 60f);
         check(left.collided || right.collided || Math.abs(left.vx) < 100f, "body contact did not resolve");
+
+        // A sharp star resting on another pointed body must not remain
+        // in an exactly symmetric, mathematically impossible balance.
+        MatterMotionEngine.World pointStack=new MatterMotionEngine.World(300f,260f)
+                .settings(0f,900f,1f,.35f,.45f,.65f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pointSupport=body("point-support",150f,165f,30f,15f,1);
+        float[] supportTriangle=new float[]{-30f,15f,30f,15f,0f,-15f};
+        pointSupport.setPolygon(supportTriangle,new float[][]{supportTriangle});
+        MatterMotionEngine.Body pointStar=body("point-star",150f,122f,28f,28f,0);
+        float[] pointStarShape=new float[16];
+        for(int i=0;i<8;i++){
+            double angle=-Math.PI*.5d+i*Math.PI/4d;
+            float radius=(i&1)==0?28f:11f;
+            pointStarShape[i*2]=(float)Math.cos(angle)*radius;
+            pointStarShape[i*2+1]=(float)Math.sin(angle)*radius;
+        }
+        pointStar.setPolygon(pointStarShape,null);
+        pointStack.addBody(pointSupport).addBody(pointStar);
+        for(int i=0;i<120;i++)pointStack.stepFrame(1f/60f);
+        check(Math.abs(pointStar.angularVelocity)>.005f,
+                "star balanced on a pointed body instead of tipping under gravity");
 
         MatterMotionEngine.World joints = new MatterMotionEngine.World(500, 300)
                 .settings(0f, 0f, 1f, .4f, .2f, .3f, .01f);
@@ -371,6 +435,170 @@ public final class MatterMotionEngineSelfTest {
         kinematic.stepFrame(1f / 60f);
         check(dragged.y > before, "released kinematic body did not re-enter dynamic simulation");
 
-        System.out.println("MatterMotionEngineSelfTest: PASS (determinism, bounds, polygon wall torque, compound inertia, body contacts, kinematic push/release, joints, sensors, collision groups, sleep/wake)");
+        // Newton-specific body modes: dormant bodies ignore gravity until contact,
+        // AEmatic bodies converge toward authored motion, and dead bodies don't
+        // participate in collision response.
+        MatterMotionEngine.World dormantWorld=new MatterMotionEngine.World(300f,220f)
+                .settings(0f,500f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body dormant=new MatterMotionEngine.Body("dormant",100f,60f,10f,10f);
+        dormant.newtonType=MatterMotionEngine.NEWTON_DORMANT;
+        MatterMotionEngine.Body dormantPusher=new MatterMotionEngine.Body("dormant-pusher",75f,60f,10f,10f);
+        dormantPusher.newtonType=MatterMotionEngine.NEWTON_DYNAMIC;dormantPusher.vx=400f;
+        dormantWorld.addBody(dormant).addBody(dormantPusher);
+        for(int i=0;i<5;i++)dormantWorld.stepFrame(1f/60f);
+        check(dormant.dormantAwake,"dormant body did not activate on physical collision");
+        check(dormant.y>60f,"activated dormant body did not begin responding to gravity");
+
+        MatterMotionEngine.World aematicWorld=new MatterMotionEngine.World(400f,240f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body aematic=new MatterMotionEngine.Body("aematic",50f,100f,8f,8f);
+        aematic.newtonType=MatterMotionEngine.NEWTON_AEMATIC;
+        aematic.aematicTargetX=180f;aematic.aematicTargetY=100f;aematic.hasAematicTarget=true;
+        aematic.aematicTension=.8f;aematic.aematicDamping=.8f;
+        aematicWorld.addBody(aematic);
+        for(int i=0;i<120;i++)aematicWorld.stepFrame(1f/60f);
+        check(aematic.x>100f,"AEmatic body did not follow its authored target");
+        check(Math.abs(aematic.x-180f)<35f,"AEmatic spring did not converge toward its target");
+
+        MatterMotionEngine.World deadWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body dead=new MatterMotionEngine.Body("dead",100f,100f,12f,12f);
+        dead.newtonType=MatterMotionEngine.NEWTON_DEAD;dead.vx=80f;
+        MatterMotionEngine.Body hitter=new MatterMotionEngine.Body("hitter",55f,100f,10f,10f);
+        hitter.vx=300f;
+        deadWorld.addBody(dead).addBody(hitter);
+        for(int i=0;i<12;i++)deadWorld.stepFrame(1f/60f);
+        check(dead.x>100f,"dead body should retain authored velocity");
+        check(Math.abs(dead.vx-80f)<.01f,"dead body received collision response");
+
+        MatterMotionEngine.World triggerWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body tripwireBody=new MatterMotionEngine.Body("tripwire",100f,100f,30f,30f);
+        tripwireBody.sensor=true;
+        MatterMotionEngine.Body triggered=new MatterMotionEngine.Body("triggered",100f,100f,8f,8f);
+        triggered.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
+        triggered.triggerSensorId="tripwire";
+        triggered.vx=20f;
+        triggerWorld.addBody(tripwireBody).addBody(triggered);
+        triggerWorld.stepFrame(1f/60f);
+        check(triggered.triggerActive,"triggermatic body did not activate from its designated sensor");
+        triggered.triggerActive=false;triggered.vx=0f;
+        triggerWorld.stepFrame(1f/60f);
+        check(!triggered.triggerActive,"continuous sensor contact reactivated a completed triggermatic body");
+        triggered.x=250f;
+        triggerWorld.stepFrame(1f/60f);
+        triggered.x=100f;
+        triggerWorld.stepFrame(1f/60f);
+        check(triggered.triggerActive,"sensor re-entry did not reactivate the triggermatic body");
+
+        MatterMotionEngine.World triggerMotionWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body triggeredMover=new MatterMotionEngine.Body("triggered-mover",40f,100f,8f,8f);
+        triggeredMover.newtonType=MatterMotionEngine.NEWTON_TRIGGERMATIC;
+        triggeredMover.triggerActive=true;triggeredMover.hasAematicTarget=true;
+        triggeredMover.aematicTargetX=160f;triggeredMover.aematicTargetY=100f;
+        triggeredMover.aematicTension=.8f;triggeredMover.aematicDamping=.8f;
+        triggerMotionWorld.addBody(triggeredMover);
+        for(int i=0;i<90;i++)triggerMotionWorld.stepFrame(1f/60f);
+        check(triggeredMover.x>100f,"active triggermatic body did not follow its AE animation target");
+
+        MatterMotionEngine.World solverWorld=new MatterMotionEngine.World(320f,220f)
+                .settings(0f,500f,1f,.4f,.2f,.3f,0f)
+                .solverControls(4,2f,75f);
+        check(solverWorld.solverSubsteps()==4&&Math.abs(solverWorld.timeDivider()-2f)<.001f
+                &&Math.abs(solverWorld.collisionTolerance()-75f)<.001f,
+                "Newton solver controls did not retain requested settings");
+
+        MatterMotionEngine.World portalWorld=new MatterMotionEngine.World(100f,80f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f)
+                .bounds(true,true,true,true).teleportationPortals(true);
+        MatterMotionEngine.Body traveller=new MatterMotionEngine.Body("portal-traveller",-12f,40f,4f,4f);
+        traveller.teleportable=true;
+        portalWorld.addBody(traveller);
+        portalWorld.stepFrame(1f/60f);
+        check(portalWorld.teleportationPortalsEnabled()&&traveller.teleportable
+                        &&traveller.x>=90f&&traveller.x<=100f,
+                "teleportable body did not wrap: x="+traveller.x
+                        +" portal="+portalWorld.teleportationPortalsEnabled()
+                        +" type="+traveller.physicsType()+" enabled="+traveller.enabled
+                        +" mode="+traveller.mode+" sleeping="+traveller.sleeping);
+        MatterMotionEngine.Body solidTraveller=new MatterMotionEngine.Body("solid-traveller",-12f,20f,4f,4f);
+        portalWorld.addBody(solidTraveller);
+        portalWorld.stepFrame(1f/60f);
+        check(solidTraveller.x>=4f,
+                "body without teleportable enabled incorrectly passed through the wall");
+
+        MatterMotionEngine.World grenadeWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body grenade=new MatterMotionEngine.Body("grenade",50f,100f,6f,6f);
+        grenade.grenadeEnabled=true;grenade.grenadeFuseSeconds=0f;grenade.grenadeRadius=180f;
+        grenade.grenadeIntensity=800f;grenade.grenadeRays=32;
+        MatterMotionEngine.Body blastWall=new MatterMotionEngine.Body("blast-wall",100f,100f,5f,40f);
+        blastWall.mode=MatterMotionEngine.NEWTON_STATIC;
+        MatterMotionEngine.Body hiddenTarget=new MatterMotionEngine.Body("hidden-target",150f,100f,10f,10f);
+        grenadeWorld.addBody(grenade).addBody(blastWall).addBody(hiddenTarget);
+        grenadeWorld.stepFrame(1f/60f);
+        check(Math.abs(hiddenTarget.vx)<.001f&&Math.abs(hiddenTarget.vy)<.001f,
+                "grenade raycast applied blast through an opaque body");
+
+        MatterMotionEngine.World openBlastWorld=new MatterMotionEngine.World(300f,200f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body openGrenade=new MatterMotionEngine.Body("open-grenade",50f,100f,6f,6f);
+        openGrenade.grenadeEnabled=true;openGrenade.grenadeFuseSeconds=0f;openGrenade.grenadeRadius=180f;
+        openGrenade.grenadeIntensity=800f;openGrenade.grenadeRays=32;
+        MatterMotionEngine.Body exposedTarget=new MatterMotionEngine.Body("exposed-target",150f,100f,10f,10f);
+        openBlastWorld.addBody(openGrenade).addBody(exposedTarget);
+        openBlastWorld.stepFrame(1f/60f);
+        check(exposedTarget.vx>0f,"unblocked grenade ray did not apply an outward impulse");
+
+        MatterMotionEngine.World waterWorld=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,300f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body water=new MatterMotionEngine.Body("water",120f,110f,70f,30f);
+        water.mode=MatterMotionEngine.NEWTON_STATIC;water.waterlike=true;water.waterDensity=5f;
+        MatterMotionEngine.Body floatingBody=new MatterMotionEngine.Body("floating-body",120f,45f,10f,10f);
+        floatingBody.mass=.05f;floatingBody.vy=100f;
+        waterWorld.addBody(water).addBody(floatingBody);
+        for(int i=0;i<60;i++)waterWorld.stepFrame(1f/60f);
+        check(floatingBody.y<95f,"high-density waterlike body failed to support a lighter body");
+
+        MatterMotionEngine.World lowDensityWaterWorld=new MatterMotionEngine.World(240f,200f)
+                .settings(0f,300f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body thinWater=new MatterMotionEngine.Body("thin-water",120f,110f,70f,30f);
+        thinWater.mode=MatterMotionEngine.NEWTON_STATIC;thinWater.waterlike=true;thinWater.waterDensity=.1f;
+        MatterMotionEngine.Body sinkingBody=new MatterMotionEngine.Body("sinking-body",120f,45f,10f,10f);
+        sinkingBody.mass=2f;sinkingBody.vy=100f;
+        lowDensityWaterWorld.addBody(thinWater).addBody(sinkingBody);
+        for(int i=0;i<60;i++)lowDensityWaterWorld.stepFrame(1f/60f);
+        check(sinkingBody.y>95f,"low-density water prevented a dense body from passing through");
+
+        MatterMotionEngine.World pistonWorld=new MatterMotionEngine.World(400f,240f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pistonA=new MatterMotionEngine.Body("piston-a",100f,100f,10f,10f);
+        MatterMotionEngine.Body pistonB=new MatterMotionEngine.Body("piston-b",160f,100f,10f,10f);
+        pistonB.vy=120f;pistonB.vx=40f;
+        MatterMotionEngine.Constraint piston=MatterMotionEngine.Constraint.between(
+                "piston-joint",pistonA,pistonB,MatterMotionEngine.ConstraintType.PISTON);
+        pistonWorld.addBody(pistonA).addBody(pistonB).addConstraint(piston);
+        for(int i=0;i<90;i++)pistonWorld.stepFrame(1f/60f);
+        check(Math.abs(pistonB.y-pistonA.y)<5f,"piston joint failed to constrain perpendicular movement");
+
+        MatterMotionEngine.World pivotWorld=new MatterMotionEngine.World(320f,220f)
+                .settings(0f,0f,1f,.3f,.2f,.3f,0f).sleepThreshold(0f);
+        MatterMotionEngine.Body pivotA=new MatterMotionEngine.Body("pivot-a",100f,100f,12f,12f);
+        MatterMotionEngine.Body pivotB=new MatterMotionEngine.Body("pivot-b",150f,100f,12f,12f);
+        MatterMotionEngine.Constraint pivotJoint=MatterMotionEngine.Constraint.between(
+                "pivot",pivotA,pivotB,MatterMotionEngine.ConstraintType.PIVOT);
+        pivotWorld.addBody(pivotA).addBody(pivotB).addConstraint(pivotJoint);
+        for(int i=0;i<60;i++)pivotWorld.stepFrame(1f/60f);
+        float pivotAx=pivotA.x+pivotJoint.ax*(float)Math.cos(pivotA.angle)-pivotJoint.ay*(float)Math.sin(pivotA.angle);
+        float pivotAy=pivotA.y+pivotJoint.ax*(float)Math.sin(pivotA.angle)+pivotJoint.ay*(float)Math.cos(pivotA.angle);
+        float pivotBx=pivotB.x+pivotJoint.bx*(float)Math.cos(pivotB.angle)-pivotJoint.by*(float)Math.sin(pivotB.angle);
+        float pivotBy=pivotB.y+pivotJoint.bx*(float)Math.sin(pivotB.angle)+pivotJoint.by*(float)Math.cos(pivotB.angle);
+        check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
+                "pivot anchors did not remain coincident");
+
+        System.out.println("MatterMotionEngineSelfTest: PASS (Newton bodies, arbitrary polygon SAT, transparent-hole and opaque-silhouette collision, body types, joints, portals, contacts, forces, sensors and bounds)");
     }
+
+
 }
