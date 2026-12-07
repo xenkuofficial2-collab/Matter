@@ -200,7 +200,7 @@ jobs:
               raise SystemExit("Manifest application element missing")
           app.set("{http://schemas.android.com/apk/res/android}icon", "@mipmap/keyflaw_app_icon")
           app.set("{http://schemas.android.com/apk/res/android}roundIcon", "@mipmap/keyflaw_app_icon")
-          app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw Plugin Host")
+          app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw")
           tree.write(p, encoding="utf-8", xml_declaration=True)
 
           base = Path("work/keyflaw-decoded/res")
@@ -551,41 +551,51 @@ jobs:
           suite.write_text(ss, encoding="utf-8")
           PY
 
-          # Compile the plugin host against the Android SDK and append it as a
-          # fifth DEX without altering the original four DEX partitions.
+
+          # Compile only the clean plugin entry and the existing Puppet bridges.
           ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
           BT="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$ANDROID_JAR"
-          mkdir -p work/engine-test-classes work/plugin-classes dist/plugin-dex
-          # Test the plugin-owned physics engine before packaging.
-          javac --release 8 -d work/engine-test-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          # Newton runs its independent Java rigid-body engine directly. Do not inject
-          # native C++/JNI solvers or compatibility routing for a second physics engine.
-          # Rebind the high-quality switch to the shared bridge after Newton's UI patches run.
+          mkdir -p work/puppet-test-classes work/plugin-classes dist/plugin-dex
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/PluginsActivity.java keyflow-original/android/PluginEntryBridge.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java
+          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
+          cp dist/plugin-dex/classes.dex dist/classes5.dex
+          echo "Clean Plugins entry + existing Puppet bridges compiled: PASS"
+
+          # Load saved Puppet parent links during normal Keyflow startup.
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("keyflow-original/android/PluginsActivity.java")
-          s = p.read_text(encoding="utf-8")
-          old = 'qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());'
-          new = 'qualitySwitch.setOnCheckedChangeListener((v,on)->ExportQualityBridge.setHighQuality(this,on));'
-          if old in s:
-              if s.count(old) != 1:
-                  raise SystemExit("Expected one legacy export-quality preference listener")
-              s = s.replace(old, new, 1)
-          elif new not in s:
-              raise SystemExit("Export-quality preference listener was not found")
-          s = s.replace('Use higher H.264 bitrate', 'Boost export quality (H.264 / HEVC)', 1)
-          old_help = 'Raises bitrate in the current H.264 export path. It does not upscale footage or restore detail already lost before encoding.'
-          new_help = 'Raises the encoder bitrate for new H.264 / HEVC exports. Changing this option clears only Keyflaw cached MP4 results so an older export cannot be reused. It does not upscale the composition or restore source detail.'
-          s = s.replace(old_help, new_help, 1)
-          p.write_text(s, encoding="utf-8")
-          print("Export-quality UI uses the shared setting/cache bridge: PASS")
+          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one MainActivity smali file, found {len(candidates)}")
+          p = candidates[0]
+          source = p.read_text(encoding="utf-8")
+          method = ".method public onCreate(Landroid/os/Bundle;)V"
+          start = source.find(method)
+          end = source.find(".end method", start)
+          if start < 0 or end < 0:
+              raise SystemExit("MainActivity.onCreate method not found")
+          body = source[start:end]
+          anchor = "    invoke-super {p0, p1}, Lcom/ryn/keyflaw/KeyflowMainBase;->onCreate(Landroid/os/Bundle;)V"
+          call = "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->loadParentLinks(Landroid/content/Context;)V"
+          if call not in body:
+              if body.count(anchor) != 1:
+                  raise SystemExit("MainActivity superclass onCreate call changed")
+              source = source[:start] + body.replace(anchor, anchor + chr(10) + call, 1) + source[end:]
+              p.write_text(source, encoding="utf-8")
+          verify = p.read_text(encoding="utf-8")
+          verify_start = verify.find(method)
+          verify_end = verify.find(".end method", verify_start)
+          if call not in verify[verify_start:verify_end]:
+              raise SystemExit("Saved parent links are not loaded by MainActivity startup")
+          print("Puppet parent-link startup initialization: PASS")
           PY
-          # Apply the final Newton workspace layout after every feature adapter has edited the UI.
-          python3 .github/patch/newton-workspace-ui.py
-          # Convert saved Follow Parent relationships into physics Weld constraints in preview and bake.
-          python3 .github/patch/newton-parent-physics-links.py keyflow-original/android/PluginsActivity.java
+          echo "Existing Puppet bridges preserved: PASS"
 
           # Follow Parent UI and saved reference-pose support were installed before UI re-layout.
           # Load saved user-authored layer links during normal Keyflow startup,
@@ -649,25 +659,18 @@ jobs:
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
           cp dist/plugin-dex/classes.dex dist/classes5.dex
-          # Rebuild the decoded original app, then append Newton's fifth DEX.
+          # Rebuild the decoded original app, then append the clean plugin-entry DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated plugin DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
-          ! strings dist/classes5.dex | grep -F 'NativeNewtonBridge'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginEntryBridge;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
-
+          ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
-          grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
-          strings dist/classes5.dex | grep -F 'MatterMotionEngine'
-          strings dist/classes5.dex | grep -F 'rotationDegrees'
-          ! grep -F 'onNativeRendererFrame' keyflow-original/android/MatterMotionBridge.java
-          strings dist/classes5.dex | grep -F 'keyflaw.physics.keyframes'
+          ! grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
           test -s dist/Keyflaw-parallel-unsigned.apk
           for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
@@ -790,7 +793,7 @@ jobs:
           PY
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
           grep -F "package: name='com.ryn.keyflaw.pluginhost'" dist/package-info.txt
-          grep -F "application-label:'Keyflaw Plugin Host'" dist/package-info.txt
+          grep -F "application-label:'Keyflaw'" dist/package-info.txt
           grep -F "launchable-activity: name='com.ryn.keyflaw.MainActivity'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
           grep -F "targetSdkVersion:'31'" dist/package-info.txt
