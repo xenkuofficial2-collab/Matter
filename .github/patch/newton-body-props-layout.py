@@ -1,6 +1,6 @@
 from pathlib import Path
 
-path = Path("matterae-original/android/PluginsActivity.java")
+path = Path("keyflow-original/android/PluginsActivity.java")
 source = path.read_text(encoding="utf-8")
 
 replacements = [
