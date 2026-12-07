@@ -79,7 +79,12 @@ public final class PuppetGroupMeshBridge {
             if (id == null || id.trim().isEmpty()) return false;
 
             Object state = field(group, "uRBL19FxQ");
-            if (state == null) return false;
+            // Fresh Keyflow Groups default to a null Puppet state. Use Keyflow's own
+            // default state object as the template, then attach it only after a valid
+            // native mesh has been generated and parsed successfully.
+            if (state == null) {
+                state = Class.forName("Xe0mZuJH").getConstructor().newInstance();
+            }
             oldPath = stringField(state, "v1mQyGQ4");
 
             // Bounds are captured from Keyflow's live Group compositor at this composition time.
