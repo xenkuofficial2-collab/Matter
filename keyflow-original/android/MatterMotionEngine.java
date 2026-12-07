@@ -731,45 +731,58 @@ public final class MatterMotionEngine {
             float correction = Math.max(0f, c.depth - slop) * correctionFactor / total;
             if (invA > 0f) { a.x -= c.nx * correction * invA; a.y -= c.ny * correction * invA; }
             if (invB > 0f) { b.x += c.nx * correction * invB; b.y += c.ny * correction * invB; }
-            float rax = c.px - a.x, ray = c.py - a.y;
-            float rbx = c.px - b.x, rby = c.py - b.y;
-            float vax = a.vx - a.angularVelocity * ray, vay = a.vy + a.angularVelocity * rax;
-            float vbx = b.vx - b.angularVelocity * rby, vby = b.vy + b.angularVelocity * rbx;
-            float rvx = vbx - vax, rvy = vby - vay;
-            float vn = rvx * c.nx + rvy * c.ny;
-            if (vn >= 0f) return;
-            float ran = cross(rax, ray, c.nx, c.ny), rbn = cross(rbx, rby, c.nx, c.ny);
-            float denominator = total + ran * ran * a.inverseInertia() + rbn * rbn * b.inverseInertia();
-            if (denominator <= EPSILON) return;
+
+            // Evaluate both manifold points from the same pre-impulse velocity state.
+            // Splitting the normal/friction impulses prevents a flat face impact from
+            // receiving the entire response at one point and gaining false spin.
+            int count=Math.max(1,c.pointCount);
+            float[] px={c.px,c.px2},py={c.py,c.py2};
+            float[] normalImpulses=new float[2],tangentImpulses=new float[2];
+            float[] rxA=new float[2],ryA=new float[2],rxB=new float[2],ryB=new float[2];
             float e = clamp(restitution * (float)Math.sqrt(Math.max(0f, a.restitution * b.restitution)), 0f, 1f);
-            float impulse = -(1f + e) * vn / denominator;
-            applyImpulse(a, -c.nx * impulse, -c.ny * impulse, rax, ray);
-            applyImpulse(b, c.nx * impulse, c.ny * impulse, rbx, rby);
-            float tx = rvx - vn * c.nx, ty = rvy - vn * c.ny;
-            float tl = (float)Math.sqrt(tx * tx + ty * ty);
-            if (tl < EPSILON) { tx=-c.ny;ty=c.nx; }
-            else { tx /= tl; ty /= tl; }
-            float rat = cross(rax, ray, tx, ty), rbt = cross(rbx, rby, tx, ty);
-            float td = total + rat * rat * a.inverseInertia() + rbt * rbt * b.inverseInertia();
-            if (td <= EPSILON) return;
-            float jt = -(rvx * tx + rvy * ty) / td;
-            float supportLimitA=Math.max(1.5f,Math.min(a.halfWidth,a.halfHeight)*.06f);
-            float supportLimitB=Math.max(1.5f,Math.min(b.halfWidth,b.halfHeight)*.06f);
-            boolean pointContact=c.supportSpanA<=supportLimitA||c.supportSpanB<=supportLimitB;
-            float relativeTangent=rvx*tx+rvy*ty;
-            boolean nearRest=Math.abs(relativeTangent)<2.0f
-                    &&Math.abs(a.angularVelocity)<.08f&&Math.abs(b.angularVelocity)<.08f;
-            if(boundaryRoughness>0f&&pointContact&&nearRest){
-                String pair=a.id.compareTo(b.id)<=0?a.id+"|"+b.id:b.id+"|"+a.id;
-                int direction=(pair.hashCode()&1)==0?1:-1;
-                jt+=impulse*boundaryRoughness*direction;
-            }
             float sf = (float)Math.sqrt(Math.max(0f, staticFriction * a.staticFriction * b.staticFriction));
             float df = (float)Math.sqrt(Math.max(0f, friction * a.friction * b.friction));
-            float maxStatic = impulse * sf;
-            if (Math.abs(jt) > maxStatic) jt = clamp(jt, -impulse * df, impulse * df);
-            applyImpulse(a, -tx * jt, -ty * jt, rax, ray);
-            applyImpulse(b, tx * jt, ty * jt, rbx, rby);
+            for(int i=0;i<count;i++) {
+                rxA[i]=px[i]-a.x;ryA[i]=py[i]-a.y;
+                rxB[i]=px[i]-b.x;ryB[i]=py[i]-b.y;
+                float vax=a.vx-a.angularVelocity*ryA[i],vay=a.vy+a.angularVelocity*rxA[i];
+                float vbx=b.vx-b.angularVelocity*ryB[i],vby=b.vy+b.angularVelocity*rxB[i];
+                float rvx=vbx-vax,rvy=vby-vay;
+                float vn=rvx*c.nx+rvy*c.ny;
+                if(vn>=0f)continue;
+                float ran=cross(rxA[i],ryA[i],c.nx,c.ny),rbn=cross(rxB[i],ryB[i],c.nx,c.ny);
+                float denominator=total+ran*ran*a.inverseInertia()+rbn*rbn*b.inverseInertia();
+                if(denominator<=EPSILON)continue;
+                float impulse=-(1f+e)*vn/denominator/count;
+                normalImpulses[i]=impulse;
+                float tx=rvx-vn*c.nx,ty=rvy-vn*c.ny;
+                float tl=(float)Math.sqrt(tx*tx+ty*ty);
+                if(tl<EPSILON){tx=-c.ny;ty=c.nx;}else{tx/=tl;ty/=tl;}
+                float rat=cross(rxA[i],ryA[i],tx,ty),rbt=cross(rxB[i],ryB[i],tx,ty);
+                float td=total+rat*rat*a.inverseInertia()+rbt*rbt*b.inverseInertia();
+                if(td<=EPSILON)continue;
+                float jt=-(rvx*tx+rvy*ty)/td/count;
+                float maxStatic=impulse*sf;
+                if(Math.abs(jt)>maxStatic)jt=clamp(jt,-impulse*df,impulse*df);
+                float supportLimitA=Math.max(1.5f,Math.min(a.halfWidth,a.halfHeight)*.06f);
+                float supportLimitB=Math.max(1.5f,Math.min(b.halfWidth,b.halfHeight)*.06f);
+                boolean pointContact=c.supportSpanA<=supportLimitA||c.supportSpanB<=supportLimitB;
+                boolean nearRest=Math.abs(rvx*tx+rvy*ty)<2f
+                        &&Math.abs(a.angularVelocity)<.08f&&Math.abs(b.angularVelocity)<.08f;
+                if(count==1&&boundaryRoughness>0f&&pointContact&&nearRest) {
+                    String pair=a.id.compareTo(b.id)<=0?a.id+"|"+b.id:b.id+"|"+a.id;
+                    int direction=(pair.hashCode()&1)==0?1:-1;
+                    jt+=impulse*boundaryRoughness*direction;
+                }
+                tangentImpulses[i]=jt;
+            }
+            for(int i=0;i<count;i++) {
+                float jn=normalImpulses[i],jt=tangentImpulses[i];
+                if(jn<=0f&&jt==0f)continue;
+                float tx=-c.ny,ty=c.nx;
+                applyImpulse(a,-c.nx*jn-tx*jt,-c.ny*jn-ty*jt,rxA[i],ryA[i]);
+                applyImpulse(b,c.nx*jn+tx*jt,c.ny*jn+ty*jt,rxB[i],ryB[i]);
+            }
         }
 
         private void applyImpulse(Body body, float ix, float iy, float rx, float ry) {
@@ -938,6 +951,11 @@ public final class MatterMotionEngine {
             return best;
         }
 
+        /**
+         * Return the support feature in [centerX, centerY, span, minT, maxT, normal].
+         * Keeping the tangent interval lets SAT build a two-point face manifold
+         * instead of collapsing a flat face collision to one arbitrary vertex.
+         */
         private float[] supportPoint(float[] vertices, float nx, float ny, boolean maximum) {
             float extreme = maximum ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
             for (int i = 0; i < vertices.length; i += 2) {
@@ -956,8 +974,8 @@ public final class MatterMotionEngine {
                     minT=Math.min(minT,tangentProjection);maxT=Math.max(maxT,tangentProjection);
                 }
             }
-            return count == 0 ? new float[] {0f, 0f, Float.POSITIVE_INFINITY}
-                    : new float[] {sx / count, sy / count, Math.max(0f,maxT-minT)};
+            return count == 0 ? new float[] {0f, 0f, 0f, 0f, 0f, Float.POSITIVE_INFINITY}
+                    : new float[] {sx / count, sy / count, Math.max(0f,maxT-minT), minT, maxT, extreme};
         }
 
         private Contact sat(float[] a, float[] b, Body ba, Body bb) {
@@ -965,10 +983,22 @@ public final class MatterMotionEngine {
             if (!axes(a, a, b, result) || !axes(b, a, b, result) || !Float.isFinite(result[2])) return null;
             float dx = bb.x - ba.x, dy = bb.y - ba.y;
             if (dx * result[0] + dy * result[1] < 0f) { result[0] = -result[0]; result[1] = -result[1]; }
-            float[] onA = supportPoint(a, result[0], result[1], true);
-            float[] onB = supportPoint(b, result[0], result[1], false);
-            return new Contact(result[0], result[1], result[2],
-                    (onA[0] + onB[0]) * .5f, (onA[1] + onB[1]) * .5f,onA[2],onB[2]);
+            float nx=result[0],ny=result[1],tx=-ny,ty=nx;
+            float[] onA = supportPoint(a, nx, ny, true);
+            float[] onB = supportPoint(b, nx, ny, false);
+            if(!Float.isFinite(onA[5])||!Float.isFinite(onB[5]))return null;
+            float minT=Math.max(onA[3],onB[3]);
+            float maxT=Math.min(onA[4],onB[4]);
+            float normalPlane=(onA[5]+onB[5])*.5f;
+            if(maxT-minT>.01f) {
+                float p1x=nx*normalPlane+tx*minT,p1y=ny*normalPlane+ty*minT;
+                float p2x=nx*normalPlane+tx*maxT,p2y=ny*normalPlane+ty*maxT;
+                return new Contact(nx,ny,result[2],p1x,p1y,p2x,p2y,2,onA[2],onB[2]);
+            }
+            float tangent=(minT+maxT)*.5f;
+            if(!Float.isFinite(tangent))tangent=(onA[0]*tx+onA[1]*ty+onB[0]*tx+onB[1]*ty)*.25f;
+            float px=nx*normalPlane+tx*tangent,py=ny*normalPlane+ty*tangent;
+            return new Contact(nx,ny,result[2],px,py,px,py,1,onA[2],onB[2]);
         }
 
         private boolean axes(float[] source, float[] a, float[] b, float[] best) {
@@ -1018,9 +1048,12 @@ public final class MatterMotionEngine {
     }
 
     private static final class Contact {
-        final float nx, ny, depth, px, py, supportSpanA, supportSpanB;
-        Contact(float nx, float ny, float depth, float px, float py,float supportSpanA,float supportSpanB) {
-            this.nx = nx; this.ny = ny; this.depth = depth; this.px = px; this.py = py;
+        final float nx, ny, depth, px, py, px2, py2, supportSpanA, supportSpanB;
+        final int pointCount;
+        Contact(float nx,float ny,float depth,float px,float py,float px2,float py2,
+                int pointCount,float supportSpanA,float supportSpanB) {
+            this.nx=nx;this.ny=ny;this.depth=depth;this.px=px;this.py=py;
+            this.px2=px2;this.py2=py2;this.pointCount=Math.max(1,Math.min(2,pointCount));
             this.supportSpanA=supportSpanA;this.supportSpanB=supportSpanB;
         }
     }
