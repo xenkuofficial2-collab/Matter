@@ -242,7 +242,7 @@ jobs:
           compat_encoder = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/export/ExportCodecCompatHelper.smali")
           cs = compat_encoder.read_text(encoding="utf-8")
           compat_marker = (
-              "    invoke-static {v1, v2, v4, v5, v8}, Lcom/ryn/keyflaw/export/ExportCodecCompatHelper;->computeTargetBitrate(IIIILG98pEOaAH;)I" + chr(10) +
+              "    invoke-static {v1, v2, v4, v5, v8}, Lcom/ryn/keyflaw/export/ExportCodecCompatHelper;->computeTargetBitrate(IIIILG98pEOaAH;)I" + chr(10) + chr(10) +
               "    move-result v5"
           )
           if cs.count(compat_marker) != 1:
