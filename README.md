@@ -5,7 +5,7 @@ This repository contains the existing Keyflow application and its recovery/build
 ## Canonical project requirements
 
 - **Target: Newton feature and workflow parity.** Implement the complete Newton feature set, settings, controls, layer workflow, physics behavior, preview and export/bake behavior. A toy demo, renamed solver, reduced feature subset or superficial UI is not acceptable.
-- **Do not use Box2D.** Do not substitute Box2D, Planck.js, Matter.js or another off-the-shelf physics engine and call it Newton. Build the required engine behavior as a first-party implementation. Do not claim access to Newton's proprietary source code.
+- **Engine choice is evidence-led.** Keep the existing independent Java solver as the live route while it passes the required regression suite and can deliver the complete behavior. Box2D is allowed if engineering evidence shows it is required for correctness, stability, or Newton feature parity; do not reject it categorically or add it without a demonstrated need. Do not call any third-party engine Motion Boutique's proprietary Newton source.
 - Keep Newton integrated in the existing Keyflow app. Do not create a separate replacement application or misleading “Newton Lite”, “Newton 4” or MatterAE product.
 - Keyflow already has a Puppet Tool. **Do not build another Puppet Tool or Puppet editor.**
 - Fix the existing parent/puppet deformation propagation bug: if a parent layer is deformed by Keyflow's Puppet Tool, parent-linked child layers (for example eyes or a mouth) must follow the parent's actual animated mesh deformation as well as its transforms. Preserve child offsets and the child's own animation. Merely copying position/rotation/scale is insufficient.
