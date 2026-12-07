@@ -353,6 +353,12 @@ activity = replace_once(
         }''',
     "NWT compression writer",
 )
+activity = replace_once(
+    activity,
+    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",1);',
+    '        rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
+    "NWT settings version writer",
+)
 anchor='''        // Decode only after the complete byte stream has been read; UTF-8 characters
         // can span InputStream read buffers and must not be decoded chunk-by-chunk.
         String raw=new String(settingsBytes,java.nio.charset.StandardCharsets.UTF_8);'''
