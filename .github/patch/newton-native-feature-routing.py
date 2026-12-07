@@ -24,6 +24,11 @@ if "||target.sleeping" not in s:
     raise SystemExit("sensor native route predicate missing")
 if "||target.waterlike" in s:
     raise SystemExit("Waterlike body still forces the Java fallback")
+if "||target.grenadeEnabled" in s:
+    raise SystemExit("grenade-enabled body still forces the Java fallback")
+for field in ("grenadeEnabled","grenadeFuseSeconds","grenadeRadius","grenadeIntensity","grenadeRays"):
+    if f"definition.{field}=target.{field}" not in s:
+        raise SystemExit("native grenade setting is not mapped: "+field)
 if "||target.teleportable||target.exportContacts" not in s:
     raise SystemExit("animator native route predicate missing")
 p.write_text(s,encoding="utf-8")
