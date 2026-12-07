@@ -95,17 +95,6 @@ engine = once(engine,
                     Contact contact = collide(a, b);""",
 "Newton rotated-AABB broadphase")
 
-# The packed Keyflow archive may already include the contact-event hook.
-# Add it only to source revisions that do not yet record real SAT contacts.
-if "recordContact(a,b,contact);" not in engine:
-    engine = once(engine,
-"""                    a.collided = true; b.collided = true;
-                    if (a.sensor || b.sensor || a.waterlike || b.waterlike) {""",
-"""                    a.collided = true; b.collided = true;
-                    recordContact(a,b,contact);
-                    if (a.sensor || b.sensor || a.waterlike || b.waterlike) {""",
-"Record real SAT contact")
-
 # Record only once per body pair per composition frame, but preserve both
 # support-face points when a flat face-to-face manifold exists.
 if "private void recordContact(Body a,Body b,Contact c)" not in engine:
