@@ -315,8 +315,6 @@ jobs:
           rs = rs[:render_start] + method + rs[render_end:]
           renderer.write_text(rs, encoding="utf-8")
           print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
-          PY
-
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
           gs = group_mesh.read_text(encoding="utf-8")
