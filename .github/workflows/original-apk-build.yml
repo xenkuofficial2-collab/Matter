@@ -590,7 +590,7 @@ jobs:
 
           # Follow Parent UI and saved reference-pose support were installed before UI re-layout.
           # Load saved user-authored layer links during normal Keyflow startup,
-          # not only when the user opens the Newton plugin screen.
+          # not only when the user opens the Plugins panel.
           python3 - <<'PY'
           from pathlib import Path
           candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
@@ -640,7 +640,7 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
-          ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
+          ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           ! grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
           test -s dist/Keyflaw-parallel-unsigned.apk
@@ -670,7 +670,7 @@ jobs:
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
             keyflow-original/android/PluginsActivity.java
-            keyflow-original/android/MatterMotionBridge.java
+            keyflow-original/android/PluginEntryBridge.java
             keyflow-original/android/KEYFLAW-ARCHITECTURE.md
             dist/classes5.dex
           if-no-files-found: warn
