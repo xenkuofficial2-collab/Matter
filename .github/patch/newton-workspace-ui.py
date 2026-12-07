@@ -34,7 +34,7 @@ source = source.replace('"Matter Motion enabled"', '"Newton enabled"')
 source = source.replace('"Open Matter Motion  ›"', '"Open Newton  ›"')
 
 tabs = re.compile(r'final String\[\] workspaceNames=\{[^}]+\};')
-source, count = tabs.subn('final String[] workspaceNames={"BODIES","PLAYBACK","PROPS","JOINTS","WORLD","EXPORT"};', source, count=1)
+source, count = tabs.subn('final String[] workspaceNames={"BODIES","SIMULATION","PROPS","JOINTS","WORLD","EXPORT"};', source, count=1)
 if count != 1:
     raise SystemExit("Newton workspace navigation array was not found exactly once")
 
@@ -162,7 +162,7 @@ source = source.replace('0xffd6a38d', '0xff58b9c9')
 source = source.replace('0xfff0d1c2', '0xffdff7fa')
 
 required = [
-    'workspaceNames={"BODIES","PLAYBACK","PROPS","JOINTS","WORLD","EXPORT"};',
+    'workspaceNames={"BODIES","SIMULATION","PROPS","JOINTS","WORLD","EXPORT"};',
     'bottomDock.addView(workspaceScrolls[0],bottomBodiesP)',
     'bottomDock.addView(workspaceScrolls[3],bottomJointsP)',
     'bottomDock.addView(workspaceScrolls[5],bottomExportP)',
