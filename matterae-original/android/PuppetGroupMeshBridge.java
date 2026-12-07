@@ -131,39 +131,6 @@ public final class PuppetGroupMeshBridge {
         }
     }
 
-rn false;
-
-            Grid grid = gridForBounds(width, height);
-            byte[] bytes = serializeNativeMesh(grid);
-            if (bytes == null || bytes.length < 48) return false;
-
-            filesDir = appFilesDir();
-            if (filesDir == null || !filesDir.isDirectory()) return false;
-            target = new File(filesDir, "puppetmesh_group_" + stableId(id) + "_"
-                    + Long.toHexString(System.nanoTime()) + ".bin");
-            writeAtomically(filesDir, target, bytes);
-            String path = target.getAbsolutePath();
-            if (!nativeMeshValid(path)) {
-                safeDelete(filesDir, target);
-                return false;
-            }
-
-            Object next = makePuppetState(state, path);
-            if (next == null || !setField(group, "uRBL19FxQ", next)) {
-                safeDelete(filesDir, target);
-                return false;
-            }
-            return true;
-        } catch (Throwable error) {
-            if (target != null && filesDir != null) safeDelete(filesDir, target);
-            if (!warned) {
-                warned = true;
-                System.err.println("Group Puppet setup skipped: " + error.getClass().getSimpleName());
-            }
-            return false;
-        }
-    }
-
     /** Calls the exact Group-bounds routine already used by Keyflow's group renderer. */
     private static float[] currentGroupBounds(Object group) {
         Object renderer = rendererRef.get();
