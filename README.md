@@ -1,30 +1,37 @@
-# Keyflow — Newton integration
+# Keyflow — clean Newton restart
 
-This repository contains the existing Keyflow application and its recovery/build sources. The active product goal is to integrate a complete Newton-class 2D physics plugin into Keyflow itself.
+This repository contains recovered Keyflow application material and the build workflow used to produce a parallel-install APK.
 
-## Canonical project requirements
+## Current direction
 
-- **Target: Newton feature and workflow parity.** Implement the complete Newton feature set, settings, controls, layer workflow, physics behavior, preview and export/bake behavior. A toy demo, renamed solver, reduced feature subset or superficial UI is not acceptable.
-- **Do not use Box2D.** Do not substitute Box2D, Planck.js, Matter.js or another off-the-shelf physics engine and call it Newton. Build the required engine behavior as a first-party implementation. Do not claim access to Newton's proprietary source code.
-- Keep Newton integrated in the existing Keyflow app. Do not create a separate replacement application or misleading “Newton Lite”, “Newton 4” or MatterAE product.
-- Keyflow already has a Puppet Tool. **Do not build another Puppet Tool or Puppet editor.**
-- Fix the existing parent/puppet deformation propagation bug: if a parent layer is deformed by Keyflow's Puppet Tool, parent-linked child layers (for example eyes or a mouth) must follow the parent's actual animated mesh deformation as well as its transforms. Preserve child offsets and the child's own animation. Merely copying position/rotation/scale is insufficient.
-- Grouping must preserve and continue to use Keyflow's existing Puppet Tool; it is not a request for a new Puppet feature.
+The previous experimental Newton/Matter Motion plugin implementation and its generated workspace have been removed from this restart branch. Do not restore or reuse that UI, engine, plugin installer, or its patch archive.
 
-## Development and verification rules
+The new integration shell contains:
+- A native Plugins entry in the Keyflow editor chrome.
+- A clean Plugins screen with Newton as the only built-in entry.
+- A minimal Newton landing screen awaiting the actual Newton source files from the user.
 
-- Inspect the current repository and existing Keyflow implementation before changing code.
-- Do not mark a feature complete based only on compiling. Report build, automated test, APK inspection, emulator and physical-device verification separately.
-- Never claim device installation or runtime behavior without actually testing it.
-- Updates must be incremental: provide a ZIP containing only changed/new files, a progress report, remaining work, exact installation/GitHub upload steps, and explicit verified vs. unverified test results.
+The Newton engine and full interface are intentionally not implemented in this shell. The user will supply the Newton files; inspect those exact files before choosing architecture or adapting their engine.
 
-## Repository structure
+## Engine decision
 
-- `keyflow-original/`: original/recovered Keyflow material.
-- `reconstructed-project/`: active Android build and implementation workspace.
-- `recovered-apk/`: recovered APK contents used for inspection and compatibility work.
-- `recovery/`: historical reverse-engineering reports. Treat these as evidence about the recovered app, not as current product requirements when they conflict with the canonical requirements above.
+The goal is Newton itself, with its real features, settings, controls, workflow, simulation, preview and export behavior. Box2D is allowed if Newton requires it or if engineering evidence shows it is the right dependency. Do not reject Box2D categorically, and do not add it merely as a cosmetic substitute. Do not claim access to Motion Boutique's proprietary source unless the user supplies it.
 
-## Important distinction
+## Existing Keyflow Puppet Tool
 
-Newton is the product target, not a claim that Motion Boutique's proprietary Newton source code is present in this repository. The implementation must independently deliver Newton-level functionality without Box2D or another substitute engine.
+Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Its existing parent/child deformation bug remains a separate task: linked child layers such as eyes and mouth must follow the parent's actual animated Puppet mesh deformation while preserving local offsets and child animation.
+
+## Delivery and verification
+
+- Keep changes incremental and preserve the recovered Keyflow app.
+- Supply small ZIP patches containing only changed/new files, not the full application.
+- Report completed work, remaining work, exact GitHub/install steps, and verified vs. unverified tests.
+- Separate source checks, automated tests, CI/APK verification, emulator testing and physical-device testing.
+- Never claim that a successful build proves the UI or physics work on a device.
+
+## Repository areas
+
+- `keyflow-original/`: recovered host notes and native bridge sources.
+- `reconstructed-project/`: reconstructed Android project workspace.
+- `recovered-apk/`: recovered APK entries used by the build.
+- `recovery/`: historical reverse-engineering evidence, not current product requirements.
