@@ -11,7 +11,7 @@ def put(path,old,new,label):
     if n!=1:raise SystemExit(f"{label}: expected one anchor, got {n}")
     p.write_text(s.replace(old,new,1),encoding="utf-8")
 def app():
-    p="matterae-original/android/PluginsActivity.java"
+    p="keyflow-original/android/PluginsActivity.java"
     # Locate the native body-type guard after the workspace reconstruction patches.
     # The factory's surrounding method name varies between recovered source revisions.
     text=(ROOT/p).read_text(encoding="utf-8")
