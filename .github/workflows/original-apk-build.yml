@@ -860,7 +860,6 @@ jobs:
                   print(f"  app {index}: {line.strip()}")
           PY
           python3 work/newton-single-plugin-fixes.py app
-          python3 .github/patch/newton-workspace-ui.py
           # Match the visible preview shape, report actual Box2D contacts, and
           # invalidate native worlds when unsupported world controls change.
           python3 .github/patch/newton-deep-physics.py app
@@ -907,6 +906,8 @@ jobs:
           p.write_text(s, encoding="utf-8")
           print("Export-quality UI uses the shared setting/cache bridge: PASS")
           PY
+          # Apply the final Newton workspace layout after every feature adapter has edited the UI.
+          python3 .github/patch/newton-workspace-ui.py
 
           # Add persistent user-authored layer parenting as a separate relationship;
           # do not overload Keyflow's VcEHm field, which also participates in Group membership.
