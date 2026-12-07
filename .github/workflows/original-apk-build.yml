@@ -952,9 +952,10 @@ jobs:
           import zipfile
           apk = "dist/Keyflaw-Parallel.apk"
           with zipfile.ZipFile(apk) as z:
-              dex_files = sorted(i for i in z.infolist()
-                                 if i.filename.endswith(".dex")
-                                 and i.filename.rsplit("/", 1)[-1].startswith("classes"))
+              dex_files = sorted((i for i in z.infolist()
+                                   if i.filename.endswith(".dex")
+                                   and i.filename.rsplit("/", 1)[-1].startswith("classes")),
+                                  key=lambda info: info.filename)
               expected = {"classes.dex", "classes2.dex", "classes3.dex", "classes4.dex", "classes5.dex"}
               names = {i.filename for i in dex_files}
               if names != expected:
