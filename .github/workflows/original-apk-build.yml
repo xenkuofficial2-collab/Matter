@@ -616,7 +616,10 @@ jobs:
           switch_line = "    packed-switch v2, :pswitch_data_0"
           if gate_body.count(switch_line) != 1 or "    :pswitch_0" not in gate_body:
               raise SystemExit("Puppet toolbar layer-type switch changed; refusing unsafe Group patch")
-          group_branch = "    const/16 v3, 0xc\\n    if-eq v2, v3, :pswitch_0\\n"
+          group_branch = chr(10).join([
+              "    const/16 v3, 0xc",
+              "    if-eq v2, v3, :pswitch_0",
+          ]) + chr(10)
           if "if-eq v2, v3, :pswitch_0" not in gate_body:
               gate_body = gate_body.replace(switch_line, group_branch + switch_line, 1)
               wh = wh[:gate_start] + gate_body + wh[gate_end:]
@@ -625,7 +628,9 @@ jobs:
           verify_start = verify_body.find(gate_sig)
           verify_end = verify_body.find(".end method", verify_start)
           verified_gate = verify_body[verify_start:verify_end]
-          if group_branch.strip() not in verified_gate or "    :pswitch_0" not in verified_gate:
+          if ("const/16 v3, 0xc" not in verified_gate
+                  or "if-eq v2, v3, :pswitch_0" not in verified_gate
+                  or "    :pswitch_0" not in verified_gate):
               raise SystemExit("GROUP does not reach Keyflow's native Puppet eligibility branch")
           print("Group Puppet toolbar callback: wired to original Keyflow Puppet action")
 
