@@ -1,0 +1,134 @@
+--- a/matterae-original/android/PluginsActivity.java
++++ b/matterae-original/android/PluginsActivity.java
+@@ -611,7 +611,6 @@
+                 }).show();
+     }
+ 
+-    private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;
+ 
+     private void pickWebPlugin() {
+         try {
+@@ -688,14 +687,17 @@
+             if(i>0)tabParams.leftMargin=dp(4);
+             workspaceNav.addView(tab,tabParams);
+         }
++        // Compact-phone tab container; wide layouts attach these same panels directly
++        // to the dock columns below instead of giving them a second parent.
+         FrameLayout workspaceHost=new FrameLayout(this);
+-        for(int i=0;i<workspaceScrolls.length;i++){
+-            workspaceHost.addView(workspaceScrolls[i],new FrameLayout.LayoutParams(-1,-1));
+-            workspaceScrolls[i].setVisibility(i==0?View.VISIBLE:View.GONE);
+-        }
+         status=label("Ready · selected bodies move; all other visible bodies remain colliders",11,0xffb8c3d1);
+         LinearLayout.LayoutParams globalStatusP=new LinearLayout.LayoutParams(-1,-2);
+         globalStatusP.bottomMargin=dp(5);
++        final int screenWidthDp=Math.round(getResources().getDisplayMetrics().widthPixels/
++                getResources().getDisplayMetrics().density);
++        // Newton's full dock layout is enabled when there is enough horizontal space.
++        // Compact portrait phones keep the exact same work areas behind the panel bar.
++        final boolean dockedPanels=screenWidthDp>=720;
+         root=workspaceShell;
+         LinearLayout stage=panel();
+         TextView stageTitle=label("PHYSICS VIEWPORT",10,0xffd2a18e);stageTitle.setTypeface(null,1);stageTitle.setLetterSpacing(.12f);stage.addView(stageTitle);
+@@ -709,9 +711,10 @@
+         world.setProjectLayers(projectLayers);
+         world.setActiveLayerIds(activeLayerIds);
+         loadProjectArtwork(projectLayers);
+-        float screenDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
+-        int previewWidth=Math.max(dp(200),(int)(screenDp-dp(58)));
+-        int previewHeight=Math.max(dp(170),Math.min(dp(250),(int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
++        int displayWidthPx=getResources().getDisplayMetrics().widthPixels;
++        int previewWidth=Math.max(dp(200),dockedPanels?(int)(displayWidthPx*.43f):displayWidthPx-dp(58));
++        int previewHeight=Math.max(dp(dockedPanels?190:170),Math.min(dp(dockedPanels?420:250),
++                (int)(previewWidth*(world.compH/(float)Math.max(1,world.compW)))));
+         LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,previewHeight);wp.topMargin=dp(10);
+         stage.addView(world,wp);
+         LinearLayout viewportTools=new LinearLayout(this);viewportTools.setOrientation(0);
+@@ -726,11 +729,37 @@
+         }),new LinearLayout.LayoutParams(0,dp(34),1));
+         viewportTools.addView(action("Fit view",()->{world.fitComposition();world.invalidate();}),new LinearLayout.LayoutParams(0,dp(34),1));
+         spaceButtons(viewportTools);stage.addView(viewportTools);
+-        root.addView(stage,new LinearLayout.LayoutParams(-1,-2));
+-        workspaceShell.addView(workspaceNav,new LinearLayout.LayoutParams(-1,-2));
+-        workspaceShell.addView(status,globalStatusP);
+-        int workspaceHeight=Math.max(dp(300),getResources().getDisplayMetrics().heightPixels-dp(510));
+-        workspaceShell.addView(workspaceHost,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        if(dockedPanels){
++            LinearLayout leftDock=new LinearLayout(this);leftDock.setOrientation(1);
++            LinearLayout centreDock=new LinearLayout(this);centreDock.setOrientation(1);
++            LinearLayout rightDock=new LinearLayout(this);rightDock.setOrientation(1);
++            for(ScrollView scroll:workspaceScrolls)scroll.setVisibility(View.VISIBLE);
++            leftDock.addView(workspaceScrolls[0],new LinearLayout.LayoutParams(-1,0,1.15f));
++            leftDock.addView(workspaceScrolls[3],new LinearLayout.LayoutParams(-1,0,.85f));
++            centreDock.addView(stage,new LinearLayout.LayoutParams(-1,-2));
++            centreDock.addView(workspaceScrolls[1],new LinearLayout.LayoutParams(-1,0,1f));
++            rightDock.addView(workspaceScrolls[2],new LinearLayout.LayoutParams(-1,0,1.15f));
++            rightDock.addView(workspaceScrolls[4],new LinearLayout.LayoutParams(-1,0,.85f));
++            LinearLayout dockRow=new LinearLayout(this);dockRow.setOrientation(0);
++            dockRow.setGravity(android.view.Gravity.TOP);
++            LinearLayout.LayoutParams leftP=new LinearLayout.LayoutParams(0,-1,1f);leftP.rightMargin=dp(4);
++            LinearLayout.LayoutParams centreP=new LinearLayout.LayoutParams(0,-1,1.9f);centreP.leftMargin=dp(2);centreP.rightMargin=dp(2);
++            LinearLayout.LayoutParams rightP=new LinearLayout.LayoutParams(0,-1,1f);rightP.leftMargin=dp(4);
++            dockRow.addView(leftDock,leftP);dockRow.addView(centreDock,centreP);dockRow.addView(rightDock,rightP);
++            workspaceShell.addView(status,globalStatusP);
++            int workspaceHeight=Math.max(dp(420),getResources().getDisplayMetrics().heightPixels-dp(180));
++            workspaceShell.addView(dockRow,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        }else{
++            root.addView(stage,new LinearLayout.LayoutParams(-1,-2));
++            workspaceShell.addView(workspaceNav,new LinearLayout.LayoutParams(-1,-2));
++            workspaceShell.addView(status,globalStatusP);
++            for(int i=0;i<workspaceScrolls.length;i++){
++                workspaceHost.addView(workspaceScrolls[i],new FrameLayout.LayoutParams(-1,-1));
++                workspaceScrolls[i].setVisibility(i==0?View.VISIBLE:View.GONE);
++            }
++            int workspaceHeight=Math.max(dp(300),getResources().getDisplayMetrics().heightPixels-dp(510));
++            workspaceShell.addView(workspaceHost,new LinearLayout.LayoutParams(-1,workspaceHeight));
++        }
+ 
+         root=workspacePages[0];
+         LinearLayout layerSectionHeader=new LinearLayout(this);layerSectionHeader.setOrientation(0);
+--- a/matterae-original/android/MatterMotionEngineSelfTest.java
++++ b/matterae-original/android/MatterMotionEngineSelfTest.java
+@@ -98,6 +98,34 @@
+         check(Math.abs(alphaArea-1700d)<.01d,"alpha collider filled a transparent hole or lost opaque pixels: "+alphaArea);
+         check(!holeCovered,"transparent hole was incorrectly treated as solid");
+         check(islandCovered,"disconnected opaque island was lost");
++
++        // Test the generated compound geometry in the actual solver, not only its area.
++        // A body fully inside a transparent hole must pass through; the same body must
++        // collide when moved onto an opaque part of that silhouette.
++        boolean[] ringMask=new boolean[maskW*maskH];
++        for(int y=1;y<=7;y++)for(int x=1;x<=7;x++)ringMask[y*maskW+x]=true;
++        for(int y=3;y<=5;y++)for(int x=3;x<=5;x++)ringMask[y*maskW+x]=false;
++        float[][] ringParts=MatterMotionEngine.decomposeAlphaMask(ringMask,maskW,maskH,90f,90f,64);
++        float[] ringHull={-35f,-35f,35f,-35f,35f,35f,-35f,35f};
++        MatterMotionEngine.World throughHole=new MatterMotionEngine.World(240f,200f)
++                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
++        MatterMotionEngine.Body ring=body("ring-wall",120f,100f,45f,45f,1);
++        ring.setPolygon(ringHull,ringParts);
++        MatterMotionEngine.Body holeBody=body("hole-body",120f,100f,4f,4f,0);
++        throughHole.addBody(ring).addBody(holeBody);
++        throughHole.stepFrame(1f/60f);
++        check(!holeBody.collided && Math.abs(holeBody.x-120f)<.01f && Math.abs(holeBody.y-100f)<.01f,
++                "compound collider filled a transparent hole during collision solving");
++
++        MatterMotionEngine.World ontoSilhouette=new MatterMotionEngine.World(240f,200f)
++                .settings(0f,0f,1f,0f,0f,0f,0f).bounds(false,false,false,false);
++        MatterMotionEngine.Body secondRing=body("ring-wall-contact",120f,100f,45f,45f,1);
++        secondRing.setPolygon(ringHull,ringParts);
++        MatterMotionEngine.Body silhouetteBody=body("silhouette-body",150f,100f,4f,4f,0);
++        ontoSilhouette.addBody(secondRing).addBody(silhouetteBody);
++        ontoSilhouette.stepFrame(1f/60f);
++        check(silhouetteBody.collided,
++                "compound collider did not detect contact with an opaque silhouette region");
+         boolean[] onePixel=new boolean[25];onePixel[12]=true;
+         boolean[] expanded=MatterMotionEngine.padAlphaMask(onePixel,5,5,1,1);
+         check(expanded[12]&&expanded[11]&&expanded[13]&&expanded[7]&&expanded[17],
+@@ -614,6 +642,6 @@
+         check(Math.hypot(pivotAx-pivotBx,pivotAy-pivotBy)<2f,
+                 "pivot anchors did not remain coincident");
+ 
+-        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints with angular limits, point-contact tipping from rest, body portals, contact export, forces, sensors and bounds)");
++        System.out.println("MatterMotionEngineSelfTest: PASS (legacy physics, Newton body types, AEmatic, dormant/triggermatic, solver controls, Newton joints with angular limits, point-contact tipping from rest, alpha-silhouette holes and opaque contacts, body portals, contact export, forces, sensors and bounds)");
+     }
+ 

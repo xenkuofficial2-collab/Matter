@@ -6,7 +6,9 @@ on:
     paths:
       - "recovered-apk/**"
       - "matterae-original/**"
+      - ".github/patch/**"
       - ".github/workflows/original-apk-build.yml"
+      - "native-newton-source.tar.xz.b64.*"
 
 permissions:
   contents: read
@@ -36,11 +38,64 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018"
           curl -fL --retry 3 \
             https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
             -o "$RUNNER_TEMP/apktool.jar"
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
+
+      - name: Reconstruct native Newton workspace source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work
+          for part in 00 01 02 03 04 05 06 07 08 09 10 11; do
+            cat ".github/patch/newton-workspace-source-patch.b64.${part}"
+          done | base64 --decode > work/newton-workspace-source.tar.xz
+          echo "96ed219ac0fde8787ab715df0b1440d37f0694c283fd3ba977e0f1188705e570  work/newton-workspace-source.tar.xz" | sha256sum -c -
+          xz -t work/newton-workspace-source.tar.xz
+          tar -xJf work/newton-workspace-source.tar.xz -C "$GITHUB_WORKSPACE"
+          cp .github/patch/keyflow-export-quality-bridge.java matterae-original/android/ExportQualityBridge.java
+          git apply --check .github/patch/newton-dock-layout.patch
+          git apply .github/patch/newton-dock-layout.patch
+          cp .github/patch/native-newton-install-guide.md PLUGIN-HOST-INSTALL.md
+          echo "Native Newton dock layout and silhouette-collision regression patch: PASS"
+          # Keep the shared web-plugin request code declared once; the extracted
+          # Newton workspace adds settings import/export but reuses this constant.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+          target = "private static final int REQUEST_INSTALL_WEB_PLUGIN=4201;"
+          matches = [i for i, line in enumerate(lines) if line.strip() == target]
+          if len(matches) == 2:
+              del lines[matches[1]]
+          elif len(matches) != 1:
+              raise SystemExit(f"Expected one or two shared plugin request declarations, found {len(matches)}")
+          if sum(1 for line in lines if line.strip() == target) != 1:
+              raise SystemExit("Shared web-plugin request code must be declared exactly once")
+          # Leave the original built-in registration metadata untouched here.
+          # newton-single-plugin-fixes.py is the sole owner of Newton identity consolidation.
+          source = "".join(lines)
+          p.write_text(source, encoding="utf-8")
+          print("Plugin request-code declaration: PASS")
+          print("Newton identity consolidation deferred to the single-plugin patch: PASS")
+          PY
+          python3 .github/patch/newton-feature-batch.py
+          echo "Newton text/custom geometry and mesh precision patch: PASS"
+          test -s matterae-original/android/PluginsActivity.java
+          test -s matterae-original/android/MatterMotionEngine.java
+          test -s matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F 'NEWTON_AEMATIC' matterae-original/android/MatterMotionEngine.java
+          grep -F 'NEWTON_TRIGGermatic' matterae-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' matterae-original/android/MatterMotionEngine.java
+          grep -F 'final boolean dockedPanels=screenWidthDp>=720' matterae-original/android/PluginsActivity.java
+          grep -F 'compound collider filled a transparent hole during collision solving' matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'buildNativeTextPath(text,width,height,source)' matterae-original/android/MatterMotionBridge.java
+          grep -F 'findEmbeddedPath(source,0,new IdentityHashMap<Object,Boolean>())' matterae-original/android/MatterMotionBridge.java
+          grep -F 'triangle collision was replaced by its rectangular bounding box' matterae-original/android/MatterMotionEngineSelfTest.java
+          grep -F 'Mesh precision' matterae-original/android/PluginsActivity.java
+          echo "Native Newton workspace source extraction: PASS"
 
       - name: Reassemble recovered APK entries for decoding
         shell: bash
@@ -63,63 +118,192 @@ jobs:
           echo "Recovered input size: $(stat -c%s dist/recovered-input.apk) bytes"
           sha256sum dist/recovered-input.apk
 
+      - name: Build SDK-free native physics backend
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work dist/native-libs/arm64-v8a
+          for part in 00 01 02 03; do
+            cat "native-newton-source.tar.xz.b64.$part"
+          done | base64 --decode > work/native-newton-source.tar.xz
+          # xz validates the compressed stream checksum before extraction.
+          xz -t work/native-newton-source.tar.xz
+          tar -tJf work/native-newton-source.tar.xz > work/native-newton-source.contents.txt
+          grep -q "^native-newton/" work/native-newton-source.contents.txt
+          tar -xJf work/native-newton-source.tar.xz -C "$GITHUB_WORKSPACE"
+
+          # Fix distance-joint fields for the pinned Box2D 2.4.0 API.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("native-newton/src/newton_engine.cpp")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          if not any("b2LinearStiffness(definition.stiffness" in line for line in lines):
+              frequency = [i for i, line in enumerate(lines) if "definition.frequencyHz" in line]
+              if len(frequency) != 1:
+                  raise SystemExit("Box2D distance-joint frequency assignment expected once, found " + str(len(frequency)))
+              i = frequency[0]
+              if i + 1 >= len(lines) or "definition.dampingRatio" not in lines[i + 1]:
+                  raise SystemExit("Box2D distance-joint damping assignment did not immediately follow frequency")
+              indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+              lines[i:i + 2] = [
+                  indent + "const float springFrequency = std::max(0.0f, frequencyHz);",
+                  indent + "const float springDamping = std::max(0.0f, std::min(1.0f, dampingRatio));",
+                  indent + "b2LinearStiffness(definition.stiffness, definition.damping,",
+                  indent + "                  springFrequency, springDamping, a->second, b->second);"
+              ]
+          p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          cmake = Path("native-newton/CMakeLists.txt")
+          config = cmake.read_text(encoding="utf-8")
+          if "set(CMAKE_POSITION_INDEPENDENT_CODE ON)" not in config:
+              config = config.replace("set(CMAKE_CXX_EXTENSIONS OFF)\n",
+                                      "set(CMAKE_CXX_EXTENSIONS OFF)\nset(CMAKE_POSITION_INDEPENDENT_CODE ON)\n", 1)
+          cmake.write_text(config, encoding="utf-8")
+          PY
+
+          # Apply the standalone runtime adapter to the C++/JNI/Java bridge.
+          base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
+          python3 work/native-runtime-batch.py native
+          base64 --decode .github/patch/newton-single-plugin-fixes.py.gz.b64 | gzip -d > work/newton-single-plugin-fixes.py
+          python3 .github/patch/newton-single-plugin-compat.py work/newton-single-plugin-fixes.py
+          python3 work/newton-single-plugin-fixes.py native
+          python3 .github/patch/native-bulk-step-state.py native
+          # Add real Box2D contacts, preserve the event bit through JNI, and
+          # exercise the circle-on-triangle contact reported in the user capture.
+          python3 .github/patch/newton-deep-physics.py native
+          python3 .github/patch/newton-fixture-merge.py native
+          base64 --decode .github/patch/newton-joint-parity.py.gz.b64 | gzip -d > work/newton-joint-parity.py
+          python3 work/newton-joint-parity.py native
+          python3 .github/patch/newton-native-magnetism.py native
+          python3 .github/patch/newton-native-sensors.py native
+          python3 .github/patch/newton-native-animators.py native
+          python3 .github/patch/newton-native-aematic.py native
+          gzip -dc .github/patch/newton-native-waterlike.py.gz > work/newton-native-waterlike.py
+          python3 work/newton-native-waterlike.py native
+          gzip -dc .github/patch/newton-native-grenade.py.gz > work/newton-native-grenade.py
+          python3 work/newton-native-grenade.py native
+
+          cmake -S native-newton -B work/native-host \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/work/native-deps"
+          cmake --build work/native-host --parallel 2
+          ctest --test-dir work/native-host --output-on-failure
+
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          test -s "$NDK/build/cmake/android.toolchain.cmake"
+          cmake -S native-newton -B work/native-android \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DFETCHCONTENT_BASE_DIR="$GITHUB_WORKSPACE/work/native-deps" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build work/native-android --target keyflow_newton --parallel 2
+          test -s work/native-android/libkeyflow_newton.so
+          file work/native-android/libkeyflow_newton.so | grep -E 'ARM aarch64|ELF 64-bit.*ARM'
+          cp work/native-android/libkeyflow_newton.so dist/native-libs/arm64-v8a/libkeyflow_newton.so
+
+          mkdir -p native-newton/licenses
+          cp work/native-deps/box2d-src/LICENSE native-newton/licenses/BOX2D-LICENSE.txt
+          cp work/native-deps/poly2tri-src/LICENSE native-newton/licenses/POLY2TRI-LICENSE.txt
+          sha256sum dist/native-libs/arm64-v8a/libkeyflow_newton.so
+          echo "Host native tests and Android arm64 shared-library build: PASS"
+
       - name: Decode, change application ID, and rebuild the original app
         shell: bash
         run: |
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
+          mkdir -p work/keyflaw-decoded/lib/arm64-v8a
+          cp dist/native-libs/arm64-v8a/libkeyflow_newton.so work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
+          sha256sum work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
 
-          # Keep component class names bound to the original DEX namespace while
-          # changing only the Android application ID and provider authorities.
+          # Change the Android application ID without renaming DEX classes.
+          # Implementation classes stay under com.ryn.keyflaw; only package-bound
+          # authorities and the signature permission move to the parallel app ID.
           python3 - <<'PY'
           from pathlib import Path
           import re
           import xml.etree.ElementTree as ET
+
           p = Path("work/keyflaw-decoded/AndroidManifest.xml")
           s = p.read_text(encoding="utf-8")
+
+          # Resolve relative component names against the original DEX package.
           for attr in ("name", "targetActivity", "parentActivityName"):
               s = re.sub(
                   rf'android:{attr}="\.(?=[A-Za-z_$])',
                   rf'android:{attr}="com.ryn.keyflaw.',
                   s,
               )
-          s = s.replace("com.ryn.keyflaw", "com.ryn.keyflaw.matterae")
-          # Restore the app's fully-qualified implementation classes to their
-          # original DEX namespace after the broad authority/metadata replacement.
-          s = re.sub(
-              r'(android:(?:name|targetActivity|parentActivityName)=")com\.ryn\.keyflaw\.matterae\.',
-              r'\1com.ryn.keyflaw.',
-              s,
-          )
-          # The app ID changes, but implementation class names remain in the
-          # original namespace. Keep signature permission and activity wiring valid.
-          s = s.replace(
-              "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-              "com.ryn.keyflaw.matterae.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-          )
-          # Apktool stores SDK values in apktool.yml but this recovered manifest
-          # omitted the uses-sdk element. Android's PackageParser needs the SDK
-          # declaration explicitly in the rebuilt binary manifest.
-          if "<uses-sdk " not in s:
-              anchor = 'package="com.ryn.keyflaw.matterae"'
-              pos = s.find(anchor)
-              if pos < 0:
-                  raise SystemExit("Could not locate manifest package attribute")
-              close = s.find(">", pos)
-              if close < 0:
-                  raise SystemExit("Could not locate manifest opening tag end")
-              s = s[:close + 1] + '\n    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>' + s[close + 1:]
-          activity = ('    <activity android:name="com.ryn.keyflaw.plugins.PluginsActivity" '
-                      'android:exported="false" android:theme="@style/Theme.Keyflaw" '
-                      'android:screenOrientation="unspecified"/>\n')
-          if "com.ryn.keyflaw.plugins.PluginsActivity" not in s:
-              marker = '    <provider android:authorities="com.ryn.keyflaw.matterae.fileprovider"'
-              if marker not in s:
-                  raise SystemExit("Could not find FileProvider insertion point")
-              s = s.replace(marker, activity + marker, 1)
-          p.write_text(s, encoding="utf-8")
-          ET.parse(p)
 
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", android[1:-1])
+          root = ET.fromstring(s)
+          root.set("package", "com.ryn.keyflaw.pluginhost")
+
+          old_permission = "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          new_permission = "com.ryn.keyflaw.pluginhost.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          permission_tags = {"permission", "uses-permission", "uses-permission-sdk-23"}
+
+          for element in root.iter():
+              tag = element.tag.rsplit("}", 1)[-1]
+              if tag in permission_tags and element.get(android + "name") == old_permission:
+                  element.set(android + "name", new_permission)
+              if element.get(android + "permission") == old_permission:
+                  element.set(android + "permission", new_permission)
+
+              # Provider authorities must be unique across the parallel installs.
+              authorities = element.get(android + "authorities")
+              if authorities:
+                  updated = []
+                  for authority in authorities.split(";"):
+                      if authority == "com.ryn.keyflaw" or authority.startswith("com.ryn.keyflaw."):
+                          authority = "com.ryn.keyflaw.pluginhost" + authority[len("com.ryn.keyflaw"):]
+                      updated.append(authority)
+                  element.set(android + "authorities", ";".join(updated))
+
+          # Add the explicit SDK declaration omitted by the recovered manifest.
+          if root.find("uses-sdk") is None:
+              root.insert(0, ET.Element("uses-sdk", {
+                  android + "minSdkVersion": "26",
+                  android + "targetSdkVersion": "31",
+              }))
+
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("Manifest application element missing")
+          existing_classes = {
+              node.get(android + "name")
+              for node in app.iter()
+              if node.get(android + "name")
+          }
+          activity_defaults = {
+              android + "exported": "false",
+              android + "theme": "@style/Theme.Keyflaw",
+              android + "screenOrientation": "unspecified",
+          }
+          for class_name in (
+              "com.ryn.keyflaw.plugins.PluginsActivity",
+              "com.ryn.keyflaw.plugins.PluginWebActivity",
+          ):
+              if class_name not in existing_classes:
+                  attributes = dict(activity_defaults)
+                  attributes[android + "name"] = class_name
+                  ET.SubElement(app, "activity", attributes)
+
+          ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
+          parsed = ET.parse(p).getroot()
+          class_names = {
+              node.get(android + "name")
+              for node in parsed.iter()
+              if node.get(android + "name")
+          }
+          if "com.ryn.keyflaw.MainActivity" not in class_names:
+              raise SystemExit("Launcher implementation class was renamed or lost")
+          if "com.ryn.keyflaw.pluginhost.MainActivity" in class_names:
+              raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
+          if parsed.get("package") != "com.ryn.keyflaw.pluginhost":
+              raise SystemExit("Parallel application ID was not applied")
           # Give the parallel install a distinctive warm-sand / rose app icon.
           # It is an adaptive icon with a clean monogram and motion orbit.
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
@@ -130,6 +314,7 @@ jobs:
               raise SystemExit("Manifest application element missing")
           app.set("{http://schemas.android.com/apk/res/android}icon", "@mipmap/keyflaw_app_icon")
           app.set("{http://schemas.android.com/apk/res/android}roundIcon", "@mipmap/keyflaw_app_icon")
+          app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw Plugin Host")
           tree.write(p, encoding="utf-8", xml_declaration=True)
 
           base = Path("work/keyflaw-decoded/res")
@@ -237,22 +422,59 @@ jobs:
           es = es.replace(create, inject, 1)
           encoder.write_text(es, encoding="utf-8")
 
-          # Hook the current compatibility exporter as well. Its computed bitrate
-          # feeds both Surface and ByteBuffer paths and both AVC and HEVC candidates.
+          # Also hook the current H.264/HEVC compatibility exporter. Its bitrate
+          # is computed in a separate class from the legacy QSn8Elr path above.
           compat_encoder = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/export/ExportCodecCompatHelper.smali")
           cs = compat_encoder.read_text(encoding="utf-8")
-          compat_marker = (
-              "    invoke-static {v1, v2, v4, v5, v8}, Lcom/ryn/keyflaw/export/ExportCodecCompatHelper;->computeTargetBitrate(IIIILG98pEOaAH;)I" + chr(10) + chr(10) +
-              "    move-result v5"
-          )
-          if cs.count(compat_marker) != 1:
-              raise SystemExit("Current compatibility-export bitrate point not found exactly once")
-          compat_hook = compat_marker + chr(10) + chr(10) + (
-              "    invoke-static {v1, v2, v4, v5}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(IIII)I" + chr(10) +
-              "    move-result v5"
-          )
-          cs = cs.replace(compat_marker, compat_hook, 1)
-          compat_encoder.write_text(cs, encoding="utf-8")
+          compat_call = "computeTargetBitrate(IIIILG98pEOaAH;)I"
+          positions = [i for i, line in enumerate(cs.splitlines()) if "invoke-static" in line and compat_call in line]
+          if len(positions) != 1:
+              raise SystemExit("Expected exactly one modern compatibility-export bitrate call")
+          compat_lines = cs.splitlines(keepends=True)
+          call_index = positions[0]
+          result_index = call_index + 1
+          while result_index < len(compat_lines) and not compat_lines[result_index].strip():
+              result_index += 1
+          if result_index >= len(compat_lines) or "move-result v5" not in compat_lines[result_index]:
+              raise SystemExit("Modern compatibility-export bitrate result register changed")
+          if "ExportQualityBridge;->applyBitrate(IIII)I" not in cs:
+              compat_lines.insert(result_index + 1,
+                  "    invoke-static {v1, v2, v4, v5}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(IIII)I\n"
+                  "    move-result v5\n")
+              cs = "".join(compat_lines)
+              compat_encoder.write_text(cs, encoding="utf-8")
+          else:
+              print("Modern compatibility-export quality hook already present")
+
+          # Apply parent Puppet deformation to child transforms in the render-only map.
+          # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
+          # p1 is the composition time consumed by Y83ic7(layer, timeMs).
+          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          rs = renderer.read_text(encoding="utf-8")
+          render_sig = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
+          if render_sig not in rs:
+              raise SystemExit("Keyflow per-frame transform builder signature not found")
+          render_start = rs.find(render_sig)
+          locals_marker = "    .locals 40"
+          locals_pos = rs.find(locals_marker, render_start)
+          if locals_pos < 0:
+              raise SystemExit("Keyflow transform builder register layout changed")
+          puppet_call = "PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
+          if puppet_call not in rs:
+              hook = chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, p5",
+                  "    move-object/from16 v34, p6",
+                  "    move-wide/from16 v35, p1",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;",
+                  "    move-result-object v32",
+                  "    move-object/16 p6, v32",
+              ])
+              insert_at = locals_pos + len(locals_marker)
+              rs = rs[:insert_at] + chr(10) + hook + rs[insert_at:]
+              renderer.write_text(rs, encoding="utf-8")
+          else:
+              print("Puppet parent-follow render hook already present")
 
           # Capture live references from the main editor composition (not the
           # clipboard sheet) so the plugin can inspect the actual selected layers.
@@ -313,14 +535,14 @@ jobs:
           old_provider = 'const-string v0, "com.ryn.keyflaw"'
           if old_provider not in gs:
               raise SystemExit("Original FileProvider authority string not found")
-          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.matterae/", 1)
-          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.matterae"', 1), encoding="utf-8")
+          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.pluginhost/", 1)
+          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.pluginhost"', 1), encoding="utf-8")
           suite_files = list(Path("work/keyflaw-decoded").glob("smali*/**/SuiteManager.smali"))
           if len(suite_files) != 1:
               raise SystemExit("Expected one effect-suite manager class")
           suite = suite_files[0]
           ss = suite.read_text(encoding="utf-8")
-          ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.matterae", 1)
+          ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.pluginhost", 1)
           suite.write_text(ss, encoding="utf-8")
           PY
 
@@ -331,20 +553,129 @@ jobs:
           test -s "$ANDROID_JAR"
           mkdir -p work/engine-test-classes work/plugin-classes dist/plugin-dex
           # Test the plugin-owned physics engine before packaging.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java
+          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
+          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
+          # Wire the native contour solver into the Newton viewport and timeline keyframe simulation.
+          base64 --decode .github/patch/native-runtime-batch.py.gz.b64 | gzip -d > work/native-runtime-batch.py
+          # Identify any stale source anchors in the app-mode native runtime adapter.
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          patch = Path("work/native-runtime-batch.py")
+          source = patch.read_text(encoding="utf-8")
+          print("Native runtime app patch SHA256:", hashlib.sha256(source.encode("utf-8")).hexdigest())
+          print("Native runtime app patch lines:", len(source.splitlines()))
+          for index, line in enumerate(source.splitlines(), 1):
+              if any(term in line.lower() for term in ("tuning", "style", "app anchor", "replacement", "replace_once")):
+                  print(f"Native runtime patch line {index}: {line}")
+          PY
+          python3 work/native-runtime-batch.py app
+          python3 .github/patch/native-bulk-step-state.py app
+          # Keep the phone layout aligned with Newton's separate Bodies and Body Properties work areas.
+          python3 .github/patch/newton-body-props-layout.py
+          # Print the exact app-mode replacement labels before applying the compressed patch.
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          patch = Path("work/newton-single-plugin-fixes.py")
+          source = patch.read_text(encoding="utf-8")
+          print("Newton integration patch SHA256:", hashlib.sha256(source.encode("utf-8")).hexdigest())
+          print("Newton integration patch lines:", len(source.splitlines()))
+          source_lines = source.splitlines()
+          for index, line in enumerate(source_lines, 1):
+              if any(term in line.lower() for term in ("app anchor", "tuning/style", "replacement 1", "app tuning", "built-in identity")):
+                  lo=max(0,index-5);hi=min(len(source_lines),index+5)
+                  print(f"Newton patch context {index}:")
+                  for n in range(lo,hi):
+                      print(f"  {n+1}: {source_lines[n]}")
+          app_lines = Path("matterae-original/android/PluginsActivity.java").read_text(encoding="utf-8").splitlines()
+          print("Newton app identity strings after prior adapters:")
+          for index, line in enumerate(app_lines, 1):
+              if any(term in line for term in ("ID  ", "Matter Motion enabled", "Open Matter Motion", "Open Newton", "Newton engine enabled", "Newton 4")):
+                  print(f"  app {index}: {line.strip()}")
+          PY
+          python3 work/newton-single-plugin-fixes.py app
+          # Match the visible preview shape, report actual Box2D contacts, and
+          # invalidate native worlds when unsupported world controls change.
+          python3 .github/patch/newton-deep-physics.py app
+          python3 work/newton-joint-parity.py app
+          python3 .github/patch/newton-native-magnetism.py app
+          python3 .github/patch/newton-native-sensors.py app
+          python3 .github/patch/newton-native-animators.py app
+          python3 .github/patch/newton-native-aematic.py app
+          python3 work/newton-native-waterlike.py app
+          gzip -dc .github/patch/newton-native-grenade.py.gz > work/newton-native-grenade.py
+          python3 work/newton-native-grenade.py app
+          python3 .github/patch/newton-native-feature-routing.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          s = p.read_text(encoding="utf-8")
+          old = "                                ||target.magnetismType!=0\n"
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit("Native magnetism fallback gate occurs more than once")
+              s = s.replace(old, "", 1)
+          if "||target.magnetismType!=0" in s:
+              raise SystemExit("Native magnetism still forces a Java fallback")
+          p.write_text(s, encoding="utf-8")
+          print("Native magnetism scene routing: PASS")
+          PY
+          # Rebind the high-quality switch to the shared bridge after Newton's UI patches run.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("matterae-original/android/PluginsActivity.java")
+          s = p.read_text(encoding="utf-8")
+          old = 'qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());'
+          new = 'qualitySwitch.setOnCheckedChangeListener((v,on)->ExportQualityBridge.setHighQuality(this,on));'
+          if old in s:
+              if s.count(old) != 1:
+                  raise SystemExit("Expected one legacy export-quality preference listener")
+              s = s.replace(old, new, 1)
+          elif new not in s:
+              raise SystemExit("Export-quality preference listener was not found")
+          s = s.replace('Use higher H.264 bitrate', 'Boost export quality (H.264 / HEVC)', 1)
+          old_help = 'Raises bitrate in the current H.264 export path. It does not upscale footage or restore detail already lost before encoding.'
+          new_help = 'Raises the encoder bitrate for new H.264 / HEVC exports. Changing this option clears only Keyflaw cached MP4 results so an older export cannot be reused. It does not upscale the composition or restore source detail.'
+          s = s.replace(old_help, new_help, 1)
+          p.write_text(s, encoding="utf-8")
+          print("Export-quality UI uses the shared setting/cache bridge: PASS")
+          PY
+
+          # Re-run the Newton and export-policy regression suites after all source patches.
+          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
-          # Compile the standalone engine, plugin UI, export policy and Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityBridge.java
+          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"}' matterae-original/android/PluginsActivity.java
+          grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
+          grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
+          grep -F 'workspacePages[2].addView(inspector)' matterae-original/android/PluginsActivity.java
+          grep -F 'root=workspacePages[5];' matterae-original/android/PluginsActivity.java
+          ! grep -F 'BAKE MOTION' matterae-original/android/PluginsActivity.java
+          ! grep -F 'Bake / replace motion' matterae-original/android/PluginsActivity.java
+          ! grep -F 'ensureBundledNewtonLite' matterae-original/android/PluginsActivity.java
+          ! grep -F 'newton-lite-plugin.zip' matterae-original/android/PluginsActivity.java
+          mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
+          cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
+          # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
           cp dist/plugin-dex/classes.dex dist/classes5.dex
-
-          grep -F 'package="com.ryn.keyflaw.matterae"' work/keyflaw-decoded/AndroidManifest.xml
+          # Rebuild the decoded original app, then append Newton's fifth DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
+          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/NativeNewtonBridge;'
+          strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
+
+          grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
+          grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'MatterMotionEngine'
           strings dist/classes5.dex | grep -F 'rotationDegrees'
@@ -355,6 +686,10 @@ jobs:
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/arm64-v8a/libkeyflow_newton.so'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/native-newton-licenses/BOX2D-LICENSE.txt'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/native-newton-licenses/POLY2TRI-LICENSE.txt'
+          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton-lite-plugin.zip'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
           echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
@@ -376,6 +711,8 @@ jobs:
             matterae-original/android/PluginsActivity.java
             matterae-original/android/MatterMotionBridge.java
             matterae-original/android/KEYFLAW-ARCHITECTURE.md
+            native-newton/**
+            dist/native-libs/arm64-v8a/libkeyflow_newton.so
             dist/classes5.dex
           if-no-files-found: warn
           compression-level: 6
@@ -439,7 +776,9 @@ jobs:
           print(f"PASS: resources.arsc is stored and 4-byte aligned (offset {data_offset})")
           PY
           "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
-          grep -F "package: name='com.ryn.keyflaw.matterae'" dist/package-info.txt
+          grep -F "package: name='com.ryn.keyflaw.pluginhost'" dist/package-info.txt
+          grep -F "application-label:'Keyflaw Plugin Host'" dist/package-info.txt
+          grep -F "launchable-activity: name='com.ryn.keyflaw.MainActivity'" dist/package-info.txt
           grep -F "sdkVersion:'26'" dist/package-info.txt
           grep -F "targetSdkVersion:'31'" dist/package-info.txt
           "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
@@ -468,18 +807,27 @@ jobs:
           cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
+          cp matterae-original/android/ExportQualityPolicySelfTest.java dist/claude-matter-motion/
+          cp matterae-original/android/PuppetParentFollowBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java dist/claude-matter-motion/
+          cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
+          cp matterae-original/android/HostApi.java dist/claude-matter-motion/
+          cp matterae-original/android/PluginWebActivity.java dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
           cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
           git rev-parse HEAD > dist/claude-matter-motion/REPOSITORY-COMMIT.txt
           cat > dist/claude-matter-motion/README.txt <<'EOF'
-          Matter Motion / Keyflaw source-review bundle
+          Newton / Keyflaw source-review bundle
 
           Contents:
-          - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/bake bridge.
-          - PluginsActivity.java: Matter Motion Android plugin UI, preview and physics implementation.
+          - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/keyframe bridge.
+          - PluginsActivity.java: integrated Newton Android UI, preview and physics implementation.
           - ExportQualityBridge.java: H.264 export-quality hook.
-          - ExportQualityPolicy.java: tested resolution/frame-rate-aware H.264/HEVC bitrate floor.
+          - ExportQualityPolicy.java: tested resolution/frame-rate-aware bitrate floor for the modern and legacy exporters.
+          - ExportQualityPolicySelfTest.java: pure JVM regression coverage for export-quality policy.
+          - PuppetParentFollowBridge.java: render-only parent Puppet mesh displacement propagation for child layers.
+          - PuppetParentFollowBridgeSelfTest.java: barycentric/nearest-edge and parent-cycle regression tests.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
           - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
@@ -493,64 +841,128 @@ jobs:
       - name: Upload Claude review source bundle
         uses: actions/upload-artifact@v4
         with:
-          name: matter-motion-claude-source
+          name: newton-keyflow-source
           path: dist/MatterMotion-Claude-Source.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
-      - name: Package incremental Matter Motion patch
+      - name: Package incremental Newton patch
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/matter-motion-incremental-patch"
-          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows"
+          PATCH="dist/newton-incremental-patch"
+          mkdir -p "$PATCH/matterae-original/android" "$PATCH/.github/workflows" "$PATCH/.github/patch"
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/MatterMotionBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PluginRegistry.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/HostApi.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PluginWebActivity.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/ExportQualityBridge.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/ExportQualityPolicy.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/ExportQualityPolicySelfTest.java "$PATCH/matterae-original/android/"
+          cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
+          cp matterae-original/android/PuppetParentFollowBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/matterae-original/android/"
+          cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
+          cp PLUGIN-HOST-INSTALL.md "$PATCH/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
+          cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
+          cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
+          cp .github/patch/native-bulk-step-state.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-deep-physics.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-fixture-merge.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-joint-parity.py.gz.b64 "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-magnetism.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-sensors.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-animators.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-feature-routing.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-aematic.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-waterlike.py.gz "$PATCH/.github/patch/"
+          cp .github/patch/newton-native-grenade.py.gz "$PATCH/.github/patch/"
+          cp native-newton-source.tar.xz.b64.* "$PATCH/"
+          cp -R native-newton "$PATCH/"
+          cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
+          cp .github/patch/native-newton-install-guide.md "$PATCH/.github/patch/"
+          cp .github/patch/newton-feature-batch.py "$PATCH/.github/patch/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Matter Motion incremental patch
+          # Newton — Keyflow incremental patch
 
-          Apply the included paths at the repository root. This ZIP contains only files changed by this update; it is not a full application or APK.
+          Apply all included paths at the repository root. This ZIP contains only the incremental Newton workspace changes and the source-bundle files required to apply them; it is not a full application or APK.
 
-          Included changed files:
+          Included changed/new source files:
+          - matterae-original/android/PluginsActivity.java
           - matterae-original/android/MatterMotionEngine.java
           - matterae-original/android/MatterMotionEngineSelfTest.java
-          - matterae-original/android/PluginsActivity.java
+          - matterae-original/android/MatterMotionBridge.java
+          - matterae-original/android/PluginRegistry.java
+          - matterae-original/android/HostApi.java
+          - matterae-original/android/PluginWebActivity.java
           - matterae-original/android/ExportQualityBridge.java
+          - matterae-original/android/PuppetParentFollowBridge.java
+          - matterae-original/android/PuppetParentFollowBridgeSelfTest.java
           - matterae-original/android/ExportQualityPolicy.java
           - matterae-original/android/ExportQualityPolicySelfTest.java
+          - PLUGIN-HOST-INSTALL.md
+
+          Build integration:
           - .github/workflows/original-apk-build.yml
+          - .github/patch/newton-workspace-source-patch.b64.00 through .11
+          - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
+          - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
+          - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
+          - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.
+          - .github/patch/newton-deep-physics.py, which forwards real Box2D contacts to the preview, aligns contour geometry, preserves global gravity scale and routes unsupported settings to the compatibility solver.
+          - .github/patch/newton-fixture-merge.py, which merges adjacent triangulation cells into convex Box2D fixtures to remove internal-edge contacts and reduce fixture counts.
+          - .github/patch/newton-joint-parity.py.gz.b64, which enables real Box2D Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld joints; Blob uses the same Spring links, and unsupported joint controls explicitly retain the Java fallback.
+          - .github/patch/newton-native-magnetism.py, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
+          - .github/patch/newton-native-sensors.py, which enables native Box2D sensor-body overlap pairs and ENTER/STAY/EXIT state; zones and trigger-linked behavior remain on the compatibility path.
+          - .github/patch/newton-native-animators.py, which ports the Float, Wiggle and Orbit animator velocity curves (including strength and frequency) into native Box2D stepping.
+          - .github/patch/newton-native-feature-routing.py, which asserts supported sensor and animator bodies are no longer blocked by stale Java-fallback gates.
+          - .github/patch/newton-native-aematic.py, which passes sampled AEmatic targets and spring/damper properties through JNI and updates them during each frame before Box2D stepping.
+          - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
+          - .github/patch/newton-native-grenade.py.gz, a gzip-compressed helper adding timed radial grenades, ray-count sampling, solid occlusion, mass-scaled impulses, and regression tests.
 
-          Physics and collision changes:
-          - Unselected visible layers remain enabled as Static blockers. Selected layers use their configured Dynamic, Static, Sleeping or Kinematic role; explicit Inactive layers are excluded.
-          - Preview and bake simulate against the full collision scene, while native keyframes are written only to selected layers.
-          - Native bake samples selected bodies by stable layer ID and includes the complete scene in its memory estimate.
-          - Deterministic floor micro-roughness breaks unstable point-balanced star contacts so the star can tip and translate rather than remain perfectly balanced.
-          - Regression coverage includes static blockers, symmetric-star tipping, polygon wall torque, alpha-mask holes/islands, collider padding and rounded corners.
+          Native UI:
+          - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
+          - Native text glyph-outline collision and generic custom vector-path discovery; 256px mesh precision and up to 512 compound pieces.
+          - Newton body density, initial linear/angular velocity, linear damping, preview color and hidden-but-colliding bodies.
+          - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
+          - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview and timeline simulation sessions; unsupported advanced scene features use the existing Java fallback.
+          - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
+          - Newton writes standard position and rotation keyframes to target layers.
+          - Parented children receive their parent's evaluated Puppet mesh displacement during rendering; saved layer transforms and keyframes remain untouched.
+          - Group-layer Puppet composite support is not included yet; it still needs a non-destructive renderable group composite mesh.
 
-          UI changes:
-          - Five workspace panels: View, Layers, Motion, World and Bake.
-          - Compact preview toolbar for hitboxes, hand interaction and fit.
-          - DYN, FIX, SLP, KIN and OFF layer-role indicators, matching the selected layer's actual solver mode.
+          Physics/regression coverage:
+          - Point-contact tipping from rest for symmetric bodies.
+          - Compound alpha-silhouette regression: transparent holes remain passable while opaque pieces register collisions.
+          - Actual Box2D contact-event regression, including a circle landing on a triangle apex; contact flags are carried through bulk JNI state.
+          - Convex fixture seam regression: round contours are merged from individual triangles into a bounded number of convex fixtures without filling polygon holes.
+          - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
+          - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
+          - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies, representable Distance/Spring/Rope/Pin/Pivot/Piston/Wheel/Weld joints, and magnetism-compatible body pairs through native Box2D; unsupported advanced settings retain the Java fallback.
+          - Preview and timeline simulation use one bulk JNI step/snapshot call per frame instead of per-body state calls.
 
-          Export quality changes:
-          - The opt-in bitrate floor now hooks both the legacy H.264 encoder and the current H.264/HEVC compatibility exporter.
-          - The policy scales with output width, height and FPS, preserves higher custom bitrates, and is still constrained by device codec capabilities.
-          - Toggling the setting clears only Keyflaw's app-private export-result cache so cached MP4s cannot hide the new setting.
-          - This improves lossy video quality; it does not claim to create a lossless/uncompressed file.
+          InputStream and timeline update fixes:
+          - The ZIP reader no longer closes the caller-owned Android document stream.
+          - Newton settings are read fully before UTF-8 decoding.
+          - Applying keyframes can be repeated. Failed updates roll back without discarding the previous successful keyframe-update undo snapshot.
 
-          The GitHub Actions workflow queues new pushes instead of cancelling an in-progress APK build.
+          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes, representable Box2D joint families, magnetism body-pair interactions, ordinary sensor-body contacts, Float/Wiggle/Orbit animator modes, AEmatic spring/damper targets, Waterlike buoyancy/drag/lift/surface response, and timed grenade blasts with ray occlusion. Unsupported joint controls, Dormant/Dead/Triggermatic modes, sensor zones, linked trigger actions and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
           EOF
+          (cd dist && zip -q -9 -r Newton-Keyflow-Incremental-Patch.zip newton-incremental-patch)
+          sha256sum dist/Newton-Keyflow-Incremental-Patch.zip
 
-      - name: Upload incremental Matter Motion patch
+      - name: Upload incremental Newton patch
         uses: actions/upload-artifact@v4
         with:
-          name: matter-motion-incremental-patch
-          path: dist/matter-motion-incremental-patch/
+          name: newton-keyflow-incremental-patch
+          path: dist/Newton-Keyflow-Incremental-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
