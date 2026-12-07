@@ -597,43 +597,53 @@ jobs:
               gs = "".join(source_lines)
           group_mesh.write_text(gs, encoding="utf-8")
 
-          # Keyflow already has a native Puppet toolbar callback. The callback is
-          # normally gated by the layer-type switch in CA3hf12K; GROUP is enum
-          # value 0xC and was falling through to the default false result, leaving
-          # VpmfFa1.q78GyKy null (so the Puppet toolbar item never rendered).
-          # Route GROUP through the existing native eligibility branch. This does
-          # not create a second Puppet tool or replace Keyflow's original editor.
+          # The existing Puppet-selection eligibility check maps GROUP to value 0xC,
+          # but its packed switch has no GROUP case. Route that value through the same
+          # eligibility path used by ordinary raster layers; retain the original
+          # Puppet editor and Group mesh bridge.
           puppet_gate = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           wh = puppet_gate.read_text(encoding="utf-8")
           gate_sig = ".method public static final CA3hf12K(Lv61bO;LVUGjXn;LKR2XxHdAY;)Z"
-          gate_start = wh.find(gate_sig)
-          if gate_start < 0:
-              raise SystemExit("Keyflow Puppet toolbar eligibility method not found")
-          gate_end = wh.find(".end method", gate_start)
-          if gate_end < 0:
-              raise SystemExit("Keyflow Puppet toolbar eligibility method end not found")
-          gate_body = wh[gate_start:gate_end]
-          switch_line = "    packed-switch v2, :pswitch_data_0"
-          if gate_body.count(switch_line) != 1 or "    :pswitch_0" not in gate_body:
-              raise SystemExit("Puppet toolbar layer-type switch changed; refusing unsafe Group patch")
-          group_branch = chr(10).join([
-              "    const/16 v3, 0xc",
-              "    if-eq v2, v3, :pswitch_0",
-          ]) + chr(10)
-          if "if-eq v2, v3, :pswitch_0" not in gate_body:
-              gate_body = gate_body.replace(switch_line, group_branch + switch_line, 1)
-              wh = wh[:gate_start] + gate_body + wh[gate_end:]
+          gate_lines = wh.splitlines(keepends=True)
+          starts = [i for i, line in enumerate(gate_lines) if line.strip() == gate_sig]
+          if len(starts) != 1:
+              raise SystemExit("Expected one Keyflow Puppet eligibility method")
+          gate_start = starts[0]
+          ends = [i for i in range(gate_start + 1, len(gate_lines))
+                  if gate_lines[i].strip() == ".end method"]
+          if not ends:
+              raise SystemExit("Keyflow Puppet eligibility method end not found")
+          gate_end = ends[0]
+          switch_indexes = [i for i in range(gate_start, gate_end)
+                            if gate_lines[i].strip() == "packed-switch v2, :pswitch_data_0"]
+          if len(switch_indexes) != 1:
+              raise SystemExit("Puppet eligibility switch changed; refusing an unsafe Group patch")
+          method_lines = gate_lines[gate_start:gate_end]
+          if "if-eq v2, v3, :pswitch_0" not in "".join(method_lines):
+              switch_index = switch_indexes[0]
+              # Insert as two independent source lines. This avoids accidental
+              # literal backslash-n text in generated smali.
+              gate_lines[switch_index:switch_index] = [
+                  "    const/16 v3, 0xc" + chr(10),
+                  "    if-eq v2, v3, :pswitch_0" + chr(10),
+              ]
+              wh = "".join(gate_lines)
               puppet_gate.write_text(wh, encoding="utf-8")
-          verify_body = puppet_gate.read_text(encoding="utf-8")
-          verify_start = verify_body.find(gate_sig)
-          verify_end = verify_body.find(".end method", verify_start)
-          verified_gate = verify_body[verify_start:verify_end]
-          if ("const/16 v3, 0xc" not in verified_gate
-                  or "if-eq v2, v3, :pswitch_0" not in verified_gate
-                  or "    :pswitch_0" not in verified_gate):
-              raise SystemExit("GROUP does not reach Keyflow's native Puppet eligibility branch")
-          print("Group Puppet toolbar callback: wired to original Keyflow Puppet action")
-
+          verify = puppet_gate.read_text(encoding="utf-8").splitlines()
+          check_start = [i for i, line in enumerate(verify) if line.strip() == gate_sig]
+          if len(check_start) != 1:
+              raise SystemExit("Puppet eligibility method changed during Group patch")
+          check_end = next(i for i in range(check_start[0] + 1, len(verify))
+                           if verify[i].strip() == ".end method")
+          verify_method = verify[check_start[0]:check_end]
+          expected = ["    const/16 v3, 0xc", "    if-eq v2, v3, :pswitch_0"]
+          for instruction in expected:
+              if verify_method.count(instruction) != 1:
+                  raise SystemExit("Group Puppet eligibility branch was not inserted exactly once")
+          if any("\\" in line for line in verify_method if "pswitch_0" in line or "const/16 v3" in line):
+              raise SystemExit("Unexpected escape character in Group Puppet smali instructions")
+          print("Group Puppet selection eligibility: PASS")
+          
           # Keyflow's GL renderer also rejects native Group layers because their
           # intrinsic dimensions are 0x0. Supply the same computed composite bounds
           # before it begins the existing off-screen Group draw.
