@@ -246,6 +246,8 @@ jobs:
           # Apply parent Puppet deformation to child transforms in the render-only map.
           # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
           # p1 is the composition time consumed by Y83ic7(layer, timeMs).
+          python3 - <<'PY'
+          from pathlib import Path
           renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
           rs = renderer.read_text(encoding="utf-8")
           render_sig = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
@@ -511,6 +513,8 @@ jobs:
               ins = "".join(inspector_lines)
           inspector.write_text(ins, encoding="utf-8")
 
+
+          PY
 
           # Add one editor toolbar entry. Newton's old project-layer bridge is not
           # loaded; the clean Newton shell will receive its source implementation later.
