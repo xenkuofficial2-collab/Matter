@@ -15,6 +15,14 @@ public final class PuppetParentFollowBridgeSelfTest {
         public final String SxeTCYIx;
         LayerFixture(String parentId,String otherId) { VcEHm=parentId; SxeTCYIx=otherId; }
     }
+    public static final class ParentTransformFixture {
+        public final float URJ8dKDdJ;
+        public final float CndAFIXdM;
+        ParentTransformFixture(float anchorX,float anchorY) {
+            this.URJ8dKDdJ=anchorX;
+            this.CndAFIXdM=anchorY;
+        }
+    }
     public static final class BoundsFixture {
         // Mirrors the real xF8XICOE accessor behavior decoded from Keyflow.
         public float fzZ6OQ2f() { return 135f; }
@@ -31,6 +39,14 @@ public final class PuppetParentFollowBridgeSelfTest {
         float[] dimensions=PuppetParentFollowBridge.sourceDimensions(new LayerBoundsFixture(), java.util.Collections.emptyList(), 0L);
         near("native source width accessor",240f,dimensions[0]);
         near("native source height accessor",135f,dimensions[1]);
+        float[] decodedAnchors=PuppetParentFollowBridge.parentAnchorCoordinates(
+                new ParentTransformFixture(.25f,.75f));
+        near("native ANCHOR_X field order",.25f,decodedAnchors[0]);
+        near("native ANCHOR_Y field order",.75f,decodedAnchors[1]);
+        float[] nativeAnchorPoint=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
+                100f,80f,decodedAnchors[0],decodedAnchors[1],10f,-5f);
+        near("native parent anchor X uses ANCHOR_X",35f,nativeAnchorPoint[0]);
+        near("native parent anchor Y uses ANCHOR_Y",55f,nativeAnchorPoint[1]);
         float[] centred=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
                 100f,80f,.5f,.5f,10f,-5f);
         near("parent-centred child anchor X",60f,centred[0]);
