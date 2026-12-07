@@ -221,7 +221,7 @@ jobs:
 
 
           # Keep the existing More Tools / Settings menu untouched. The new Plugins
-          # entry is installed directly into the editor chrome by PluginEntryBridge.
+          # native Plugins toolbar entry will be implemented after reviewing the supplied Newton sources.
           # The obsolete floating More pill and repurposed More Tools row are removed.
           # The old experimental Newton UI and plugin web manager are not installed.
 
@@ -594,11 +594,9 @@ jobs:
 
           # Rebuild the decoded original app, then append the Puppet bridge DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
-          # Match the DEX storage rule for the separately generated plugin DEX.
+          # Match the DEX storage rule for the separately generated Puppet bridge DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginEntryBridge;'
-          strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginsActivity;'
           strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
@@ -630,8 +628,6 @@ jobs:
             work/keyflaw-decoded/smali_classes4/**
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
-            keyflow-original/android/PluginsActivity.java
-            keyflow-original/android/PluginEntryBridge.java
             keyflow-original/android/KEYFLAW-ARCHITECTURE.md
             dist/classes5.dex
           if-no-files-found: warn
@@ -766,14 +762,14 @@ jobs:
 
           Existing Keyflow Puppet parent-follow and Group mesh bridges are retained. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
           EOF
-          (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip plugin-entry-incremental-patch)
-          sha256sum dist/Keyflow-Clean-Plugins-Patch.zip
+          (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
+          sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
 
-      - name: Upload clean Plugins patch
+      - name: Upload Puppet parent-link fix patch
         uses: actions/upload-artifact@v4
         with:
-          name: keyflow-clean-plugins-patch
-          path: dist/Keyflow-Clean-Plugins-Patch.zip
+          name: keyflow-puppet-parent-link-fix
+          path: dist/Keyflow-Puppet-Link-Fix-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
