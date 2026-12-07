@@ -523,20 +523,19 @@ jobs:
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           hs = host.read_text(encoding="utf-8")
           method_sig = ".method public static final v1mQyGQ4(LiTw0afA8;Ljava/lang/String;Ljava/lang/String;LAkmZSXMh;LpMq06i;LlqMEPc2X;LpMq06i;LpMq06i;LAkmZSXMh;Ljava/lang/String;ZZZZZZLPmaJrp;Ly2ZsNFm;II)V"
-          if method_sig not in hs:
+          start = hs.find(method_sig)
+          end = hs.find(".end method", start)
+          if start < 0 or end < 0:
               raise SystemExit("Main editor method signature not found in WHNQv")
-          method_start = hs.find(method_sig)
-          locals_marker = "    .locals 280"
-          locals_pos = hs.find(locals_marker, method_start)
-          if locals_pos < 0:
-              raise SystemExit("Expected WHNQv editor method register layout changed")
-          hs = hs[:locals_pos] + hs[locals_pos:].replace(locals_marker, "    .locals 281", 1)
-          bind_call = "invoke-static {v22 .. v25}, Lcom/ryn/keyflaw/clipboard/KeyflawPresetEffectsHelper;->bindEditorLiveRefs(Landroid/content/Context;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
-          call = "    move-object/16 v280, v3" + chr(10) + "    invoke-static/range {v280 .. v280}, Lcom/ryn/keyflaw/plugins/PluginEntryBridge;->install(Ljava/lang/Object;)V"
-          if bind_call not in hs:
-              raise SystemExit("Main editor live-reference bind call not found")
-          if "PluginEntryBridge;->install" not in hs:
-              hs = hs.replace(bind_call, bind_call + chr(10) + call, 1)
+          body = hs[start:end]
+          anchor = "invoke-static/range {v2 .. v21}, LWHNQv;->d9vUs6C("
+          matches = [line for line in body.splitlines() if anchor in line]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one stable editor-context call, found {len(matches)}")
+          call = "    invoke-static {v2}, Lcom/ryn/keyflaw/plugins/PluginEntryBridge;->install(Ljava/lang/Object;)V"
+          if "PluginEntryBridge;->install" not in body:
+              body = body.replace(matches[0], matches[0] + chr(10) + call, 1)
+              hs = hs[:start] + body + hs[end:]
           host.write_text(hs, encoding="utf-8")
           print("Native editor Plugins entry hook: PASS")
           PY
