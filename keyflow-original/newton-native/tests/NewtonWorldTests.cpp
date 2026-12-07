@@ -44,6 +44,11 @@ void gravityAndStaticBody() {
     const auto finalBall = world.bodyState(ball);
     require(finalGround && finalBall, "final body states remain readable");
     require(std::fabs(finalGround->positionPixels.y) < 0.01f, "static body remains fixed");
+    std::cerr << "gravity diagnostic: initialY=" << initialBall->positionPixels.y
+              << " finalY=" << finalBall->positionPixels.y
+              << " finalVy=" << finalBall->linearVelocityPixels.y
+              << " awake=" << finalBall->awake
+              << " active=" << finalBall->active << std::endl;
     require(finalBall->positionPixels.y < initialBall->positionPixels.y - 100.0f,
             "dynamic body responds to gravity");
     require(finalBall->positionPixels.y > -5.0f, "ground contact prevents tunnelling through floor");
