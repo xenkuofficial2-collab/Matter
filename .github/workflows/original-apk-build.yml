@@ -738,7 +738,6 @@ jobs:
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           # Newton runs its independent Java rigid-body engine directly. Do not inject
           # native C++/JNI solvers or compatibility routing for a second physics engine.
-          python3 .github/patch/newton-identity-cleanup.py
           # Rebind the high-quality switch to the shared bridge after Newton's UI patches run.
           python3 - <<'PY'
           from pathlib import Path
@@ -1072,6 +1071,7 @@ jobs:
           cp .github/patch/newton-workspace-ui.py "$PATCH/.github/patch/"
           cp .github/patch/newton-java-contact-manifold.py "$PATCH/.github/patch/"
           cp .github/patch/newton-identity-cleanup.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-keyflow-install-guide.md "$PATCH/.github/patch/"
           cp .github/patch/newton-parent-physics-links.py "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
@@ -1137,7 +1137,7 @@ jobs:
           - Newton settings are read fully before UTF-8 decoding.
           - Applying keyframes can be repeated. Failed updates roll back without discarding the previous successful keyframe-update undo snapshot.
 
-          This is an independent SDK-free Newton-style backend, not Motion Boutique's original Newton binary or source. Native support includes compatible basic rigid-body scenes, representable Box2D joint families, magnetism body-pair interactions, ordinary sensor-body contacts, Float/Wiggle/Orbit animator modes, AEmatic spring/damper targets, Waterlike buoyancy/drag/lift/surface response, and timed grenade blasts with ray occlusion. Unsupported joint controls, Dormant/Dead/Triggermatic modes, sensor zones, linked trigger actions and portals still use the Java fallback. CI success is not a substitute for Android 12 device testing.
+          This is a standalone Newton-compatible Java rigid-body implementation integrated into Keyflow. It is not Motion Boutique's original binary or source, and it does not use Box2D. The Java solver is the sole simulation path; CI success is not a substitute for Android device testing.
           EOF
           (cd dist && zip -q -9 -r Newton-Keyflow-Incremental-Patch.zip newton-incremental-patch)
           sha256sum dist/Newton-Keyflow-Incremental-Patch.zip
