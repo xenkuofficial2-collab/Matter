@@ -46,6 +46,9 @@ public final class PuppetGroupMeshBridge {
     /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
     public static Object groupSize(Object layer, List<?> rootLayers, long timeMs) {
         try {
+            // Recheck at render time: if child bounds have changed, refresh the generated
+            // mesh and remap any existing pins before Keyflow samples this Group.
+            if (!ensureGroupMesh(layer)) return null;
             float[] bounds = currentGroupBounds(layer);
             if (bounds == null || bounds.length < 4) return null;
             if (!ensureGroupMesh(layer, bounds)) return null;
@@ -99,11 +102,21 @@ public final class PuppetGroupMeshBridge {
                 return true;
             }
 
-            // Do not replace an imported or hand-authored mesh that this bridge did not create.
+            // Never replace an imported or hand-authored mesh that this bridge did not create.
             if (oldPath != null && !oldPath.trim().isEmpty() && !oldGenerated) return false;
-            // A new topology cannot safely inherit pins created against an unknown mesh.
-            if ((oldPath == null || oldPath.trim().isEmpty())
-                    && !listField(state, "CndAFIXdM").isEmpty()) return false;
+
+            // Puppet pins store their attachment positions in mesh-local pixel coordinates.
+            // When a generated rectangular mesh changes bounds, scale those coordinates
+            // proportionally. Do not silently discard or reuse unremappable pins.
+            List<?> oldPins = listField(state, "CndAFIXdM");
+            List<?> nextPins = oldPins;
+            if (!oldPins.isEmpty()) {
+                if (!oldGenerated) return false;
+                float[] oldDimensions = nativeMeshDimensions(oldPath);
+                if (oldDimensions == null) return false;
+                nextPins = remapPins(oldPins, oldDimensions[0], oldDimensions[1], width, height);
+                if (nextPins == null) return false;
+            }
 
             Grid grid = gridForBounds(width, height);
             byte[] bytes = serializeNativeMesh(grid);
@@ -122,7 +135,7 @@ public final class PuppetGroupMeshBridge {
                 return false;
             }
 
-            Object next = makePuppetState(state, path);
+            Object next = makePuppetState(state, path, nextPins);
             if (next == null || !setField(group, "uRBL19FxQ", next)) {
                 safeDelete(filesDir, target);
                 return false;
@@ -276,7 +289,71 @@ public final class PuppetGroupMeshBridge {
         return serialized instanceof byte[] ? (byte[])serialized : null;
     }
 
+    /** Reads dimensions from the parsed native mesh, not from its filename. */
+    private static float[] nativeMeshDimensions(String path) {
+        if (!nativeMeshValid(path)) return null;
+        try {
+            Object mesh = Class.forName("lq").getMethod("rmCo4HrX", String.class).invoke(null, path);
+            float width = floatField(mesh, "URJ8dKDdJ", Float.NaN);
+            float height = floatField(mesh, "CndAFIXdM", Float.NaN);
+            if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0f || height <= 0f)
+                return null;
+            return new float[]{width, height};
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Scale a saved pin's mesh-local coordinates without changing its other controls. */
+    static float[] remapPinCoordinates(float x, float y, float oldWidth, float oldHeight,
+                                       float newWidth, float newHeight) {
+        if (!finite(x, y, oldWidth, oldHeight, newWidth, newHeight)
+                || oldWidth <= 0f || oldHeight <= 0f || newWidth <= 0f || newHeight <= 0f)
+            throw new IllegalArgumentException("Invalid Puppet pin remap dimensions");
+        return new float[]{x * (newWidth / oldWidth), y * (newHeight / oldHeight)};
+    }
+
+    private static List<?> remapPins(List<?> pins, float oldWidth, float oldHeight,
+                                     float newWidth, float newHeight) throws Exception {
+        if (pins == null || pins.isEmpty()) return pins == null ? Collections.emptyList() : pins;
+        List<Object> mapped = new ArrayList<Object>(pins.size());
+        for (Object pin : pins) {
+            if (pin == null) return null;
+            Object kind = field(pin, "cXGPd");
+            Object values = field(pin, "KUafst");
+            if (!(kind instanceof Enum) || !(values instanceof Map)) return null;
+            float x = floatField(pin, "JRlVn4f", Float.NaN);
+            float y = floatField(pin, "l5z18uwsb", Float.NaN);
+            float[] position;
+            try {
+                position = remapPinCoordinates(x, y, oldWidth, oldHeight, newWidth, newHeight);
+            } catch (IllegalArgumentException invalid) {
+                return null;
+            }
+            Constructor<?> constructor = pin.getClass().getConstructor(
+                    String.class, String.class, kind.getClass(),
+                    Float.TYPE, Float.TYPE, Float.TYPE, Float.TYPE,
+                    Boolean.TYPE, Map.class);
+            Object copy = constructor.newInstance(
+                    stringField(pin, "fzZ6OQ2f"),
+                    stringField(pin, "v1mQyGQ4"),
+                    kind,
+                    Float.valueOf(position[0]),
+                    Float.valueOf(position[1]),
+                    Float.valueOf(floatField(pin, "vrK4gU", 0f)),
+                    Float.valueOf(floatField(pin, "URJ8dKDdJ", 0f)),
+                    Boolean.valueOf(booleanField(pin, "CndAFIXdM", false)),
+                    values);
+            mapped.add(copy);
+        }
+        return mapped;
+    }
+
     private static Object makePuppetState(Object old, String path) throws Exception {
+        return makePuppetState(old, path, listField(old, "CndAFIXdM"));
+    }
+
+    private static Object makePuppetState(Object old, String path, List<?> pins) throws Exception {
         Class<?> stateType = Class.forName("Xe0mZuJH");
         Constructor<?> constructor = stateType.getConstructor(Boolean.TYPE, String.class, Float.TYPE,
                 Integer.TYPE, Long.class, Long.TYPE, Long.TYPE, List.class, List.class);
@@ -285,7 +362,7 @@ public final class PuppetGroupMeshBridge {
         Long marker = markerValue instanceof Long ? (Long)markerValue : null;
         long created = longField(old, "vrK4gU", 0L);
         long updated = longField(old, "URJ8dKDdJ", 0L);
-        List<?> pins = listField(old, "CndAFIXdM");
+        if (pins == null) pins = listField(old, "CndAFIXdM");
         List<?> sways = listField(old, "KUafst");
         return constructor.newInstance(active, path, floatField(old, "cXGPd", 3f),
                 (int)longField(old, "JRlVn4f", 1L), marker, created, updated, pins, sways);
