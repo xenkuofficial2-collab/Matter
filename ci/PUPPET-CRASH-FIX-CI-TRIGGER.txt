@@ -1,0 +1,1 @@
+Temporary CI trigger for verification of PuppetParentFollowBridge.loadParentLinks(Context), the packaged DEX signature, and the rebuilt parallel-install APK. This file is not part of the application and will be removed after verification.
