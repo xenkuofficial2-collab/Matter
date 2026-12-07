@@ -44,6 +44,7 @@ if "Composition-edge walls must contain falling bodies" not in s:
         BodyDefinition rightWall = box(-2, BodyType::Static,
                 stageWidth + wall * 0.5f, stageHeight * 0.5f,
                 wall * 0.5f, stageHeight * 0.5f + wall);
+        rightWall.restitution = 0.0f;
         BodyDefinition movingBody = box(51, BodyType::Dynamic,
                 stageWidth - 100.0f, 300.0f, 18.0f, 18.0f);
         movingBody.restitution = 0.0f;
