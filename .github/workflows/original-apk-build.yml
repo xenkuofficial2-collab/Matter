@@ -88,7 +88,7 @@ jobs:
           test -s keyflow-original/android/PluginsActivity.java
           test -s keyflow-original/android/MatterMotionEngine.java
           test -s keyflow-original/android/MatterMotionEngineSelfTest.java
-          grep -F 'workspaceNames={"BODIES","MOTION","JOINTS","GLOBAL","EXPORT"}' keyflow-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"BODIES","BODY PROPS","JOINTS","WORLD","BAKE"}' keyflow-original/android/PluginsActivity.java
           grep -F 'NEWTON_AEMATIC' keyflow-original/android/MatterMotionEngine.java
           grep -F 'NEWTON_TRIGGermatic' keyflow-original/android/MatterMotionEngine.java || grep -F 'NEWTON_TRIGGERMATIC' keyflow-original/android/MatterMotionEngine.java
           grep -F 'final boolean dockedPanels=screenWidthDp>=720' keyflow-original/android/PluginsActivity.java
