@@ -81,7 +81,10 @@ jobs:
           print("Newton identity consolidation deferred to the single-plugin patch: PASS")
           PY
           python3 .github/patch/newton-feature-batch.py
-          echo "Newton text/custom geometry and mesh precision patch: PASS"
+          python3 .github/patch/newton-java-contact-manifold.py
+          python3 .github/patch/newton-body-props-layout.py
+          python3 .github/patch/newton-identity-cleanup.py
+          echo "Newton Java solver, contact manifold, and workspace source patches: PASS"
           test -s keyflow-original/android/PluginsActivity.java
           test -s keyflow-original/android/MatterMotionEngine.java
           test -s keyflow-original/android/MatterMotionEngineSelfTest.java
@@ -798,52 +801,6 @@ jobs:
           PY
           echo "Persistent parent-link UI, saved reference poses and render transform bridge: PASS"
 
-          # Keep Newton's right and bottom colliders as thin boundary strips.
-          # Their prior half-width/half-height mistakenly used half the entire
-          # composition, leaving a massive static polygon overlapping the stage.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("keyflow-original/android/PluginsActivity.java")
-          s = p.read_text(encoding="utf-8")
-          fixes = [
-              (
-                  "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,stageWidth*.5f+wall,stageHeight*.5f+wall))return failNative();",
-                  "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
-                  "right wall thickness"
-              ),
-              (
-                  "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,stageHeight*.5f+wall))return failNative();",
-                  "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();",
-                  "bottom wall thickness"
-              )
-          ]
-          for old, new, label in fixes:
-              if old in s:
-                  if s.count(old) != 1:
-                      raise SystemExit(label + ": ambiguous source match")
-                  s = s.replace(old, new, 1)
-              elif new not in s:
-                  raise SystemExit(label + ": expected wall-construction expression not found")
-          required = [
-              "if(wallLeft&&!addNativeWall(-1,-wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
-              "if(wallRight&&!addNativeWall(-2,stageWidth+wall*.5f,stageHeight*.5f,wall*.5f,stageHeight*.5f+wall))return failNative();",
-              "if(wallTop&&!addNativeWall(-3,stageWidth*.5f,-wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();",
-              "if(wallBottom&&!addNativeWall(-4,stageWidth*.5f,stageHeight+wall*.5f,stageWidth*.5f+wall,wall*.5f))return failNative();"
-          ]
-          for expression in required:
-              if expression not in s:
-                  raise SystemExit("Boundary wall geometry validation failed: " + expression)
-          # Exercise the stage-edge arithmetic at a representative composition.
-          width, height, wall = 1280.0, 720.0, 144.0
-          right_left = width + wall*.5 - wall*.5
-          floor_top = height + wall*.5 - wall*.5
-          if abs(right_left-width) > 1e-6 or abs(floor_top-height) > 1e-6:
-              raise SystemExit("Right/bottom colliders do not begin at the composition edge")
-          p.write_text(s, encoding="utf-8")
-          print("Newton right/bottom wall dimensions: PASS")
-          print("Newton boundary strips begin exactly at composition edges: PASS")
-          PY
-
           # Re-run the Newton and export-policy regression suites after all source patches.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java keyflow-original/android/ExportQualityPolicy.java keyflow-original/android/ExportQualityPolicySelfTest.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java keyflow-original/android/PuppetPhysicsLinkSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
@@ -1147,46 +1104,33 @@ jobs:
           Build integration:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
-          - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
-          - .github/patch/newton-workspace-ui.py, which adds Newton studio branding, scrollable workspace navigation, graphite/cyan styling and the six-panel desktop dock arrangement.
-          - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in Newton preview and timeline bake, includes linked descendants in exported keyframes, and routes linked scenes to the compatibility solver until native runtime body-type switching is available.
-          - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
-          - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
-          - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.
-          - .github/patch/newton-deep-physics.py, which forwards real Box2D contacts to the preview, aligns contour geometry, preserves global gravity scale and routes unsupported settings to the compatibility solver.
-          - .github/patch/newton-fixture-merge.py, which merges adjacent triangulation cells into convex Box2D fixtures to remove internal-edge contacts and reduce fixture counts.
-          - .github/patch/newton-joint-parity.py.gz.b64, which enables real Box2D Distance, Spring, Rope, Pin, Pivot, Piston, Wheel and Weld joints; Blob uses the same Spring links, and unsupported joint controls explicitly retain the Java fallback.
-          - .github/patch/newton-native-magnetism.py, which ports Newton's squared radial magnetism falloff and acceptance switch into native body-pair velocity updates.
-          - .github/patch/newton-native-sensors.py, which enables native Box2D sensor-body overlap pairs and ENTER/STAY/EXIT state; zones and trigger-linked behavior remain on the compatibility path.
-          - .github/patch/newton-native-animators.py, which ports the Float, Wiggle and Orbit animator velocity curves (including strength and frequency) into native Box2D stepping.
-          - .github/patch/newton-native-feature-routing.py, which asserts supported sensor and animator bodies are no longer blocked by stale Java-fallback gates.
-          - .github/patch/newton-native-aematic.py, which passes sampled AEmatic targets and spring/damper properties through JNI and updates them during each frame before Box2D stepping.
-          - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
-          - .github/patch/newton-native-grenade.py.gz, a gzip-compressed helper adding timed radial grenades, ray-count sampling, solid occlusion, mass-scaled impulses, and regression tests.
-          - .github/patch/newton-layer-parent-links.patch.gz.b64, a compressed source patch adding a persisted per-layer Follow Parent selector and parent-space position/rotation/scale propagation without reusing Keyflow's Group-membership parentId.
-          - .github/patch/newton-parent-link-baselines.py, which stores the parent and child reference transforms when a link is created and restores them at startup.
-          - .github/patch/newton-boundary-regression.py, which adds native Box2D falling-body and horizontal-body tests against the exact Android bottom/right composition-wall geometry.
+          - .github/patch/newton-feature-batch.py, which applies Newton geometry, text outlines, body properties, snapshots, actions history and settings compatibility.
+          - .github/patch/newton-java-contact-manifold.py, which adds rotated-AABB broadphase, clipped two-point SAT face manifolds, per-point sequential impulses and real contact-keyframe samples to the standalone Java solver.
+          - .github/patch/newton-body-props-layout.py, which separates the Body Properties workspace from the layer list.
+          - .github/patch/newton-workspace-ui.py, which applies Newton studio branding and the responsive dock workspace.
+          - .github/patch/newton-identity-cleanup.py, which removes visible legacy Matter Motion branding in favour of Newton.
+          - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in preview and timeline export, including linked descendants.
+          - .github/patch/newton-parent-link-baselines.py, which stores reference transforms when a parent link is created and restores them at startup.
+          - .github/patch/newton-layer-parent-links.patch.gz.b64, which adds the persistent per-layer Follow Parent selector without reusing Keyflow's Group membership field.
 
-          Native UI:
-          - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
-          - Native text glyph-outline collision and generic custom vector-path discovery; 256px mesh precision and up to 512 compound pieces.
-          - Newton body density, initial linear/angular velocity, linear damping, preview color and hidden-but-colliding bodies.
-          - Newton body modes and advanced body controls, sensors, groups/masks, forces and world controls.
-          - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview and timeline simulation sessions; unsupported advanced scene features use the existing Java fallback.
-          - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
-          - Newton writes standard position and rotation keyframes to target layers.
-          - Parented children receive their parent's evaluated Puppet mesh displacement during rendering; saved layer transforms and keyframes remain untouched.
-          - Group-layer Puppet composite support is not included yet; it still needs a non-destructive renderable group composite mesh.
+          Newton UI and solver:
+          - The independent Java rigid-body solver is the sole physics runtime used by Newton preview and timeline simulation.
+          - No Box2D runtime, Box2D JNI bridge, native physics shared library or second physics engine is built or packaged.
+          - Text glyph outlines and custom vector paths are converted to collider contours; mesh precision controls contour sampling.
+          - Body modes include Dynamic, Static, Kinematic, Dormant, AEmatic, Dead and Triggermatic.
+          - Body properties include mass/density, friction, restitution, damping, gravity scale, fixed rotation, collision filters and preview colour.
+          - Constraints include Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style soft links.
+          - Newton forces and behaviours include magnetism, Float/Wiggle/Orbit animators, Waterlike buoyancy/drag/lift, Grenade impulses, sensors, trigger activation and teleportation portals.
+          - Linked Puppet children are attached to their parent through actual physics Weld constraints during simulation and timeline export.
+          - Newton writes editable position and rotation keyframes to the original Keyflow layers.
 
           Physics/regression coverage:
-          - Point-contact tipping from rest for symmetric bodies.
-          - Compound alpha-silhouette regression: transparent holes remain passable while opaque pieces register collisions.
-          - Actual Box2D contact-event regression, including a circle landing on a triangle apex; contact flags are carried through bulk JNI state.
-          - Convex fixture seam regression: round contours are merged from individual triangles into a bounded number of convex fixtures without filling polygon holes.
-          - Newton body types, AEmatic/dormant/triggermatic, solver controls, joints with angular limits, portals, contact export, forces, sensors and bounds.
-          - Native C++ contour/physics tests and Android arm64-v8a library build run in CI.
-          - JNI runtime adapter routes supported Dynamic/Static/Kinematic contour bodies, representable Distance/Spring/Rope/Pin/Pivot/Piston/Wheel/Weld joints, and magnetism-compatible body pairs through native Box2D; unsupported advanced settings retain the Java fallback.
-          - Preview and timeline simulation use one bulk JNI step/snapshot call per frame instead of per-body state calls.
+          - Deterministic replay, point-contact tipping, rotated bounds, polygon SAT and transparent-hole/opaque-silhouette collisions.
+          - Two-point support-face contact stability and contact-keyframe export.
+          - Body modes, solver controls, joints and angular limits, portals, forces, sensors, Waterlike, Grenade and bounds.
+          - Puppet parent follow, Group mesh bounds and export-quality policy regression suites.
+          - CI compiles the standalone Java solver and plugin DEX, rebuilds the Android APK, signs it, and verifies package contents.
+          - Android on-device testing is still required for Keyflow renderer transforms, long simulations and editor interactions.
 
           InputStream and timeline update fixes:
           - The ZIP reader no longer closes the caller-owned Android document stream.
