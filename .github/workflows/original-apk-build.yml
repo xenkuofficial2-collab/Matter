@@ -860,6 +860,7 @@ jobs:
                   print(f"  app {index}: {line.strip()}")
           PY
           python3 work/newton-single-plugin-fixes.py app
+          python3 .github/patch/newton-workspace-ui.py
           # Match the visible preview shape, report actual Box2D contacts, and
           # invalidate native worlds when unsupported world controls change.
           python3 .github/patch/newton-deep-physics.py app
@@ -996,7 +997,9 @@ jobs:
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"}' matterae-original/android/PluginsActivity.java
+          grep -F 'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
+          grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' matterae-original/android/PluginsActivity.java
+          grep -F 'workspaceNavScroll.addView(workspaceNav' matterae-original/android/PluginsActivity.java
           grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
           grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
           grep -F 'workspacePages[2].addView(inspector)' matterae-original/android/PluginsActivity.java
