@@ -798,7 +798,9 @@ jobs:
 
           # Add persistent user-authored layer parenting as a separate relationship;
           # do not overload Keyflow's VcEHm field, which also participates in Group membership.
-          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 | gzip -d > work/newton-layer-parent-links.patch
+          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
+            | gzip -d \
+            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-baselines.py
