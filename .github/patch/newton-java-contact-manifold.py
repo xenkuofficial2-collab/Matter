@@ -95,7 +95,10 @@ engine = once(engine,
                     Contact contact = collide(a, b);""",
 "Newton rotated-AABB broadphase")
 
-engine = once(engine,
+# The packed Keyflow archive may already include the contact-event hook. Only
+# add it to the older source variant that lacks the real SAT contact callback.
+if "recordContact(a,b,contact);" not in engine:
+    engine = once(engine,
 """                    a.collided = true; b.collided = true;
                     if (a.sensor || b.sensor || a.waterlike || b.waterlike) {""",
 """                    a.collided = true; b.collided = true;
