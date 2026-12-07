@@ -101,9 +101,9 @@ public final class PuppetParentFollowBridge {
                         // Match Keyflow's CndAFIXdM renderer path: anchorX is
                         // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
                         // Child position is relative to that parent pivot in parent-local pixels.
+                        float[] parentAnchor = parentAnchorCoordinates(parentTransform);
                         float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
-                                floatField(parentTransform, "CndAFIXdM"),
-                                floatField(parentTransform, "URJ8dKDdJ"), childX, childY);
+                                parentAnchor[0], parentAnchor[1], childX, childY);
                         float px = attachment[0];
                         float py = attachment[1];
                         Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
@@ -161,10 +161,20 @@ public final class PuppetParentFollowBridge {
     }
 
     /**
+     * tHyXZiAF stores ANCHOR_X in URJ8dKDdJ and ANCHOR_Y in CndAFIXdM.
+     * Return the pair in X/Y order; the obfuscated fields are not ordered by axis.
+     */
+    static float[] parentAnchorCoordinates(Object transform) throws Exception {
+        return new float[]{
+                floatField(transform, "URJ8dKDdJ"),
+                floatField(transform, "CndAFIXdM")
+        };
+    }
+
+    /**
      * Converts the child's parent-local pivot position into the parent's source mesh
-     * coordinates. These exact anchor multipliers are used by Keyflow's own renderer:
-     * CndAFIXdM * width and URJ8dKDdJ * height. No clamping is applied, because off-layer
-     * anchors are valid authoring choices.
+     * coordinates. No clamping is applied because off-layer anchors are valid authoring
+     * choices. Parent dimensions are width then height; anchors are X then Y.
      */
     static float[] attachmentPointInParentMeshLocal(float parentWidth,float parentHeight,
                                                       float anchorX,float anchorY,
