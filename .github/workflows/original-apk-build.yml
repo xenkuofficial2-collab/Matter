@@ -1260,6 +1260,7 @@ jobs:
           cp .github/patch/newton-workspace-source-patch.b64.* "$PATCH/.github/patch/"
           cp .github/patch/native-runtime-batch.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-body-props-layout.py "$PATCH/.github/patch/"
+          cp .github/patch/newton-workspace-ui.py "$PATCH/.github/patch/"
           cp .github/patch/native-bulk-step-state.py "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-fixes.py.gz.b64 "$PATCH/.github/patch/"
           cp .github/patch/newton-single-plugin-compat.py "$PATCH/.github/patch/"
@@ -1305,6 +1306,7 @@ jobs:
           - .github/workflows/original-apk-build.yml
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
           - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
+          - .github/patch/newton-workspace-ui.py, which adds Newton studio branding, scrollable workspace navigation, graphite/cyan styling and the six-panel desktop dock arrangement.
           - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
           - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
           - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.

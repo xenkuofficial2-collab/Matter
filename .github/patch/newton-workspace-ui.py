@@ -90,6 +90,27 @@ replace_once(
         workspaceShell.addView(workspaceNavScroll,new LinearLayout.LayoutParams(-1,-2));''',
     "scrollable workspace navigation")
 
+# Rebuild the wide-screen docks after the six Newton workspaces are finalized.
+# Centre owns the live viewport, body list and timeline; side docks own body/world
+# properties and joints, matching Newton's panel-first workflow.
+dock_start = source.find("            LinearLayout leftDock=new LinearLayout(this);")
+dock_end = source.find("            dockRow.setGravity", dock_start)
+if dock_start < 0 or dock_end < 0:
+    raise SystemExit("Newton dock layout block was not found")
+dock_block = '''            LinearLayout leftDock=new LinearLayout(this);leftDock.setOrientation(1);
+            LinearLayout centreDock=new LinearLayout(this);centreDock.setOrientation(1);
+            LinearLayout rightDock=new LinearLayout(this);rightDock.setOrientation(1);
+            for(ScrollView scroll:workspaceScrolls)scroll.setVisibility(View.VISIBLE);
+            leftDock.addView(workspaceScrolls[2],new LinearLayout.LayoutParams(-1,0,1.15f));
+            leftDock.addView(workspaceScrolls[4],new LinearLayout.LayoutParams(-1,0,.85f));
+            centreDock.addView(stage,new LinearLayout.LayoutParams(-1,-2));
+            centreDock.addView(workspaceScrolls[1],new LinearLayout.LayoutParams(-1,0,.9f));
+            centreDock.addView(workspaceScrolls[5],new LinearLayout.LayoutParams(-1,0,.65f));
+            rightDock.addView(workspaceScrolls[3],new LinearLayout.LayoutParams(-1,0,1f));
+            LinearLayout dockRow=new LinearLayout(this);dockRow.setOrientation(0);
+'''
+source = source[:dock_start] + dock_block + source[dock_end:]
+
 source = source.replace('label("PHYSICS VIEWPORT",10,0xffd2a18e)', 'label("SIMULATION VIEW",10,0xff72c5d2)')
 source = source.replace('COMPOSITION PREVIEW  ·  tap a layer to inspect it · green lines show collision pieces',
                         'COMPOSITION  ·  select bodies, inspect contours and preview contacts')
