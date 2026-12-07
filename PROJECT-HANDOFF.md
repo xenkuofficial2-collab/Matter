@@ -14,7 +14,7 @@ Do not describe the target as MatterAE, Matter Motion, Newton Lite or Newton 4. 
 
 ### Physics engine constraint
 
-**Do not use Box2D.** Do not substitute Box2D, Planck.js, Matter.js or another third-party physics engine and label it Newton. Implement the required physics behavior as a first-party engine. Newton's proprietary source code is not assumed to be available; never claim that the proprietary source has been obtained or reproduced verbatim.
+Use an evidence-led engine decision. The existing independent Newton-side Java solver is the current preferred live route because its host regression suite is reported to pass the current body-mode, contact-response, joint, portal, sensor, gravity, Waterlike, Grenade, and contact-export checks. First verify those tests on the current branch and make that solver the single live route if they remain green. Improve its contact solver and full feature coverage. Box2D is allowed if testing demonstrates it is needed for correct Newton-level behavior, stability, or missing features; it is not forbidden and must not be added merely for appearance. Do not claim access to Motion Boutique's proprietary Newton source.
 
 The target is full Newton feature parity, not a small set of rigid-body features. Build a feature inventory from the Newton reference and track every setting and behavior to implementation and tests. Do not mark parity complete while any requested feature, setting or workflow remains missing or unverified.
 
@@ -33,7 +33,7 @@ The existing parent-child system must propagate the parent's **actual animated P
 
 - Modify the existing Keyflow app/repository. Preserve existing screens, tools, assets and behavior unless a change is required for the requested integration or bug fix.
 - Inspect the actual current branch and source before editing. Do not rely on stale handoff claims or old build numbers.
-- Do not add a dependency on Box2D or another substitute physics engine.
+- Choose the physics backend based on measured parity, correctness, stability, and integration cost. Box2D is allowed when evidence shows it is needed; avoid parallel live engines and avoid switching backends silently between preview and export.
 - Do not call a setting implemented merely because it appears in the UI. Verify that it changes the actual simulation/result.
 - Newton parity includes accurate source/layer geometry, body and collider controls, world settings, constraints/joints, collision behavior, animation/preview, and export/bake workflows. Derive the complete checklist from Newton's actual feature set; do not silently omit features.
 - Do not add a new Puppet editor. Fix deformation propagation in Keyflow's existing Puppet/parenting pipeline.
@@ -77,7 +77,7 @@ The current source branch, latest commits, build results and implementation stat
 
 ### Required first engineering tasks
 
-1. Inspect the current Newton implementation and remove/replace any Box2D or other substitute-engine dependency and all code paths that misrepresent that dependency as Newton.
+1. Verify the existing Java solver regression suite on the current branch, confirm one deterministic live simulation route for preview and export, and improve the contact manifold/solver. Re-evaluate Box2D only if tests expose a real capability or stability gap.
 2. Build a complete Newton feature/settings parity checklist and map each item to real implementation, UI, and tests.
 3. Trace Keyflow's existing Puppet mesh evaluation and parent/child transform pipeline. Fix child-layer deformation inheritance for linked eyes/mouth and other descendants, preserving local offsets and child animation.
 4. Run targeted tests for nested parent links, animated Puppet deformation, tweening, offsets, rotation/scale, and export/bake.
