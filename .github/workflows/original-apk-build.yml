@@ -905,6 +905,13 @@ jobs:
           print("Export-quality UI uses the shared setting/cache bridge: PASS")
           PY
 
+          # Add persistent user-authored layer parenting as a separate relationship;
+          # do not overload Keyflow's VcEHm field, which also participates in Group membership.
+          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 | gzip -d > work/newton-layer-parent-links.patch
+          git apply --check work/newton-layer-parent-links.patch
+          git apply work/newton-layer-parent-links.patch
+          echo "Persistent parent-link UI and render transform bridge: PASS"
+
           # Re-run the Newton and export-policy regression suites after all source patches.
           javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
@@ -1185,6 +1192,7 @@ jobs:
           cp .github/patch/newton-native-aematic.py "$PATCH/.github/patch/"
           cp .github/patch/newton-native-waterlike.py.gz "$PATCH/.github/patch/"
           cp .github/patch/newton-native-grenade.py.gz "$PATCH/.github/patch/"
+          cp .github/patch/newton-layer-parent-links.patch.gz.b64 "$PATCH/.github/patch/"
           cp native-newton-source.tar.xz.b64.* "$PATCH/"
           cp -R native-newton "$PATCH/"
           cp .github/patch/newton-dock-layout.patch "$PATCH/.github/patch/"
@@ -1227,6 +1235,7 @@ jobs:
           - .github/patch/newton-native-aematic.py, which passes sampled AEmatic targets and spring/damper properties through JNI and updates them during each frame before Box2D stepping.
           - .github/patch/newton-native-waterlike.py.gz, a gzip-compressed helper adding non-solid fluid regions, buoyancy, drag, lift, surface response, and native regression tests.
           - .github/patch/newton-native-grenade.py.gz, a gzip-compressed helper adding timed radial grenades, ray-count sampling, solid occlusion, mass-scaled impulses, and regression tests.
+          - .github/patch/newton-layer-parent-links.patch.gz.b64, a compressed source patch adding a persisted per-layer Follow Parent selector and parent-space position/rotation/scale propagation without reusing Keyflow's Group-membership parentId.
 
           Native UI:
           - Responsive Newton workspace: docked Bodies/Global, Viewport/Motion and Joints/Export panels on wide layouts; compact panel bar on portrait phones.
