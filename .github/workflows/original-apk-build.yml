@@ -13,7 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: keyflaw-parallel-apk-${{ github.ref }}
+  # Give each repair build its own concurrency key so stale queued runs from earlier
+  # dispatch attempts cannot serialize or block the current APK verification.
+  group: keyflaw-parallel-apk-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
