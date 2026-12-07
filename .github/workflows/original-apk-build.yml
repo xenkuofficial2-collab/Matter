@@ -991,10 +991,10 @@ jobs:
           - ExportQualityBridge.java: H.264 export-quality hook.
           - ExportQualityPolicy.java: tested resolution/frame-rate-aware bitrate floor for the modern and legacy exporters.
           - ExportQualityPolicySelfTest.java: pure JVM regression coverage for export-quality policy.
-          - PuppetParentFollowBridge.java: render-only parent Puppet mesh displacement propagation for child layers.
-          - PuppetGroupMeshBridge.java: computed animated Group bounds for Keyflow's composite alpha-mask mesh renderer.
-          - PuppetParentFollowBridgeSelfTest.java: barycentric/nearest-edge and parent-cycle regression tests.
-          - Group Puppet geometry assertions: anchor/rotation/scale-aware union bounds for child content.
+          - PuppetParentFollowBridge.java: render-only parent Puppet mesh deformation propagation, including native anchor-axis mapping, cycle guards and topology-safe mesh sampling.
+          - PuppetParentFollowBridgeSelfTest.java: parent-ID, native anchor mapping, mesh interpolation, affine deformation and cycle regression tests.
+          - PuppetGroupMeshBridge.java: native Group-compositor bounds, generated native Puppet mesh, safe refresh, new-Group state initialization and PuppetPin coordinate remapping.
+          - PuppetGroupMeshBridgeSelfTest.java: Group mesh topology, bounds, pin-remapping and invalid-input regression tests.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
           - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
@@ -1074,6 +1074,8 @@ jobs:
           - matterae-original/android/ExportQualityBridge.java
           - matterae-original/android/PuppetParentFollowBridge.java
           - matterae-original/android/PuppetParentFollowBridgeSelfTest.java
+          - matterae-original/android/PuppetGroupMeshBridge.java
+          - matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           - matterae-original/android/ExportQualityPolicy.java
           - matterae-original/android/ExportQualityPolicySelfTest.java
           - PLUGIN-HOST-INSTALL.md
@@ -1104,8 +1106,11 @@ jobs:
           - SDK-free native Box2D 2.4.0 + Poly2Tri backend wired into compatible live preview and timeline simulation sessions; unsupported advanced scene features use the existing Java fallback.
           - Distance, Spring, Rope, Pin, Pivot, Piston, Wheel, Weld and Blob-style joints.
           - Newton writes standard position and rotation keyframes to target layers.
-          - Parented children receive their parent's evaluated Puppet mesh displacement during rendering; saved layer transforms and keyframes remain untouched.
-          - Group-layer Puppet composite support is not included yet; it still needs a non-destructive renderable group composite mesh.
+          - Parented children receive displacement and local stretch/rotation from their parent's evaluated Puppet triangle mesh during rendering. Native ANCHOR_X/ANCHOR_Y mapping is used, parent cycles are rejected, and saved transforms/keyframes are not rewritten.
+          - Native Group layers use Keyflow's existing composite renderer and Puppet raster/mesh route; child layers stay separately editable and preserve the compositor's masks, opacity, visibility and stacking.
+          - A bounded native-format triangle grid is generated for each eligible Group. Fresh Groups receive Keyflow's default Puppet state only after mesh validation succeeds.
+          - Generated Group meshes refresh when composite bounds change. Existing PuppetPin rest and current/deformed coordinates are remapped when a generated mesh is resized; imported/user-authored mesh paths are never replaced.
+          - Group meshes are uniform deformation grids over the composite bounds, not alpha-contour triangulations. Complex Group content, pin editing and save/reopen remain device-verification items.
 
           Physics/regression coverage:
           - Point-contact tipping from rest for symmetric bodies.
