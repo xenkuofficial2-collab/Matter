@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   rebuild-original:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
       - name: Check out recovered original APK contents
