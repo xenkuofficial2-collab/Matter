@@ -647,13 +647,16 @@ jobs:
           test -s keyflow-original/newton-native/src/NewtonJni.cpp
           mkdir -p work/puppet-test-classes work/plugin-classes dist/plugin-dex
           git clone --depth 1 --branch v2.4.2 https://github.com/erincatto/box2d.git work/box2d
+          test -f work/box2d/src/CMakeLists.txt
+          test -f work/box2d/CMakeLists.txt
+          echo "Box2D source root: $(pwd)/work/box2d"
           BOX2D_COMMIT="$(git -C work/box2d rev-parse HEAD)"
           test "$BOX2D_COMMIT" = "411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230"
           echo "Pinned Box2D v2.4.2 source: $BOX2D_COMMIT"
 
           # Host-side native regression tests run before Android packaging.
           "$CMAKE" -S keyflow-original/newton-native -B work/newton-host \
-            -DBOX2D_SOURCE_DIR="$GITHUB_WORKSPACE/work/box2d" \
+            -DBOX2D_ROOT="$GITHUB_WORKSPACE/work/box2d" \
             -DNEWTON_BUILD_TESTS=ON
           "$CMAKE" --build work/newton-host --config Release --parallel 2
           ctest --test-dir work/newton-host --output-on-failure
@@ -665,7 +668,7 @@ jobs:
               -DANDROID_ABI="$ABI" \
               -DANDROID_PLATFORM=android-26 \
               -DANDROID_STL=c++_static \
-              -DBOX2D_SOURCE_DIR="$GITHUB_WORKSPACE/work/box2d" \
+              -DBOX2D_ROOT="$GITHUB_WORKSPACE/work/box2d" \
               -DNEWTON_BUILD_TESTS=OFF
             "$CMAKE" --build "work/newton-$ABI" --config Release --parallel 2
             NATIVE_LIB="$(find "work/newton-$ABI" -type f -name libkeyflaw_newton.so -print -quit)"

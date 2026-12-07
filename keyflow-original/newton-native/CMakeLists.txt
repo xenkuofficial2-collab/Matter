@@ -5,11 +5,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(BOX2D_SOURCE_DIR "" CACHE PATH "Path to the pinned Box2D v2.4.2 source checkout")
+set(BOX2D_ROOT "" CACHE PATH "Path to the pinned Box2D v2.4.2 source checkout")
 option(NEWTON_BUILD_TESTS "Build host-side Newton regression tests" ON)
 
-if(NOT EXISTS "\${BOX2D_SOURCE_DIR}/src/CMakeLists.txt")
-    message(FATAL_ERROR "BOX2D_SOURCE_DIR must point to the Box2D v2.4.2 checkout")
+if(NOT EXISTS "\${BOX2D_ROOT}/src/CMakeLists.txt")
+    message(FATAL_ERROR "BOX2D_ROOT must point to the Box2D v2.4.2 checkout")
 endif()
 
 set(BOX2D_BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
@@ -17,7 +17,7 @@ set(BOX2D_BUILD_TESTBED OFF CACHE BOOL "" FORCE)
 set(BOX2D_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(BOX2D_USER_SETTINGS OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-add_subdirectory("\${BOX2D_SOURCE_DIR}" "\${CMAKE_CURRENT_BINARY_DIR}/box2d")
+add_subdirectory("\${BOX2D_ROOT}" "\${CMAKE_CURRENT_BINARY_DIR}/box2d")
 
 add_library(newton_core STATIC
     src/NewtonWorld.cpp
