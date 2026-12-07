@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retarget the legacy parent-link patch hunk after Newton Lite removal."""
+"""Match the parent-link patch to the recovered archive's startup method name."""
 from pathlib import Path
 import sys
 
@@ -13,4 +13,4 @@ if new not in source:
         raise SystemExit(f"Expected one intermediate Lite cleanup call in parent patch, found {count}")
     source=source.replace(old,new,1)
 patch_path.write_text(source,encoding="utf-8")
-print("Removed obsolete Lite-installer context from parent-link patch: PASS")
+print("Parent-link onCreate context matched to ensureBundledNewtonLite: PASS")
