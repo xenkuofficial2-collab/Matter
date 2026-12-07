@@ -853,10 +853,10 @@ jobs:
           grep -F 'bottomDock.addView(workspaceScrolls[5],bottomExportP)' keyflow-original/android/PluginsActivity.java
           grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' keyflow-original/android/PluginsActivity.java
           grep -F 'workspaceNavScroll.addView(workspaceNav' keyflow-original/android/PluginsActivity.java
-          grep -F 'section("TIMELINE")' keyflow-original/android/PluginsActivity.java
+          grep -F 'section("EXPORT TO TIMELINE")' keyflow-original/android/PluginsActivity.java
           grep -F 'Apply to Timeline' keyflow-original/android/PluginsActivity.java
-          grep -F 'workspacePages[2].addView(inspector)' keyflow-original/android/PluginsActivity.java
-          grep -F 'root=workspacePages[5];' keyflow-original/android/PluginsActivity.java
+          grep -F 'centreDock.addView(stage' keyflow-original/android/PluginsActivity.java
+          grep -F 'rightDock.addView(workspaceScrolls[4]' keyflow-original/android/PluginsActivity.java
           ! grep -F 'BAKE MOTION' keyflow-original/android/PluginsActivity.java
           ! grep -F 'Bake / replace motion' keyflow-original/android/PluginsActivity.java
           ! grep -F 'ensureBundledNewtonLite' keyflow-original/android/PluginsActivity.java
