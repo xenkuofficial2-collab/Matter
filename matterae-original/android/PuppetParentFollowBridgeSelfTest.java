@@ -82,6 +82,16 @@ public final class PuppetParentFollowBridgeSelfTest {
         near("Puppet rotation rotates child layer",90f,rotated[2]);
         float[] unchanged=PuppetParentFollowBridge.sampleDisplacement(rest,rest,triangles,50,50,0,0,100,100);
         near("unchanged X",0f,unchanged[0]); near("unchanged Y",0f,unchanged[1]);
+
+        float[] ringRest={0,0,40,0,40,100,0,100,60,0,100,0,100,100,60,100};
+        float[] ringDeformed={0,0,48,0,48,100,0,100,68,0,100,0,100,100,68,100};
+        int[] ringTriangles={0,1,2,0,2,3,4,5,6,4,6,7};
+        check("transparent hole does not inherit nearest-edge deformation",
+                PuppetParentFollowBridge.sampleDisplacement(ringRest,ringDeformed,ringTriangles,
+                        50f,50f,0f,0f,100f,100f)==null);
+        float[] outsideHoleMesh=PuppetParentFollowBridge.sampleDisplacement(
+                ringRest,ringDeformed,ringTriangles,120f,50f,0f,0f,100f,100f);
+        check("nearby point outside Group mesh retains edge extrapolation",outsideHoleMesh!=null);
         check("invalid triangles rejected",PuppetParentFollowBridge.sampleDisplacement(rest,deformed,new int[]{0,1},25,50,0,0,100,100)==null);
         check("far-away child rejected",PuppetParentFollowBridge.sampleDisplacement(rest,deformed,triangles,10000,10000,0,0,100,100)==null);
         java.util.Map<String,String> valid=new java.util.HashMap<>();
