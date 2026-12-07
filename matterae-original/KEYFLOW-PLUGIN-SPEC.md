@@ -6,7 +6,7 @@ Status: active, incomplete implementation. This document describes the single bu
 
 Keyflow's native ancestor-chain resolver reads `KR2XxHdAY.VcEHm` as the parent layer ID and walks upward by matching it to each layer's `fzZ6OQ2f` ID. The render-only bridge uses this confirmed field, evaluates the parent's Puppet mesh at the requested composition time, and interpolates child displacement inside the actual triangulated mesh. It uses a copied render-transform map so saved transforms and keyframes are not written during preview.
 
-Nested parent chains are processed parent-first with cycle guards. Local attachment coordinates and the affine rotation/scale response still require Android-device verification with parent translation, rotation and scale combined.
+Nested parent chains are processed parent-first with cycle guards. Parent attachment coordinates use Keyflow's native ANCHOR_X/ANCHOR_Y fields in X/Y order. The affine rotation/scale response and combined parent translation, rotation and scale still require Android-device verification.
 
 ## Group Puppet mesh preparation
 
