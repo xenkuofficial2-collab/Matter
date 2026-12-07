@@ -815,7 +815,8 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/NativeNewtonBridge;'
-          strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'\n          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
+          strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
+          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
 
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
