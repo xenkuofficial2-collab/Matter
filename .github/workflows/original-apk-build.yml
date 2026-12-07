@@ -86,6 +86,13 @@ jobs:
           # Newton is one integrated plugin; discard the old experimental web sidecar.
           rm -rf plugins/newton-lite
           rm -f recovered-apk/assets/newton-lite-plugin.zip
+          # Install persistent Follow Parent metadata before layout adapters move the inspector UI.
+          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
+            | gzip -d \
+            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
+          git apply --check work/newton-layer-parent-links.patch
+          git apply work/newton-layer-parent-links.patch
+          python3 .github/patch/newton-parent-link-baselines.py
           cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
@@ -796,26 +803,7 @@ jobs:
           # Convert saved Follow Parent relationships into physics Weld constraints in preview and bake.
           python3 .github/patch/newton-parent-physics-links.py keyflow-original/android/PluginsActivity.java
 
-          # Add persistent user-authored layer parenting as a separate relationship;
-          # do not overload Keyflow's VcEHm field, which also participates in Group membership.
-          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
-            | gzip -d \
-            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
-          python3 - <<'PY'
-          import difflib
-          from pathlib import Path
-          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          print("=== COMPLETE FOLLOW PARENT PATCH ===")
-          for line in patch: print(line)
-          target=Path("keyflow-original/android/PluginsActivity.java")
-          lines=target.read_text(encoding="utf-8").splitlines()
-          print("=== POST-ADAPTER PLUGINS ACTIVITY LINES 405-455 ===")
-          for n in range(405,min(455,len(lines))):
-              print(f"{n+1}: {lines[n]}")
-          PY
-          git apply --check work/newton-layer-parent-links.patch
-          git apply work/newton-layer-parent-links.patch
-          python3 .github/patch/newton-parent-link-baselines.py
+          # Follow Parent UI and saved reference-pose support were installed before UI re-layout.
           # Load saved user-authored layer links during normal Keyflow startup,
           # not only when the user opens the Newton plugin screen.
           python3 - <<'PY'
