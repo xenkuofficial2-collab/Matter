@@ -34,7 +34,7 @@ source = source.replace('"Matter Motion enabled"', '"Newton enabled"')
 source = source.replace('"Open Matter Motion  ›"', '"Open Newton  ›"')
 
 tabs = re.compile(r'final String\[\] workspaceNames=\{[^}]+\};')
-source, count = tabs.subn('final String[] workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"};', source, count=1)
+source, count = tabs.subn('final String[] workspaceNames={"BODIES","PLAYBACK","PROPS","JOINTS","WORLD","EXPORT"};', source, count=1)
 if count != 1:
     raise SystemExit("Newton workspace navigation array was not found exactly once")
 
@@ -101,14 +101,29 @@ dock_block = '''            LinearLayout leftDock=new LinearLayout(this);leftDoc
             LinearLayout centreDock=new LinearLayout(this);centreDock.setOrientation(1);
             LinearLayout rightDock=new LinearLayout(this);rightDock.setOrientation(1);
             for(ScrollView scroll:workspaceScrolls)scroll.setVisibility(View.VISIBLE);
-            leftDock.addView(workspaceScrolls[2],new LinearLayout.LayoutParams(-1,0,1.15f));
-            leftDock.addView(workspaceScrolls[4],new LinearLayout.LayoutParams(-1,0,.85f));
-            centreDock.addView(stage,new LinearLayout.LayoutParams(-1,-2));
-            centreDock.addView(workspaceScrolls[1],new LinearLayout.LayoutParams(-1,0,.9f));
-            centreDock.addView(workspaceScrolls[5],new LinearLayout.LayoutParams(-1,0,.65f));
-            rightDock.addView(workspaceScrolls[3],new LinearLayout.LayoutParams(-1,0,1f));
-            LinearLayout dockRow=new LinearLayout(this);dockRow.setOrientation(0);
-'''
+            // Top Newton dock: Body Properties | Simulation viewport + Playback | Global Properties.
+            leftDock.addView(workspaceScrolls[2],new LinearLayout.LayoutParams(-1,-1));
+            centreDock.addView(stage,new LinearLayout.LayoutParams(-1,0,2.25f));
+            centreDock.addView(workspaceScrolls[1],new LinearLayout.LayoutParams(-1,0,.65f));
+            rightDock.addView(workspaceScrolls[4],new LinearLayout.LayoutParams(-1,-1));
+            LinearLayout dockTop=new LinearLayout(this);dockTop.setOrientation(0);
+            dockTop.setGravity(android.view.Gravity.TOP);
+            LinearLayout.LayoutParams leftP=new LinearLayout.LayoutParams(0,-1,1.0f);leftP.rightMargin=dp(4);
+            LinearLayout.LayoutParams centreP=new LinearLayout.LayoutParams(0,-1,2.2f);centreP.leftMargin=dp(2);centreP.rightMargin=dp(2);
+            LinearLayout.LayoutParams rightP=new LinearLayout.LayoutParams(0,-1,1.0f);rightP.leftMargin=dp(4);
+            dockTop.addView(leftDock,leftP);dockTop.addView(centreDock,centreP);dockTop.addView(rightDock,rightP);
+            // Bottom Newton dock mirrors the native Bodies / Joints / Export panel row.
+            LinearLayout bottomDock=new LinearLayout(this);bottomDock.setOrientation(0);
+            LinearLayout.LayoutParams bottomBodiesP=new LinearLayout.LayoutParams(0,-1,1.20f);bottomBodiesP.rightMargin=dp(4);
+            LinearLayout.LayoutParams bottomJointsP=new LinearLayout.LayoutParams(0,-1,1.0f);
+            LinearLayout.LayoutParams bottomExportP=new LinearLayout.LayoutParams(0,-1,1.0f);bottomExportP.leftMargin=dp(4);
+            bottomDock.addView(workspaceScrolls[0],bottomBodiesP);
+            bottomDock.addView(workspaceScrolls[3],bottomJointsP);
+            bottomDock.addView(workspaceScrolls[5],bottomExportP);
+            LinearLayout dockStack=new LinearLayout(this);dockStack.setOrientation(1);
+            dockStack.addView(dockTop,new LinearLayout.LayoutParams(-1,0,2.05f));
+            dockStack.addView(bottomDock,new LinearLayout.LayoutParams(-1,0,.95f));
+
 source = source[:dock_start] + dock_block + source[dock_end:]
 
 source = source.replace('label("PHYSICS VIEWPORT",10,0xffd2a18e)', 'label("SIMULATION VIEW",10,0xff72c5d2)')
@@ -143,7 +158,10 @@ source = source.replace('0xffd6a38d', '0xff58b9c9')
 source = source.replace('0xfff0d1c2', '0xffdff7fa')
 
 required = [
-    'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"};',
+    'workspaceNames={"BODIES","PLAYBACK","PROPS","JOINTS","WORLD","EXPORT"};',
+    'bottomDock.addView(workspaceScrolls[0],bottomBodiesP)',
+    'bottomDock.addView(workspaceScrolls[3],bottomJointsP)',
+    'bottomDock.addView(workspaceScrolls[5],bottomExportP)',
     'newtonBrandTitle=label("NEWTON",15,0xfff4f6f8)',
     'workspaceNavScroll.addView(workspaceNav',
     'label("SIMULATION VIEW",10,0xff72c5d2)',
