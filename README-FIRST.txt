@@ -2,13 +2,20 @@ KEYFLOW — NEWTON CLEAN RESTART
 
 Read PROJECT-HANDOFF.md first.
 
-The old experimental Newton/Matter Motion workspace, engine, Lite sidecar, web-plugin installer and floating More menu entry are being removed. Do not restore those components.
+Work order:
+1. Fix existing Keyflow Puppet physics parent-child linking.
+2. Verify it in the APK and on an Android device.
+3. Inspect the Newton source files the user supplies.
+4. Implement real Newton and its full feature set.
+5. Add Newton through a proper Plugins section in Keyflow's existing editor toolbar.
 
-The user will provide Newton source files. Inspect those exact files before implementing the new engine or UI. Newton must be integrated into Keyflow with its actual features and settings. Box2D is allowed if Newton requires it; do not assume either way before inspecting the supplied files.
+Keyflow already has a Puppet Tool. Do not create another Puppet editor. Linked children (eyes, mouth, accessories) must inherit the parent's evaluated Puppet mesh deformation.
 
-Keyflow already has a Puppet Tool. Do not build another one. The existing parent/child Puppet deformation bug remains a separate task.
+Box2D is allowed if Newton requires it. Do not decide either way before inspecting supplied Newton files.
 
-The current branch contains only a clean Plugins entry shell and Newton placeholder, not a finished Newton implementation. CI success does not prove correct toolbar placement or device behavior.
+The old experimental Newton/Matter Motion engine, Newton Lite, generic plugin installer, floating More/Plugins UI and placeholder Newton screen are removed. Do not restore them.
+
+Current source fix converts child positions into parent mesh-local coordinates and converts mesh deformation back into composition space. Java regression suites passed in GitHub Actions; complete APK and device verification are still pending.
 
 For every update: provide a small incremental ZIP, progress, remaining work, exact GitHub/install steps, and verified vs. unverified tests.
 
