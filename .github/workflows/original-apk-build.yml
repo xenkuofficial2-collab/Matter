@@ -86,28 +86,6 @@ jobs:
           # Newton is one integrated plugin; discard the old experimental web sidecar.
           rm -rf plugins/newton-lite
           rm -f recovered-apk/assets/newton-lite-plugin.zip
-          # Install persistent Follow Parent metadata before layout adapters move the inspector UI.
-          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
-            | gzip -d \
-            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
-          python3 .github/patch/newton-parent-link-patch-adapter.py work/newton-layer-parent-links.patch
-          python3 - <<'PY'
-          from pathlib import Path
-          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
-          active=False
-          print("=== FOLLOW PARENT PLUGINS ACTIVITY HUNKS ===")
-          for line in patch:
-              if line.startswith("diff --git "):
-                  active="PluginsActivity.java" in line
-              if active: print(line)
-          target=Path("keyflow-original/android/PluginsActivity.java")
-          lines=target.read_text(encoding="utf-8").splitlines()
-          print("=== BASE PLUGINS ACTIVITY LINES 930-985 ===")
-          for n in range(929,min(985,len(lines))): print(f"{n+1}: {lines[n]}")
-          PY
-          git apply --check work/newton-layer-parent-links.patch
-          git apply work/newton-layer-parent-links.patch
-          python3 .github/patch/newton-parent-link-baselines.py
           cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
@@ -135,6 +113,15 @@ jobs:
           print("Newton identity consolidation deferred to the single-plugin patch: PASS")
           PY
           python3 .github/patch/newton-feature-batch.py
+          # The saved parent-link patch targets the expanded Newton body inspector.
+          # Apply after feature-batch, but before the Body Props/UI remap.
+          base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
+            | gzip -d \
+            | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
+          python3 .github/patch/newton-parent-link-patch-adapter.py work/newton-layer-parent-links.patch
+          git apply --check work/newton-layer-parent-links.patch
+          git apply work/newton-layer-parent-links.patch
+          python3 .github/patch/newton-parent-link-baselines.py
           python3 .github/patch/newton-java-contact-manifold.py
           python3 .github/patch/newton-body-props-layout.py
           python3 .github/patch/newton-identity-cleanup.py
