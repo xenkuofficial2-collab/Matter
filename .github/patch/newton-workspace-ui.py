@@ -139,6 +139,11 @@ source = source.replace('action("Fit view"', 'action("FRAME"')
 source = source.replace('section("MOTION MODIFIERS / FORCES")', 'section("FORCES & MOTION")')
 source = source.replace('section("WORLD SETTINGS")', 'section("WORLD")')
 source = source.replace('section("BAKE MOTION")', 'section("EXPORT TO TIMELINE")')
+replace_once(
+    '        bakeRow.addView(action("Bake / replace motion",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));',
+    '        bakeRow.addView(action("Apply to Timeline",this::bakeNative),new LinearLayout.LayoutParams(0,-2,1));',
+    "Newton timeline apply label")
+
 
 # Style only the helper methods, so earlier integration patches may change their
 # original palette without making this patch brittle.
@@ -169,6 +174,8 @@ required = [
     'newtonBrandTitle=label("NEWTON",15,0xfff4f6f8)',
     'workspaceNavScroll.addView(workspaceNav',
     'label("SIMULATION VIEW",10,0xff72c5d2)',
+    'section("EXPORT TO TIMELINE")',
+    'action("Apply to Timeline",this::bakeNative)',
     'rounded(0xff191d22, 13, 0xff343c45)',
 ]
 for token in required:
