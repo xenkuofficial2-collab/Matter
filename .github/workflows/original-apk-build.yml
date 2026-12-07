@@ -542,6 +542,8 @@ jobs:
 
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
+          python3 - <<'PY'
+          from pathlib import Path
           gh_files = list(Path("work/keyflaw-decoded").glob("smali*/**/GH54Yq.smali"))
           if len(gh_files) != 1:
               raise SystemExit("Expected one FileProvider helper class")
