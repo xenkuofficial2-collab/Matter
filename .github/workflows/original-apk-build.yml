@@ -181,8 +181,8 @@ jobs:
               raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
           if parsed.get("package") != "com.ryn.keyflaw.pluginhost":
               raise SystemExit("Parallel application ID was not applied")
-          # Give the parallel install a distinctive warm-sand / rose app icon.
-          # It is an adaptive icon with a clean monogram and motion orbit.
+          # Use the exact logo supplied for this Keyflaw build. Keep the original
+          # WebP untouched and render it as the adaptive-icon foreground.
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           tree = ET.parse(p)
           manifest = tree.getroot()
@@ -194,25 +194,22 @@ jobs:
           app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw")
           tree.write(p, encoding="utf-8", xml_declaration=True)
 
+          import shutil
+          logo = Path("keyflow-original/assets/keyflaw-logo.webp")
+          if not logo.is_file() or logo.stat().st_size < 1000:
+              raise SystemExit("User-supplied Keyflaw logo asset is missing or incomplete")
           base = Path("work/keyflaw-decoded/res")
           (base / "values").mkdir(parents=True, exist_ok=True)
           (base / "drawable").mkdir(parents=True, exist_ok=True)
+          (base / "drawable-nodpi").mkdir(parents=True, exist_ok=True)
           (base / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(logo, base / "drawable-nodpi/keyflaw_logo.webp")
           (base / "values/keyflaw_icon_colors.xml").write_text("""<resources>
-              <color name="keyflaw_icon_bg">#D8AF9C</color>
+              <color name="keyflaw_icon_bg">#FFFFFF</color>
           </resources>
           """, encoding="utf-8")
-          (base / "drawable/keyflaw_icon_fg.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="108dp" android:height="108dp"
-              android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#392632"
-                  android:pathData="M29,24 L42,24 L42,47 L67,24 L84,24 L56,53 L85,84 L67,84 L46,62 L42,66 L42,84 L29,84 Z"/>
-              <path android:fillColor="@android:color/transparent" android:strokeColor="#FFF4EC"
-                  android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
-                  android:pathData="M17,58 C16,38 31,21 51,17 C70,13 88,24 94,42"/>
-              <path android:fillColor="#B96F61" android:pathData="M83,64 A7,7 0,1 0,97 64 A7,7 0,1 0,83 64"/>
-              <path android:fillColor="#F7E5D9" android:pathData="M18,72 A4,4 0,1 0,26 72 A4,4 0,1 0,18 72"/>
-          </vector>
+          (base / "drawable/keyflaw_icon_fg.xml").write_text("""<inset xmlns:android="http://schemas.android.com/apk/res/android"
+              android:drawable="@drawable/keyflaw_logo" android:inset="8dp"/>
           """, encoding="utf-8")
           (base / "mipmap-anydpi-v26/keyflaw_app_icon.xml").write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/keyflaw_icon_bg"/>
@@ -559,6 +556,17 @@ jobs:
           cp dist/plugin-dex/classes.dex dist/classes5.dex
           echo "Existing Puppet bridges compiled: PASS"
 
+          # Exercise the real public apply() bridge against test-only mirrors of
+          # the exact obfuscated Keyflow model/result classes. This catches a
+          # wrong transform-map coordinate space or base-transform fallback.
+          mkdir -p work/puppet-runtime-classes
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-runtime-classes \
+            keyflow-original/android/PuppetParentFollowBridge.java \
+            keyflow-original/android/PuppetGroupMeshBridge.java \
+            keyflow-original/tests/puppet-runtime/*.java
+          java -cp work/puppet-runtime-classes PuppetParentFollowRuntimeSelfTest
+          echo "Puppet apply() runtime reflection regression: PASS"
+
           # Parent links are stored on Keyflow layer models (VcEHm) and read
           # directly by the render bridge. Do not call a nonexistent startup loader.
           python3 - <<'PY'
@@ -735,18 +743,23 @@ jobs:
         run: |
           set -euo pipefail
           PATCH="dist/puppet-parent-link-incremental-patch"
-          mkdir -p "$PATCH/keyflow-original/android" "$PATCH/.github/workflows"
+          mkdir -p "$PATCH/keyflow-original/android" "$PATCH/keyflow-original/tests/puppet-runtime" \
+            "$PATCH/keyflow-original/assets" "$PATCH/.github/workflows"
           cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
           cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/tests/puppet-runtime/*.java "$PATCH/keyflow-original/tests/puppet-runtime/"
+          cp keyflow-original/assets/keyflaw-logo.webp "$PATCH/keyflow-original/assets/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow Puppet parent-link fix — incremental patch
+          # Keyflow Puppet parent-link and app-logo patch
 
-          Apply the included paths at the repository root. This is a small source patch, not the full application or an APK.
+          Apply the included files at the repository root. This is an incremental source patch, not the full application.
 
-          This patch contains the corrected existing Puppet parent-child deformation bridge and regression tests. No replacement Puppet tool, floating More button, placeholder Plugins screen or experimental Newton engine is included. The real Newton toolbar section and implementation will be built after inspecting the Newton source files supplied by the user.
+          The Puppet bridge now uses Keyflow's actual parent-local transform map, including the native fallback to each layer's saved base transform when an entry is absent. It samples the parent's evaluated Puppet mesh and applies the resulting local displacement and deformation to each linked child. The Group Puppet source remains unchanged.
 
-          The existing Group Puppet implementation is preserved unchanged. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
+          The supplied `keyflaw-logo.webp` is copied unchanged into the adaptive launcher icon. The workflow includes an end-to-end runtime reflection regression test using the obfuscated Keyflow model and mesh-result signatures.
+
+          Newton is not included in this patch; no substitute engine or placeholder plugin UI is added. The existing Newton-source review/integration stage remains separate.
           EOF
           (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
           sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip

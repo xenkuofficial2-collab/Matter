@@ -45,38 +45,27 @@ public final class PuppetParentFollowBridgeSelfTest {
                 new ParentTransformFixture(.25f,.75f));
         near("native ANCHOR_X field order",.25f,decodedAnchors[0]);
         near("native ANCHOR_Y field order",.75f,decodedAnchors[1]);
-        float[] nativeAnchorPoint=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
-                100f,80f,decodedAnchors[0],decodedAnchors[1],10f,-5f);
-        near("native parent anchor X uses ANCHOR_X",35f,nativeAnchorPoint[0]);
-        near("native parent anchor Y uses ANCHOR_Y",55f,nativeAnchorPoint[1]);
-        float[] centred=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
-                100f,80f,.5f,.5f,10f,-5f);
-        near("parent-centred child anchor X",60f,centred[0]);
-        near("parent-centred child anchor Y",35f,centred[1]);
-        float[] externalAnchor=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
-                100f,80f,1.25f,-.25f,0f,0f);
+        float[] nativeAnchorPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
+                10f,-5f,100f,80f,decodedAnchors[0],decodedAnchors[1]);
+        near("parent-local child offset is added to ANCHOR_X",35f,nativeAnchorPoint[0]);
+        near("parent-local child offset is added to ANCHOR_Y",55f,nativeAnchorPoint[1]);
+        float[] centred=PuppetParentFollowBridge.parentLocalPointToMesh(
+                10f,-5f,100f,80f,.5f,.5f);
+        near("parent-centred local attachment X",60f,centred[0]);
+        near("parent-centred local attachment Y",35f,centred[1]);
+        float[] externalAnchor=PuppetParentFollowBridge.parentLocalPointToMesh(
+                0f,0f,100f,80f,1.25f,-.25f);
         near("unclamped external parent anchor X",125f,externalAnchor[0]);
         near("unclamped external parent anchor Y",-20f,externalAnchor[1]);
-        float[] rotatedParentPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
-                80f,220f,100f,200f,2f,1f,90f,100f,80f,.5f,.5f);
-        near("child world position is inverse-rotated into parent mesh X",60f,rotatedParentPoint[0]);
-        near("child world position is inverse-rotated into parent mesh Y",60f,rotatedParentPoint[1]);
-        float[] scaledParentPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
-                120f,260f,100f,200f,2f,3f,0f,100f,80f,.5f,.5f);
-        near("child world position is inverse-scaled into parent mesh X",60f,scaledParentPoint[0]);
-        near("child world position is inverse-scaled into parent mesh Y",60f,scaledParentPoint[1]);
-        check("zero-scale parent cannot produce a mesh attachment",
+        check("invalid parent dimensions reject mesh attachment",
                 PuppetParentFollowBridge.parentLocalPointToMesh(
-                        1f,1f,0f,0f,0f,1f,0f,100f,80f,.5f,.5f)==null);
-        PuppetParentFollowBridge.Deformation localStretch =
-                new PuppetParentFollowBridge.Deformation(3f,4f,1.1f,0f,0f,1.2f);
-        PuppetParentFollowBridge.Deformation worldStretch =
-                PuppetParentFollowBridge.toWorldDeformation(2f,1f,90f,localStretch);
-        near("parent transform rotates local displacement X",-4f,worldStretch.dx);
-        near("parent transform scales local displacement Y",6f,worldStretch.dy);
-        near("rotated parent conjugates local X stretch into world Y",1.1f,worldStretch.j11);
-        near("rotated parent conjugates local Y stretch into world X",1.2f,worldStretch.j00);
-        near("rotated parent keeps world cross-axis stretch zero",0f,worldStretch.j01);
+                        1f,1f,0f,80f,.5f,.5f)==null);
+        // In Keyflow, local child coordinates are already in the parent's local space;
+        // the parent position, scale and rotation are composed later by W1zmcafL.
+        float[] localPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
+                10f,20f,100f,80f,.5f,.5f);
+        near("parent transform does not get subtracted from child-local X",60f,localPoint[0]);
+        near("parent transform does not get subtracted from child-local Y",60f,localPoint[1]);
         java.util.List<PuppetGroupMeshBridge.RectLayer> groupRects=new java.util.ArrayList<>();
         groupRects.add(new PuppetGroupMeshBridge.RectLayer(100f,100f,40f,20f,1f,1f,0f,.5f,.5f));
         float[] groupBounds=PuppetGroupMeshBridge.computeBounds(groupRects);
