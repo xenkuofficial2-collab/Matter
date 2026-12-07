@@ -300,7 +300,7 @@ engine = once(engine, old_contact, new_contact, "Two-point contact manifold mode
 # Upgrade the existing first-point contact exporter to emit the second clipped
 # support point when a face manifold is available.
 old_export = "contactEvents.add(new ContactEvent(first,second,c.px,c.py,c.nx,c.ny,c.depth,elapsedSeconds));"
-new_export = old_export + "\\n            if(c.pointCount>1)contactEvents.add(new ContactEvent(first,second,c.px2,c.py2,c.nx,c.ny,c.depth,elapsedSeconds));"
+new_export = old_export + chr(10) + "            if(c.pointCount>1)contactEvents.add(new ContactEvent(first,second,c.px2,c.py2,c.nx,c.ny,c.depth,elapsedSeconds));"
 if new_export not in engine:
     if engine.count(old_export)!=1:
         raise SystemExit("Existing contact-keyframe export point not found exactly once")
