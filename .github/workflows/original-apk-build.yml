@@ -845,7 +845,7 @@ jobs:
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetPhysicsLinkSelfTest
           grep -F 'parent-follow-' keyflow-original/android/PluginsActivity.java
-          grep -F 'linkedParents.isEmpty()' keyflow-original/android/PluginsActivity.java
+          grep -F 'linkedParents.put(child,parent);' keyflow-original/android/PluginsActivity.java
           grep -F 'ids.add(child.targetLayerId);changed=true;' keyflow-original/android/PluginsActivity.java
           grep -F 'workspaceNames={"BODIES","SIMULATION","PROPS","JOINTS","WORLD","EXPORT"}' keyflow-original/android/PluginsActivity.java
           grep -F 'bottomDock.addView(workspaceScrolls[0],bottomBodiesP)' keyflow-original/android/PluginsActivity.java
