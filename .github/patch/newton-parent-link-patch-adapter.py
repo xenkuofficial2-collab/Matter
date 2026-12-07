@@ -12,5 +12,15 @@ if new not in source:
     if count!=1:
         raise SystemExit(f"Expected one intermediate Lite cleanup call in parent patch, found {count}")
     source=source.replace(old,new,1)
+
+# The Newton feature-batch raises the default Bounciness control from 55 to 100.
+# Match the unified-diff context to that intentional value without changing it.
+old_bounce='         layerBounceControl=layerPropertySlider(layerPhysicalRow,"Bounciness",100,55,n->updateSelectedBody(body->body.bounciness=n/100f));'
+new_bounce='         layerBounceControl=layerPropertySlider(layerPhysicalRow,"Bounciness",100,100,n->updateSelectedBody(body->body.bounciness=n/100f));'
+if new_bounce not in source:
+    count=source.count(old_bounce)
+    if count!=1:
+        raise SystemExit(f"Expected one old Bounciness context line in parent patch, found {count}")
+    source=source.replace(old_bounce,new_bounce,1)
 patch_path.write_text(source,encoding="utf-8")
 print("Parent-link onCreate context matched to ensureBundledNewtonLite: PASS")
