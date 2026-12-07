@@ -476,6 +476,25 @@ jobs:
           else:
               print("Puppet parent-follow render hook already present")
 
+          # Capture the real Keyflow renderer inputs so Group mesh bounds come from
+          # the native composite renderer, not guessed layer rectangles.
+          group_capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if group_capture_call not in rs:
+              apply_line = "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
+              if apply_line not in rs:
+                  raise SystemExit("Puppet parent-follow invoke not found for Group frame capture")
+              capture_hook = chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, p5",
+                  "    move-object/from16 v34, p6",
+                  "    move-wide/from16 v35, p1",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+              ])
+              rs = rs.replace(apply_line, capture_hook + chr(10) + apply_line, 1)
+              renderer.write_text(rs, encoding="utf-8")
+          else:
+              print("Group Puppet renderer-frame hook already present")
+
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
           gs = group_mesh.read_text(encoding="utf-8")

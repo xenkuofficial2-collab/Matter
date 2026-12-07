@@ -8,7 +8,13 @@ Keyflow's native ancestor-chain resolver reads `KR2XxHdAY.VcEHm` as the parent l
 
 Nested parent chains are processed parent-first with cycle guards. Local attachment coordinates and the affine rotation/scale response still require Android-device verification with parent translation, rotation and scale combined.
 
-**Group Puppet is not implemented.** Keyflow groups are containers backed by `CWUidU` with child layer-ID references. The native Puppet evaluator expects a mesh file associated with Puppet state; a Group therefore needs a temporary composite render target with child visibility, opacity, masks, transforms and stacking preserved, plus mesh generation/update when contents or bounds change. Group membership must not be mistaken for a normal parent relationship.
+## Group Puppet mesh preparation
+
+The Group bridge uses Keyflow's native Group compositor bounds routine (`sDnRi.eUCyQ`) with the live renderer, evaluated composition layers and transform map. It resolves the Group's ordered child IDs, builds a bounded rectangular triangle grid, serializes it with Keyflow's native mesh serializer (`xj.S0kCW1EOq`), validates it with Keyflow's native mesh parser, and attaches the generated mesh path to the Group's existing Puppet state. The existing Keyflow Group renderer remains responsible for drawing the composite child content, so source layers remain independently editable and native opacity, masks, visibility and stacking continue through that renderer.
+
+The mesh is a uniform deformation grid over the composite bounds, not a traced alpha-contour topology. Generated meshes are regenerated when bounds change; only bridge-generated files are replaced or cleaned up. Imported/user-authored mesh paths are not overwritten. Parent-follow samples the Group's evaluated Puppet mesh using the same native dimensions. JVM tests cover grid topology, rectangle coverage, bounded resolution, invalid topology, rotated/scaled bounds and parent deformation math.
+
+**Still requiring a real Android-device check:** the host build cannot prove correct pin editing, mesh deformation on complex Group content, nested Groups at animation time, child mask/opacity behavior in the Puppet overlay, or project save/reopen. Those are explicitly unverified until runtime testing.
 
 ## Product goal
 
