@@ -85,7 +85,14 @@ public final class PuppetParentFollowBridgeSelfTest {
         float[] inside=PuppetParentFollowBridge.sampleDisplacement(rest,deformed,triangles,25,50,0,0,100,100);
         near("inside interpolated X",2.5f,inside[0]); near("inside interpolated Y",10f,inside[1]);
         float[] edge=PuppetParentFollowBridge.sampleDisplacement(rest,deformed,triangles,120,50,0,0,100,100);
-        near("nearest edge X",10f,edge[0]); near("nearest edge Y",10f,edge[1]);
+        near("outside-edge full affine X",12f,edge[0]); near("outside-edge full affine Y",10f,edge[1]);
+        float[] below=PuppetParentFollowBridge.sampleDisplacement(rest,deformed,triangles,50,120,0,0,100,100);
+        near("below-mesh X uses nearest triangle map",5f,below[0]);
+        near("below-mesh Y preserves normal Puppet deformation",24f,below[1]);
+        PuppetParentFollowBridge.Deformation belowMap=
+                PuppetParentFollowBridge.sampleDeformation(rest,deformed,triangles,50,120,0,0,100,100);
+        near("below-mesh X Jacobian retained",1.1f,belowMap.j00);
+        near("below-mesh Y Jacobian retained",1.2f,belowMap.j11);
         PuppetParentFollowBridge.Deformation sampledScale =
                 PuppetParentFollowBridge.sampleDeformation(rest,deformed,triangles,25f,25f,0f,0f,100f,100f);
         near("mesh sampler X Jacobian",1.1f,sampledScale.j00);

@@ -266,12 +266,14 @@ public final class PuppetParentFollowBridge {
                 || !Float.isFinite(x) || !Float.isFinite(y)) return null;
         float extent = (float)Math.hypot(maxX - minX, maxY - minY);
         if (!Float.isFinite(extent) || extent <= EPSILON) return null;
+        // Only extrapolate close to the actual mesh boundary. This also rejects
+        // stale/off-comp children instead of attaching them to unrelated geometry.
         float margin = Math.max(2f, extent * 0.35f);
         if (x < minX-margin || x > maxX+margin || y < minY-margin || y > maxY+margin) return null;
 
         int count = rest.length / 2;
-        float best = Float.POSITIVE_INFINITY;
-        Deformation bestValue = null;
+        float bestDistance = Float.POSITIVE_INFINITY;
+        int bestA = -1, bestB = -1, bestC = -1;
         for (int i = 0; i + 2 < triangles.length; i += 3) {
             int a = triangles[i], b = triangles[i+1], c = triangles[i+2];
             if (a < 0 || b < 0 || c < 0 || a >= count || b >= count || c >= count) continue;
@@ -291,38 +293,44 @@ public final class PuppetParentFollowBridge {
                 return new Deformation(dx,dy,j[0],j[1],j[2],j[3]);
             }
 
+            // Outside a triangle, retain the closest triangle, not just its closest
+            // edge tangent. The full 2-D affine map is needed for points just below
+            // a face mesh: a tangent-only edge Jacobian drops the normal/Y bend, so
+            // a mouth attached at the lower boundary can stay screen-fixed vertically.
             float[] ab=nearest(x,y,ax,ay,bx,by);
             float[] bc=nearest(x,y,bx,by,cx,cy);
             float[] ca=nearest(x,y,cx,cy,ax,ay);
-            float dab=dist2(x,y,ab[0],ab[1]);
-            float dbc=dist2(x,y,bc[0],bc[1]);
-            float dca=dist2(x,y,ca[0],ca[1]);
-            int ea, eb;
-            float t, distance;
-            if (dab <= dbc && dab <= dca) {
-                ea=a; eb=b; t=ab[2]; distance=dab;
-            } else if (dbc <= dca) {
-                ea=b; eb=c; t=bc[2]; distance=dbc;
-            } else {
-                ea=c; eb=a; t=ca[2]; distance=dca;
-            }
-            float rax=rest[ea*2], ray=rest[ea*2+1];
-            float rbx=rest[eb*2], rby=rest[eb*2+1];
-            float dax=deformed[ea*2]-rax, day=deformed[ea*2+1]-ray;
-            float dbx=deformed[eb*2]-rbx, dby=deformed[eb*2+1]-rby;
-            float dx=mix(dax,dbx,t), dy=mix(day,dby,t);
-            Deformation edgeValue=edgeDeformation(dx,dy,rbx-rax,rby-ray,dbx-dax,dby-day);
-            if (edgeValue != null && distance < best) {
-                best=distance;
-                bestValue=edgeValue;
+            float distance=Math.min(dist2(x,y,ab[0],ab[1]),
+                    Math.min(dist2(x,y,bc[0],bc[1]),dist2(x,y,ca[0],ca[1])));
+            if (distance < bestDistance) {
+                bestDistance=distance;
+                bestA=a; bestB=b; bestC=c;
             }
         }
-        // A point within the mesh bounds but outside every triangle can be in a
-        // transparent hole or a concave cutout. Do not attach it to the nearest,
-        // unrelated edge; extrapolation is reserved for anchors outside the mesh.
+
+        // A point inside the source mesh bounds but outside all triangles may be
+        // inside a transparent hole/concave cutout. Never bridge across such holes.
         if (x >= minX-EPSILON && x <= maxX+EPSILON
                 && y >= minY-EPSILON && y <= maxY+EPSILON) return null;
-        return bestValue;
+        if (bestA < 0 || bestDistance > margin*margin) return null;
+
+        // Extrapolate the nearest triangle's complete affine transform at the
+        // original point. Barycentric weights are intentionally not clamped here.
+        int a=bestA, b=bestB, c=bestC;
+        float ax=rest[a*2], ay=rest[a*2+1];
+        float bx=rest[b*2], by=rest[b*2+1];
+        float cx=rest[c*2], cy=rest[c*2+1];
+        float den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
+        if (Math.abs(den) < EPSILON) return null;
+        float wa=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/den;
+        float wb=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/den;
+        float wc=1f-wa-wb;
+        float dx=wa*(deformed[a*2]-ax)+wb*(deformed[b*2]-bx)+wc*(deformed[c*2]-cx);
+        float dy=wa*(deformed[a*2+1]-ay)+wb*(deformed[b*2+1]-by)+wc*(deformed[c*2+1]-cy);
+        float[] j=triangleJacobian(rest,deformed,a,b,c);
+        if (j == null) return null;
+        Deformation extrapolated=new Deformation(dx,dy,j[0],j[1],j[2],j[3]);
+        return extrapolated.isFinite() ? extrapolated : null;
     }
 
     private static float[] triangleJacobian(float[] rest,float[] deformed,int a,int b,int c) {
@@ -340,16 +348,6 @@ public final class PuppetParentFollowBridge {
                 (d1y*r2y-d2y*r1y)*inv,
                 (-d1y*r2x+d2y*r1x)*inv
         };
-    }
-
-    /** Outside the mesh, extrapolate displacement along the nearest edge tangent only. */
-    private static Deformation edgeDeformation(float dx,float dy,float edgeX,float edgeY,
-                                                float deltaX,float deltaY) {
-        float len=edgeX*edgeX+edgeY*edgeY;
-        if (len<EPSILON) return null;
-        float gx=deltaX/len*edgeX, gy=deltaX/len*edgeY;
-        float hx=deltaY/len*edgeX, hy=deltaY/len*edgeY;
-        return new Deformation(dx,dy,1f+gx,gy,hx,1f+hy);
     }
 
     private static float[] nearest(float px,float py,float ax,float ay,float bx,float by) {

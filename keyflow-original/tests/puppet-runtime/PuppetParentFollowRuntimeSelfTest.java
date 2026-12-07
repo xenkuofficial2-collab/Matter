@@ -16,8 +16,8 @@ public final class PuppetParentFollowRuntimeSelfTest {
         KR2XxHdAY eye=new KR2XxHdAY("eye","parent",20f,20f,eyeBase);
         KR2XxHdAY mouth=new KR2XxHdAY("mouth","parent",30f,30f,mouthBase);
         // The evaluated mesh is an affine 1.1x / 1.2x stretch plus translation.
-        // Eye attachment (60,50) moves (+15,+10); mouth attachment (30,50)
-        // moves (+12,+10). Both sample the actual piecewise-affine mesh map.
+        // The eye is inside the mesh; the mouth's local anchor is just below the
+        // lower mesh boundary. Both must inherit the full 2-D affine map.
         float[] deformed={9,0,119,0,119,120,9,120};
         Object result=PuppetParentFollowBridge.apply(new FakePuppetRenderer(deformed),
                 Arrays.asList(parent,eye,mouth),transforms,1234L);
@@ -28,7 +28,7 @@ public final class PuppetParentFollowRuntimeSelfTest {
     public static void main(String[] args) {
         tHyXZiAF parent=new tHyXZiAF(200f,200f,2f,3f,90f,1f,.5f,.5f,0f,0f,0f);
         tHyXZiAF eye=new tHyXZiAF(10f,0f,1f,1f,0f,1f,.5f,.5f,0f,0f,0f);
-        tHyXZiAF mouth=new tHyXZiAF(-20f,0f,1f,1f,0f,1f,.5f,.5f,0f,0f,0f);
+        tHyXZiAF mouth=new tHyXZiAF(-20f,70f,1f,1f,0f,1f,.5f,.5f,0f,0f,0f);
         Map<String,Object> explicit=new HashMap<String,Object>();
         explicit.put("parent",parent); explicit.put("eye",eye); explicit.put("mouth",mouth);
         Map<String,Object> explicitResult=applyCase("explicit local transforms",explicit,parent,eye,mouth);
@@ -39,7 +39,7 @@ public final class PuppetParentFollowRuntimeSelfTest {
         near("eye height inherits local mesh stretch",1.2f,movedEye.JRlVn4f);
         tHyXZiAF movedMouth=(tHyXZiAF)explicitResult.get("mouth");
         near("mouth local X samples its own mesh position",-8f,movedMouth.fzZ6OQ2f);
-        near("mouth local Y receives mesh displacement",10f,movedMouth.v1mQyGQ4);
+        near("mouth below mesh boundary inherits vertical Puppet bend",94f,movedMouth.v1mQyGQ4);
         near("mouth width inherits local mesh stretch",1.1f,movedMouth.cXGPd);
         near("mouth height inherits local mesh stretch",1.2f,movedMouth.JRlVn4f);
 
@@ -54,7 +54,7 @@ public final class PuppetParentFollowRuntimeSelfTest {
         near("fallback eye height inherits stretch",1.2f,fallbackEye.JRlVn4f);
         tHyXZiAF fallbackMouth=(tHyXZiAF)fallback.get("mouth");
         near("fallback mouth X receives mesh displacement",-8f,fallbackMouth.fzZ6OQ2f);
-        near("fallback mouth Y receives mesh displacement",10f,fallbackMouth.v1mQyGQ4);
+        near("fallback mouth below mesh inherits vertical Puppet bend",94f,fallbackMouth.v1mQyGQ4);
         System.out.println("PASS real apply() reflection path with Keyflow's local transform semantics");
     }
 }

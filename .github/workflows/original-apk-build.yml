@@ -240,6 +240,29 @@ jobs:
           print("Removed obsolete Settings Plugins row: PASS")
           PY
 
+          # Disable only the automatic first-launch Telegram channel dialog.
+          # Telegram import and any manually opened community link remain untouched.
+          python3 - <<'PY'
+          from pathlib import Path
+          gate = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/firebase/KeyflawGateManager.smali")
+          source = gate.read_text(encoding="utf-8")
+          signature = ".method public static showFirstLaunchTelegramDialogIfNeeded(Landroid/app/Activity;)V"
+          if source.count(signature) != 1:
+              raise SystemExit("First-launch Telegram dialog method not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start) + len(".end method")
+          replacement = signature + "\\n    .locals 0\\n    return-void\\n.end method"
+          source = source[:start] + replacement + source[end:]
+          gate.write_text(source, encoding="utf-8")
+          verify = gate.read_text(encoding="utf-8")
+          method_start = verify.index(signature)
+          method_end = verify.index(".end method", method_start)
+          body = verify[method_start:method_end]
+          if body.count("return-void") != 1 or "new-instance" in body:
+              raise SystemExit("Telegram first-launch popup was not disabled safely")
+          print("First-launch Telegram channel popup disabled: PASS")
+          PY
+
           # Apply parent Puppet deformation to child transforms in the render-only map.
           # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
           # p1 is the composition time consumed by Y83ic7(layer, timeMs).
@@ -751,15 +774,15 @@ jobs:
           cp keyflow-original/assets/keyflaw-logo.webp "$PATCH/keyflow-original/assets/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow Puppet parent-link and app-logo patch
+          # Keyflow Puppet mouth-follow and launch-popup patch
 
           Apply the included files at the repository root. This is an incremental source patch, not the full application.
 
-          The Puppet bridge now uses Keyflow's actual parent-local transform map, including the native fallback to each layer's saved base transform when an entry is absent. It samples the parent's evaluated Puppet mesh and applies the resulting local displacement and deformation to each linked child. The Group Puppet source remains unchanged.
+          The Puppet bridge now extrapolates the nearest triangle's complete two-dimensional affine deformation for child anchors just beyond the mesh boundary. This preserves the normal-axis/Y deformation that was lost by the old edge-tangent-only fallback, allowing a mouth layer just below a face mesh to follow the head's vertical bend and stretch. Transparent holes and distant/off-mesh children remain guarded.
 
-          The supplied `keyflaw-logo.webp` is copied unchanged into the adaptive launcher icon. The workflow includes an end-to-end runtime reflection regression test using the obfuscated Keyflow model and mesh-result signatures.
+          The build workflow disables only the automatic first-launch Telegram channel dialog. Other Telegram links and import paths are left unchanged. The supplied launcher logo is retained.
 
-          Newton is not included in this patch; no substitute engine or placeholder plugin UI is added. The existing Newton-source review/integration stage remains separate.
+          Newton is not included in this patch; no substitute engine or placeholder plugin UI is added.
           EOF
           (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
           sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
