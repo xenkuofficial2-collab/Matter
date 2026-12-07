@@ -305,6 +305,9 @@ jobs:
                   "    move-wide/from16 v34, p1",
                   "    invoke-static/range {v32 .. v35}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->applyToResult(Ljava/lang/Object;Ljava/lang/Object;J)Ljava/lang/Object;",
                   "    move-result-object " + result_reg,
+                  # applyToResult is declared Object for package-boundary independence.
+                  # W1zmcafL returns qs, so restore the concrete DEX verifier type.
+                  "    check-cast " + result_reg + ", Lqs;",
                   "    return-object " + result_reg,
               ])
           method, count = pattern.subn(wrap_return, method)
@@ -314,7 +317,24 @@ jobs:
               raise SystemExit("Not all native-composed return paths received Puppet follow")
           rs = rs[:render_start] + method + rs[render_end:]
           renderer.write_text(rs, encoding="utf-8")
-          print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
+
+          # A method declared ->Lqs must never return the Object-typed result
+          # of applyToResult directly. Verify each injected return has a cast.
+          lines = method.splitlines()
+          typed_returns = 0
+          for i, line in enumerate(lines):
+              match = re.fullmatch(r"    return-object (v[0-9]+)", line)
+              if not match:
+                  continue
+              reg = match.group(1)
+              if i < 2 or lines[i-1].strip() != f"check-cast {reg}, Lqs;"                       or lines[i-2].strip() != f"move-result-object {reg}":
+                  raise SystemExit(f"Untyped qs return after Puppet hook: {line.strip()}")
+              typed_returns += 1
+          if typed_returns != count:
+              raise SystemExit(f"Expected {count} typed qs exits, found {typed_returns}")
+          print(f"DEX return-type verifier guard: PASS ({typed_returns} qs casts)")
+
+                    print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
           gs = group_mesh.read_text(encoding="utf-8")
@@ -779,7 +799,7 @@ jobs:
 
           Apply the included files at the repository root. This is an incremental source patch, not the full application.
 
-          The parent-follow pass now runs after Keyflow's native htdfeW() hierarchy resolver has produced composition/world transforms. It converts the child's composed pivot back into the parent's mesh-local coordinates, samples the parent's evaluated mesh at the current frame time, then maps the full displacement/stretch/rotation back into composition space. The mesh evaluation goes through Keyflow's Y83ic7() renderer method, which invokes its configured frame callback (including Auto Sway physics).
+          The parent-follow pass now runs after Keyflow's native htdfeW() hierarchy resolver has produced composition/world transforms. The smali bridge's Object return is explicitly cast back to qs at every W1zmcafL exit, preserving the method's declared DEX return type. It converts the child's composed pivot back into the parent's mesh-local coordinates, samples the parent's evaluated mesh at the current frame time, then maps the full displacement/stretch/rotation back into composition space. The mesh evaluation goes through Keyflow's Y83ic7() renderer method, which invokes its configured frame callback (including Auto Sway physics).
 
           This removes the previous pre-compose/local-map assumption that passed synthetic geometry tests but did not follow the actual editor render path. The existing Group Puppet pipeline is retained.
 
