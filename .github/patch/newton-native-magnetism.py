@@ -164,7 +164,7 @@ def native():
         "native magnetism regressions")
 
 def app():
-    p = "matterae-original/android/PluginsActivity.java"
+    p = "keyflow-original/android/PluginsActivity.java"
     remove_line(p, "                                ||target.magnetismType!=0\n",
                 "allow native magnetism-compatible bodies")
     put(p, "                        definition.groupIndex=target.group>0?-Math.min(32767,target.group):0;\n", """                        definition.groupIndex=target.group>0?-Math.min(32767,target.group):0;
