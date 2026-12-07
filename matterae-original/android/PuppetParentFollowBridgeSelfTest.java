@@ -16,8 +16,9 @@ public final class PuppetParentFollowBridgeSelfTest {
         LayerFixture(String parentId,String otherId) { VcEHm=parentId; SxeTCYIx=otherId; }
     }
     public static final class BoundsFixture {
-        public float fzZ6OQ2f() { return 240f; }
-        public float v1mQyGQ4() { return 135f; }
+        // Mirrors the real xF8XICOE accessor behavior decoded from Keyflow.
+        public float fzZ6OQ2f() { return 135f; }
+        public float v1mQyGQ4() { return 240f; }
     }
     public static final class LayerBoundsFixture {
         public BoundsFixture fzZ6OQ2f() { return new BoundsFixture(); }

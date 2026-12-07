@@ -137,8 +137,11 @@ public final class PuppetParentFollowBridge {
             size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
         }
         if (size == null) return null;
-        float width = numberResult(size.getClass().getMethod("fzZ6OQ2f").invoke(size));
-        float height = numberResult(size.getClass().getMethod("v1mQyGQ4").invoke(size));
+        // Keyflow's xF8XICOE accessors are crossed relative to field names:
+        // v1mQyGQ4() returns the first constructor argument (width),
+        // and fzZ6OQ2f() returns the second argument (height).
+        float width = numberResult(size.getClass().getMethod("v1mQyGQ4").invoke(size));
+        float height = numberResult(size.getClass().getMethod("fzZ6OQ2f").invoke(size));
         if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0f || height <= 0f) return null;
         return new float[]{width,height};
     }
