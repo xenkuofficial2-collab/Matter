@@ -2,6 +2,12 @@
 
 Status: active, incomplete implementation. This document describes the single built-in Newton workspace. It is not a MatterAE module and there is no separate Newton Lite product.
 
+## Puppet parent and Group inheritance
+
+The render-only Puppet bridge reads the native `parentId` field (`VcEHm`) first. If there is no explicit parent, it may use `groupId` (`SxeTCYIx`) only when that ID resolves to a Keyflow `CWUidU` Group layer with an active Puppet mesh. Ordinary Group membership alone never creates an implicit parent link.
+
+The bridge samples the mesh's piecewise-affine deformation and applies its translation plus local rotation/scale Jacobian to the child's temporary transform. Nested links are processed parent-first. Saved transforms and keyframe tracks remain unchanged. This lets a rigged Group drive its top-level members; children explicitly parented to one of those members inherit the result through Keyflow's existing parent matrix chain.
+
 ## Puppet parent-follow correction (2026-12-07)
 
 Keyflow's native layer model stores `parentId` in `VcEHm` and `groupId` in `SxeTCYIx`. The parent-follow bridge reads the former only. It evaluates the parent's Puppet mesh at composition time, samples the mesh displacement at the child's source-local attachment point, and applies the offset to a copied render-transform map. Saved transforms and keyframe tracks are not modified.
