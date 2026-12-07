@@ -31,7 +31,35 @@ public final class PuppetGroupMeshBridge {
         transformsRef = new WeakReference<Map>(transforms);
     }
 
-    /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible.    public static boolean ensureGroupMesh(Object group) {
+    /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible. */
+    public static boolean isEligible(Object layer) {
+        return ensureGroupMesh(layer);
+    }
+
+    /** Group-size overload used by the native GL renderer. */
+    public static Object groupSize(Object layer, long timeMs) {
+        return groupSize(layer, layersRef.get(), timeMs);
+    }
+
+    /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
+    public static Object groupSize(Object layer, List<?> rootLayers, long timeMs) {
+        try {
+            float[] bounds = currentGroupBounds(layer);
+            if (bounds == null || bounds.length < 4) return null;
+            float width = Math.abs(bounds[2] - bounds[0]);
+            float height = Math.abs(bounds[3] - bounds[1]);
+            if (!Float.isFinite(width) || !Float.isFinite(height)
+                    || width < MIN_SIZE || height < MIN_SIZE) return null;
+            Class<?> sizeType = Class.forName("xF8XICOE");
+            Constructor<?> constructor = sizeType.getConstructor(Float.TYPE, Float.TYPE);
+            return constructor.newInstance(Float.valueOf(width), Float.valueOf(height));
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Returns true only when the Group has a native-readable Puppet mesh attached. */
+    public static boolean ensureGroupMesh(Object group) {
         File target = null;
         File filesDir = null;
         String oldPath = null;
