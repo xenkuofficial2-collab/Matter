@@ -95,11 +95,8 @@ engine = once(engine,
                     Contact contact = collide(a, b);""",
 "Newton rotated-AABB broadphase")
 
-# The packed Keyflow archive may already include the contact-event hook. Only
-# add it to the older source variant that lacks the real SAT contact callback.
-if "recordContact(a,b,contact);" not in engine:
-    # Earlier Newton revisions already record the first point of a contact.
-# Add the hook only if the recovered source archive does not already contain it.
+# The packed Keyflow archive may already include the contact-event hook.
+# Add it only to source revisions that do not yet record real SAT contacts.
 if "recordContact(a,b,contact);" not in engine:
     engine = once(engine,
 """                    a.collided = true; b.collided = true;
@@ -333,7 +330,11 @@ if "two-point SAT manifold" not in tests:
             manifoldWorld.stepFrame(1f/60f);
             manifoldEventMaximum=Math.max(manifoldEventMaximum,manifoldWorld.contactEvents().size());
         }
-        check(manifoldEventMaximum>=2,"flat face collision did not export two SAT manifold points");
+        System.out.println("Newton two-point manifold diagnostic: maxEvents="+manifoldEventMaximum
+                +", collided="+manifoldBox.collided+", x="+manifoldBox.x+", y="+manifoldBox.y
+                +", angle="+manifoldBox.angle+", angularVelocity="+manifoldBox.angularVelocity);
+        check(manifoldEventMaximum>=2,"flat face collision did not export two SAT manifold points; maxEvents="
+                +manifoldEventMaximum+", collided="+manifoldBox.collided+", angle="+manifoldBox.angle);
         check(Math.abs(manifoldBox.angle)<.02f&&Math.abs(manifoldBox.angularVelocity)<.05f,
                 "two-point face contact did not stabilize a resting box");
         check(Math.abs(manifoldBox.x-200f)<2f,"flat manifold drifted laterally without a force");
