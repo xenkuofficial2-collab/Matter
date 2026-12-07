@@ -1,0 +1,27 @@
+name: Runner allocation probe
+
+on:
+  push:
+    paths:
+      - ".github/workflows/runner-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-probe-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm hosted runner starts
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_PROBE_STARTED"
+          uname -a
+          echo "RUNNER_PROBE_PASSED"
