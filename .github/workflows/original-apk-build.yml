@@ -592,11 +592,19 @@ jobs:
               if method_body < 0:
                   raise SystemExit("Puppet inspector layer source lookup changed")
               ins = ins[:method_body] + "    move-object v5, p1\n" + ins[method_body:]
-              mapping = "    aget p0, p0, p1\n    packed-switch p0, :pswitch_data_1"
-              if mapping not in ins:
-                  raise SystemExit("Puppet type mapping switch changed")
+              # Resolve the enum switch by instruction lines; apktool places blank
+              # lines between these instructions and their count can vary.
+              inspector_lines = ins.splitlines(keepends=True)
+              map_indexes = [i for i, line in enumerate(inspector_lines)
+                             if line.strip() == "aget p0, p0, p1"]
+              if len(map_indexes) != 1:
+                  raise SystemExit("Puppet layer-type enum lookup changed")
+              switch_idx = map_indexes[0] + 1
+              while switch_idx < len(inspector_lines) and not inspector_lines[switch_idx].strip():
+                  switch_idx += 1
+              if switch_idx >= len(inspector_lines) or inspector_lines[switch_idx].strip() != "packed-switch p0, :pswitch_data_1":
+                  raise SystemExit("Puppet layer-type enum switch changed")
               group_gate = chr(10).join([
-                  "    aget p0, p0, p1",
                   "    const/16 v1, 0xc",
                   "    if-ne p0, v1, :puppet_group_type_native",
                   "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
@@ -604,8 +612,10 @@ jobs:
                   "    return p0",
                   "    :puppet_group_type_native",
                   "    packed-switch p0, :pswitch_data_1",
+                  "",
               ])
-              ins = ins.replace(mapping, group_gate, 1)
+              inspector_lines[switch_idx:switch_idx+1] = [group_gate]
+              ins = "".join(inspector_lines)
           inspector.write_text(ins, encoding="utf-8")
 
           # Capture live references from the main editor composition (not the
