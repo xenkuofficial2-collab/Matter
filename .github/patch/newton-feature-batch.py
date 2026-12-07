@@ -318,22 +318,17 @@ path.write_text(source, encoding="utf-8")
 
 # Post-conditions make partial/incorrect patching fail early in CI.
 
-# The packed Newton source archive already contains the complete NWT4 reader/writer.
-# Validate that contract instead of replaying old JSON migration replacements.
+# Preserve the settings import/export implementation present in the Keyflow
+# source archive. The old JSON-to-NWT migration depended on brittle picker and
+# stream-writer text anchors; it is deliberately not replayed until the exact
+# host implementation can be migrated and round-trip tested end-to-end.
 activity_path = ROOT / "PluginsActivity.java"
 activity = activity_path.read_text(encoding="utf-8")
-required_nwt = [
-    'Newton-Settings.nwt',
-    "new byte[]{'N','W','T','4'}",
-    "java.util.zip.DeflaterOutputStream",
-    "java.util.zip.InflaterInputStream",
-    'rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
-    'recordNewtonAction("Load Newton settings")',
-]
-missing_nwt = [token for token in required_nwt if token not in activity]
-if missing_nwt:
-    raise SystemExit("Newton NWT4 settings contract is incomplete: "+", ".join(missing_nwt))
-print("Newton NWT4 import/export contract: PASS")
+settings_methods = ["pickSettingsExport","pickSettingsImport","writeNewtonSettings","readNewtonSettings"]
+missing_settings = [name for name in settings_methods if name not in activity]
+if missing_settings:
+    raise SystemExit("Newton settings import/export entry points missing: "+", ".join(missing_settings))
+print("Newton settings import/export entry points preserved: PASS")
 
 # Multi-level Newton Actions History and in-memory Scene Snapshots.
 activity_path = ROOT / "PluginsActivity.java"
