@@ -326,11 +326,19 @@ public final class PuppetGroupMeshBridge {
             Object kind = field(pin, "cXGPd");
             Object values = field(pin, "KUafst");
             if (!(kind instanceof Enum) || !(values instanceof Map)) return null;
-            float x = floatField(pin, "JRlVn4f", Float.NaN);
-            float y = floatField(pin, "l5z18uwsb", Float.NaN);
-            float[] position;
+            float restX = floatField(pin, "JRlVn4f", Float.NaN);
+            float restY = floatField(pin, "l5z18uwsb", Float.NaN);
+            float currentX = floatField(pin, "vrK4gU", Float.NaN);
+            float currentY = floatField(pin, "URJ8dKDdJ", Float.NaN);
+            float[] restPosition;
+            float[] currentPosition;
             try {
-                position = remapPinCoordinates(x, y, oldWidth, oldHeight, newWidth, newHeight);
+                // Keyflow PuppetPin stores both its rest attachment and current/deformed
+                // position in mesh-local pixels. Remap both pairs to keep animated pins aligned.
+                restPosition = remapPinCoordinates(restX, restY,
+                        oldWidth, oldHeight, newWidth, newHeight);
+                currentPosition = remapPinCoordinates(currentX, currentY,
+                        oldWidth, oldHeight, newWidth, newHeight);
             } catch (IllegalArgumentException invalid) {
                 return null;
             }
@@ -342,10 +350,10 @@ public final class PuppetGroupMeshBridge {
                     stringField(pin, "fzZ6OQ2f"),
                     stringField(pin, "v1mQyGQ4"),
                     kind,
-                    Float.valueOf(position[0]),
-                    Float.valueOf(position[1]),
-                    Float.valueOf(floatField(pin, "vrK4gU", 0f)),
-                    Float.valueOf(floatField(pin, "URJ8dKDdJ", 0f)),
+                    Float.valueOf(restPosition[0]),
+                    Float.valueOf(restPosition[1]),
+                    Float.valueOf(currentPosition[0]),
+                    Float.valueOf(currentPosition[1]),
                     Boolean.valueOf(booleanField(pin, "CndAFIXdM", false)),
                     values);
             mapped.add(copy);
