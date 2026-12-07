@@ -3,7 +3,7 @@
 from pathlib import Path
 import re
 
-path = Path("matterae-original/android/PluginsActivity.java")
+path = Path("keyflow-original/android/PluginsActivity.java")
 source = path.read_text(encoding="utf-8")
 
 def replace_once(old: str, new: str, label: str) -> None:
