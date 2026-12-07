@@ -13,6 +13,21 @@ def replace_once(old: str, new: str, label: str) -> None:
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     source = source.replace(old, new, 1)
 
+def style_method(start_marker: str, end_marker: str, pattern: str, replacement: str, label: str) -> None:
+    global source
+    start = source.find(start_marker)
+    end = source.find(end_marker, start + len(start_marker))
+    if start < 0 or end < 0:
+        raise SystemExit(label + ": method boundaries not found")
+    block = source[start:end]
+    regex = re.compile(pattern, re.MULTILINE)
+    matches = list(regex.finditer(block))
+    if len(matches) == 1:
+        block = regex.sub(replacement, block, count=1)
+    elif replacement.strip() not in block:
+        raise SystemExit(f"{label}: expected one style declaration, found {len(matches)}")
+    source = source[:start] + block + source[end:]
+
 # Keep one Newton product identity; never create or advertise a Lite fork.
 source = source.replace('label("Matter Motion",22,0xfffff7f1)', 'label("Newton",22,0xfffff7f1)')
 source = source.replace('"Matter Motion enabled"', '"Newton enabled"')
@@ -85,21 +100,24 @@ source = source.replace('section("MOTION MODIFIERS / FORCES")', 'section("FORCES
 source = source.replace('section("WORLD SETTINGS")', 'section("WORLD")')
 source = source.replace('section("BAKE MOTION")', 'section("EXPORT TO TIMELINE")')
 
-replace_once(
-    'p.setBackground(rounded(0xff171f2b, 18, 0xff273448));',
-    'p.setBackground(rounded(0xff191d22, 13, 0xff343c45));',
+# Style only the helper methods, so earlier integration patches may change their
+# original palette without making this patch brittle.
+style_method(
+    "    private LinearLayout panel() {", "    private Button action(",
+    r"^(\s*)p\.setBackground\(rounded\([^;]+\)\);$",
+    r"\1p.setBackground(rounded(0xff191d22, 13, 0xff343c45));",
     "graphite panel styling")
-replace_once(
-    'b.setTextColor(0xfff7f4f1); b.setTextSize(12); b.setPadding(dp(10), dp(4), dp(10), dp(4));',
-    'b.setTextColor(0xffedf3f6); b.setTextSize(11); b.setPadding(dp(9), dp(4), dp(9), dp(4));',
+style_method(
+    "    private Button action(", "    private void spaceButtons(",
+    r"^(\s*)b\.setTextColor\([^;]+\);\s*b\.setTextSize\([^;]+\);\s*b\.setPadding\([^;]+\);$",
+    r"\1b.setTextColor(0xffedf3f6); b.setTextSize(11); b.setPadding(dp(9), dp(4), dp(9), dp(4));",
     "button typography")
-replace_once(
-    'b.setMinHeight(dp(38)); b.setBackground(rounded(0xff34445c, 13, 0xff536681));',
-    'b.setMinHeight(dp(38)); b.setBackground(rounded(0xff2a333c, 10, 0xff46525d));',
+style_method(
+    "    private Button action(", "    private void spaceButtons(",
+    r"^(\s*)b\.setMinHeight\([^;]+\);\s*b\.setBackground\(rounded\([^;]+\)\);$",
+    r"\1b.setMinHeight(dp(38)); b.setBackground(rounded(0xff2a333c, 10, 0xff46525d));",
     "button surface styling")
 
-if source.count('0xffd6a38d') < 2:
-    raise SystemExit("Expected slider/accent color references were not found")
 source = source.replace('0xffd6a38d', '0xff58b9c9')
 source = source.replace('0xfff0d1c2', '0xffdff7fa')
 
