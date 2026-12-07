@@ -232,7 +232,7 @@ jobs:
               values = {line[2:].strip() for line in lines[i+1:end] if line.startswith("- ")}
               if "dex" not in values:
                   lines.insert(i + 1, "- dex")
-          p.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          p.write_text("\n".join(lines) + "\n", encoding="utf-8")
           check = p.read_text(encoding="utf-8")
           if not any(line.strip() == "- dex" for line in check.splitlines()):
               raise SystemExit("DEX no-compression rule was not recorded")
