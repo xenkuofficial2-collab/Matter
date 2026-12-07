@@ -755,9 +755,7 @@ public final class MatterMotionEngine {
                 if(denominator<=EPSILON)continue;
                 float impulse=-(1f+e)*vn/denominator/count;
                 normalImpulses[i]=impulse;
-                float tx=rvx-vn*c.nx,ty=rvy-vn*c.ny;
-                float tl=(float)Math.sqrt(tx*tx+ty*ty);
-                if(tl<EPSILON){tx=-c.ny;ty=c.nx;}else{tx/=tl;ty/=tl;}
+                float tx=-c.ny,ty=c.nx;
                 float rat=cross(rxA[i],ryA[i],tx,ty),rbt=cross(rxB[i],ryB[i],tx,ty);
                 float td=total+rat*rat*a.inverseInertia()+rbt*rbt*b.inverseInertia();
                 if(td<=EPSILON)continue;
