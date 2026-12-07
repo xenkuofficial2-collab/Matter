@@ -801,6 +801,22 @@ jobs:
           base64 --decode .github/patch/newton-layer-parent-links.patch.gz.b64 \
             | gzip -d \
             | sed 's#matterae-original/#keyflow-original/#g' > work/newton-layer-parent-links.patch
+          python3 - <<'PY'
+          import difflib
+          from pathlib import Path
+          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
+          print("=== FOLLOW PARENT PATCH HUNKS ===")
+          active=False
+          for line in patch:
+              if line.startswith("diff --git "):
+                  active="PluginsActivity.java" in line
+              if active: print(line)
+          target=Path("keyflow-original/android/PluginsActivity.java")
+          lines=target.read_text(encoding="utf-8").splitlines()
+          print("=== POST-ADAPTER PLUGINS ACTIVITY LINES 405-455 ===")
+          for n in range(405,min(455,len(lines))):
+              print(f"{n+1}: {lines[n]}")
+          PY
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-baselines.py
