@@ -64,15 +64,6 @@ jobs:
           echo "Recovered input size: $(stat -c%s dist/recovered-input.apk) bytes"
           sha256sum dist/recovered-input.apk
 
-      - name: Verify independent Newton Java physics solver
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p work/newton-java-test
-          javac --release 8 -d work/newton-java-test keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java
-          java -cp work/newton-java-test com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          echo "Independent Newton Java solver selected; no Box2D or JNI physics library is built."
-
       - name: Decode, change application ID, and rebuild the original app
         shell: bash
         run: |
@@ -629,36 +620,17 @@ jobs:
           PY
           echo "Persistent parent-link UI, saved reference poses and render transform bridge: PASS"
 
-          # Re-run the Newton and export-policy regression suites after all source patches.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/engine-test-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/MatterMotionEngineSelfTest.java keyflow-original/android/ExportQualityPolicy.java keyflow-original/android/ExportQualityPolicySelfTest.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java keyflow-original/android/PuppetPhysicsLinkSelfTest.java
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetPhysicsLinkSelfTest
-          grep -F 'parent-follow-' keyflow-original/android/PluginsActivity.java
-          grep -F 'linkedParents.put(child,parent);' keyflow-original/android/PluginsActivity.java
-          grep -F 'ids.add(child.targetLayerId);changed=true;' keyflow-original/android/PluginsActivity.java
-          grep -F 'workspaceNames={"BODIES","SIMULATION","PROPS","JOINTS","WORLD","EXPORT"}' keyflow-original/android/PluginsActivity.java
-          grep -F 'bottomDock.addView(workspaceScrolls[0],bottomBodiesP)' keyflow-original/android/PluginsActivity.java
-          grep -F 'bottomDock.addView(workspaceScrolls[3],bottomJointsP)' keyflow-original/android/PluginsActivity.java
-          grep -F 'bottomDock.addView(workspaceScrolls[5],bottomExportP)' keyflow-original/android/PluginsActivity.java
-          grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' keyflow-original/android/PluginsActivity.java
-          grep -F 'workspaceNavScroll.addView(workspaceNav' keyflow-original/android/PluginsActivity.java
-          grep -F 'section("TIMELINE")' keyflow-original/android/PluginsActivity.java
-          grep -F 'Apply to Timeline' keyflow-original/android/PluginsActivity.java
-          grep -F 'workspacePages[2].addView(inspector)' keyflow-original/android/PluginsActivity.java
-          grep -F 'root=workspacePages[5];' keyflow-original/android/PluginsActivity.java
-          ! grep -F 'BAKE MOTION' keyflow-original/android/PluginsActivity.java
-          ! grep -F 'Bake / replace motion' keyflow-original/android/PluginsActivity.java
-          ! grep -F 'ensureBundledNewtonLite' keyflow-original/android/PluginsActivity.java
-          ! grep -F 'newton-lite-plugin.zip' keyflow-original/android/PluginsActivity.java
-          # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/MatterMotionEngine.java keyflow-original/android/PluginsActivity.java keyflow-original/android/MatterMotionBridge.java keyflow-original/android/ExportQualityBridge.java keyflow-original/android/ExportQualityPolicy.java keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java keyflow-original/android/PluginRegistry.java keyflow-original/android/HostApi.java keyflow-original/android/PluginWebActivity.java
-          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
-          test "${#CLASS_FILES[@]}" -gt 0
-          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
-          cp dist/plugin-dex/classes.dex dist/classes5.dex
+
+          # Verify the preserved Puppet features and clean plugin entry.
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
+          grep -F 'PluginEntryBridge' keyflow-original/android/PluginEntryBridge.java
+          grep -F 'Newton' keyflow-original/android/PluginsActivity.java
+          ! grep -E 'MatterMotionEngine|PluginRegistry|PluginWebActivity|HostApi|NewtonLite' keyflow-original/android/PluginsActivity.java
+          ! grep -F 'installEditorMoreEntry' keyflow-original/android/PluginEntryBridge.java
+          echo "Clean plugin shell and preserved Puppet regression suites: PASS"
+
           # Rebuild the decoded original app, then append the clean plugin-entry DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated plugin DEX.
