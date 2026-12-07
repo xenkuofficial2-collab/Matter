@@ -45,27 +45,22 @@ public final class PuppetParentFollowBridgeSelfTest {
                 new ParentTransformFixture(.25f,.75f));
         near("native ANCHOR_X field order",.25f,decodedAnchors[0]);
         near("native ANCHOR_Y field order",.75f,decodedAnchors[1]);
-        float[] nativeAnchorPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
-                10f,-5f,100f,80f,decodedAnchors[0],decodedAnchors[1]);
-        near("parent-local child offset is added to ANCHOR_X",35f,nativeAnchorPoint[0]);
-        near("parent-local child offset is added to ANCHOR_Y",55f,nativeAnchorPoint[1]);
-        float[] centred=PuppetParentFollowBridge.parentLocalPointToMesh(
-                10f,-5f,100f,80f,.5f,.5f);
-        near("parent-centred local attachment X",60f,centred[0]);
-        near("parent-centred local attachment Y",35f,centred[1]);
-        float[] externalAnchor=PuppetParentFollowBridge.parentLocalPointToMesh(
-                0f,0f,100f,80f,1.25f,-.25f);
-        near("unclamped external parent anchor X",125f,externalAnchor[0]);
-        near("unclamped external parent anchor Y",-20f,externalAnchor[1]);
-        check("invalid parent dimensions reject mesh attachment",
-                PuppetParentFollowBridge.parentLocalPointToMesh(
-                        1f,1f,0f,80f,.5f,.5f)==null);
-        // In Keyflow, local child coordinates are already in the parent's local space;
-        // the parent position, scale and rotation are composed later by W1zmcafL.
-        float[] localPoint=PuppetParentFollowBridge.parentLocalPointToMesh(
-                10f,20f,100f,80f,.5f,.5f);
-        near("parent transform does not get subtracted from child-local X",60f,localPoint[0]);
-        near("parent transform does not get subtracted from child-local Y",60f,localPoint[1]);
+        float[] composedPoint=PuppetParentFollowBridge.worldPointToParentMesh(
+                -10f,220f,200f,200f,2f,3f,90f,100f,100f,
+                decodedAnchors[0],decodedAnchors[1]);
+        near("composed child pivot inverse-rotates into parent mesh X",60f,composedPoint[0]);
+        near("composed child pivot inverse-scales into parent mesh Y",120f,composedPoint[1]);
+        check("zero parent scale rejects world-to-mesh conversion",
+                PuppetParentFollowBridge.worldPointToParentMesh(
+                        1f,1f,0f,0f,0f,1f,0f,100f,80f,.5f,.5f)==null);
+        PuppetParentFollowBridge.Deformation localMotion =
+                new PuppetParentFollowBridge.Deformation(15f,24f,1.1f,0f,0f,1.2f);
+        PuppetParentFollowBridge.Deformation worldMotion =
+                PuppetParentFollowBridge.toWorldDeformation(2f,3f,90f,localMotion);
+        near("Auto Sway mesh displacement maps into world X",-72f,worldMotion.dx);
+        near("Auto Sway mesh displacement maps into world Y",30f,worldMotion.dy);
+        near("rotated parent conjugates X stretch into world Y",1.1f,worldMotion.j11);
+        near("rotated parent conjugates Y stretch into world X",1.2f,worldMotion.j00);
         java.util.List<PuppetGroupMeshBridge.RectLayer> groupRects=new java.util.ArrayList<>();
         groupRects.add(new PuppetGroupMeshBridge.RectLayer(100f,100f,40f,20f,1f,1f,0f,.5f,.5f));
         float[] groupBounds=PuppetGroupMeshBridge.computeBounds(groupRects);

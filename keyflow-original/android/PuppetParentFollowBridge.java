@@ -27,10 +27,48 @@ public final class PuppetParentFollowBridge {
         // Intentionally empty: native layer parent IDs are already persisted by Keyflow.
     }
 
-    /** Render-only pass: returns a copy and never changes layer models or keyframes. */
+    /**
+     * Runs after Keyflow's native htdfeW() parent-chain composition. At this point
+     * every transform in qs.SxeTCYIx is in composition/world coordinates. Keeping
+     * this pass after native composition is essential: doing it on the input keyframe
+     * map mixes local and world space, and Auto Sway motion can be lost for children.
+     *
+     * Keyflow's Y83ic7(layer,timeMs) calls its rdC00KvZj frame evaluator before
+     * producing the mesh. In the live editor that evaluator is the Auto Sway physics
+     * callback, so this samples the exact mesh state used for the rendered frame.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public static Map apply(Object renderer, List layers, Map transforms, long timeMs) {
-        if (renderer == null || layers == null || layers.isEmpty()) return transforms;
+    public static Object applyToResult(Object renderer, Object renderResult, long timeMs) {
+        if (renderer == null || renderResult == null) return renderResult;
+        try {
+            Object layerValue = publicField(renderResult, "VcEHm");
+            Object transformValue = publicField(renderResult, "SxeTCYIx");
+            if (!(layerValue instanceof List) || !(transformValue instanceof Map)) return renderResult;
+            List layers = (List) layerValue;
+            Map transforms = (Map) transformValue;
+            Map adjusted = applyComposed(renderer, layers, transforms, timeMs);
+            if (adjusted != transforms) {
+                // htdfeW returns a mutable HashMap inside qs. Update only transformed
+                // child entries, retaining the exact qs and layer-list instances.
+                for (Object key : adjusted.keySet()) {
+                    Object value = adjusted.get(key);
+                    if (value != transforms.get(key)) transforms.put(key, value);
+                }
+            }
+        } catch (Throwable error) {
+            if (!warned) {
+                warned = true;
+                System.err.println("Puppet post-compose follow skipped: "
+                        + error.getClass().getSimpleName());
+            }
+        }
+        return renderResult;
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static Map applyComposed(Object renderer, List layers, Map transforms, long timeMs) {
+        if (renderer == null || layers == null || layers.isEmpty()
+                || transforms == null || transforms.isEmpty()) return transforms;
         try {
             Map<String,Object> models = new HashMap<>();
             Map<String,String> parents = new HashMap<>();
@@ -46,96 +84,87 @@ public final class PuppetParentFollowBridge {
             }
             if (parents.isEmpty()) return transforms;
 
-            // Keyflow's W1zmcafL consumes p6 as per-layer LOCAL transforms and
-            // falls back to each model's l5z18uwsb base transform when an ID is
-            // absent. Mirror that behavior: an empty map is valid, not a no-op.
-            Map<String,Object> adjusted = transforms == null
-                    ? new HashMap<String,Object>() : new HashMap<>(transforms);
+            // These are already-composed output transforms from native htdfeW(),
+            // not the input per-layer/local transform map.
+            Map<String,Object> adjusted = new HashMap<>(transforms);
             Map<String,Mesh> meshCache = new HashMap<>();
             Set<String> visiting = new HashSet<>();
             Set<String> visited = new HashSet<>();
             Set<String> changed = new HashSet<>();
-
-            // Process the true native parentId chain in parent-first order.
             for (String childId : parents.keySet()) {
                 if (!hasParentCycle(childId, parents)) {
-                    applyParentFirst(childId, renderer, layers, models, parents, adjusted,
-                            meshCache, visiting, visited, changed, timeMs);
+                    applyParentFirstComposed(childId, renderer, layers, models, parents,
+                            adjusted, meshCache, visiting, visited, changed, timeMs);
                 }
             }
             return changed.isEmpty() ? transforms : adjusted;
         } catch (Throwable error) {
             if (!warned) {
                 warned = true;
-                System.err.println("Puppet parent-follow skipped: " + error.getClass().getSimpleName());
+                System.err.println("Puppet post-compose map skipped: "
+                        + error.getClass().getSimpleName());
             }
             return transforms;
         }
     }
 
-    /** Keyflow's own ancestor-chain resolver confirms VcEHm is parentId. */
-    static String parentIdForLayer(Object layer) throws Exception {
-        String value = stringField(layer, "VcEHm");
-        return value == null || value.isEmpty() ? null : value;
-    }
-
-    private static void applyParentFirst(String childId, Object renderer,
-                                         List<?> allLayers,
-                                         Map<String,Object> models,
-                                         Map<String,String> parents,
-                                         Map<String,Object> adjusted,
-                                         Map<String,Mesh> meshCache,
-                                         Set<String> visiting,
-                                         Set<String> visited,
-                                         Set<String> changed,
-                                         long timeMs) throws Exception {
+    private static void applyParentFirstComposed(String childId, Object renderer,
+                                                  List<?> allLayers,
+                                                  Map<String,Object> models,
+                                                  Map<String,String> parents,
+                                                  Map<String,Object> adjusted,
+                                                  Map<String,Mesh> meshCache,
+                                                  Set<String> visiting,
+                                                  Set<String> visited,
+                                                  Set<String> changed,
+                                                  long timeMs) throws Exception {
         if (visited.contains(childId) || !visiting.add(childId)) return;
-
         String parentId = parents.get(childId);
         if (parentId != null && models.containsKey(parentId)
                 && !hasParentCycle(childId, parents)) {
-            applyParentFirst(parentId, renderer, allLayers, models, parents, adjusted,
-                    meshCache, visiting, visited, changed, timeMs);
+            applyParentFirstComposed(parentId, renderer, allLayers, models, parents,
+                    adjusted, meshCache, visiting, visited, changed, timeMs);
 
             Object parent = models.get(parentId);
             Object child = models.get(childId);
-            Object childTransform = effectiveTransform(childId, child, adjusted);
-            Object parentTransform = effectiveTransform(parentId, parent, adjusted);
-            if (parent != null && child != null && childTransform != null && parentTransform != null) {
+            Object childTransform = adjusted.get(childId);
+            Object parentTransform = adjusted.get(parentId);
+            // htdfeW omits a transform when Keyflow has no valid native entry.
+            // Never invent a fallback transform that diverges from the renderer.
+            if (parent != null && child != null
+                    && childTransform != null && parentTransform != null) {
                 Mesh mesh = meshCache.get(parentId);
                 if (mesh == null && !meshCache.containsKey(parentId)) {
                     mesh = evaluateMesh(renderer, parent, timeMs);
                     meshCache.put(parentId, mesh);
                 }
                 if (mesh != null) {
-                    float childX = floatField(childTransform, "fzZ6OQ2f");
-                    float childY = floatField(childTransform, "v1mQyGQ4");
                     float[] sourceSize = sourceDimensions(parent, allLayers, timeMs);
                     if (sourceSize != null) {
-                        // W1zmcafL proves p6 is a map of LOCAL layer transforms:
-                        // it uses map[id], otherwise layer.l5z18uwsb, then composes
-                        // each ancestor matrix. A child's x/y are already parent-local;
-                        // subtracting the parent's x/y or inverse-rotating/scaling them
-                        // treats local values as world coordinates and misses the mesh.
                         float[] parentAnchor = parentAnchorCoordinates(parentTransform);
-                        float[] attachment = parentLocalPointToMesh(
-                                childX, childY, sourceSize[0], sourceSize[1],
+                        float[] attachment = worldPointToParentMesh(
+                                floatField(childTransform, "fzZ6OQ2f"),
+                                floatField(childTransform, "v1mQyGQ4"),
+                                floatField(parentTransform, "fzZ6OQ2f"),
+                                floatField(parentTransform, "v1mQyGQ4"),
+                                floatField(parentTransform, "cXGPd"),
+                                floatField(parentTransform, "JRlVn4f"),
+                                floatField(parentTransform, "l5z18uwsb"),
+                                sourceSize[0], sourceSize[1],
                                 parentAnchor[0], parentAnchor[1]);
-                        if (attachment == null) {
-                            visiting.remove(childId);
-                            visited.add(childId);
-                            return;
-                        }
-                        Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
-                                mesh.triangles, attachment[0], attachment[1],
-                                mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
-                        if (deformation != null && deformation.isFinite()
-                                && (Math.abs(deformation.dx) >= 0.01f || Math.abs(deformation.dy) >= 0.01f
-                                || !deformation.isIdentity(0.001f))) {
-                            Object next = withParentDeformation(childTransform, deformation);
-                            if (next != null) {
-                                adjusted.put(childId, next);
-                                changed.add(childId);
+                        if (attachment != null) {
+                            Deformation local = sampleDeformation(mesh.rest, mesh.deformed,
+                                    mesh.triangles, attachment[0], attachment[1],
+                                    mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
+                            if (local != null && local.isFinite()
+                                    && (Math.abs(local.dx) >= 0.01f || Math.abs(local.dy) >= 0.01f
+                                    || !local.isIdentity(0.001f))) {
+                                Object next = withParentWorldDeformation(
+                                        childTransform, parentTransform, local);
+                                if (next != null) {
+                                    adjusted.put(childId, next);
+                                    changed.add(childId);
+                                }
                             }
                         }
                     }
@@ -193,28 +222,56 @@ public final class PuppetParentFollowBridge {
     }
 
     /**
-     * Maps Keyflow's child LOCAL position into the parent's undeformed source mesh.
-     * Parent transforms are composed by Keyflow after this pass; they must not be
-     * subtracted or inverted here. The attachment is the parent's normalized anchor
-     * in source pixels plus the child's local x/y offset.
+     * Converts a child pivot from the composed composition/world transform back to
+     * the parent's undeformed mesh-local coordinates. Call only after native htdfeW().
      */
-    static float[] parentLocalPointToMesh(float childLocalX, float childLocalY,
+    static float[] worldPointToParentMesh(float childWorldX, float childWorldY,
+                                          float parentWorldX, float parentWorldY,
+                                          float parentScaleX, float parentScaleY,
+                                          float parentRotationDegrees,
                                           float parentWidth, float parentHeight,
                                           float anchorX, float anchorY) {
-        if (!Float.isFinite(childLocalX) || !Float.isFinite(childLocalY)
-                || !Float.isFinite(parentWidth) || !Float.isFinite(parentHeight)
-                || !Float.isFinite(anchorX) || !Float.isFinite(anchorY)
-                || parentWidth <= 0f || parentHeight <= 0f) return null;
-        return new float[]{anchorX * parentWidth + childLocalX,
-                anchorY * parentHeight + childLocalY};
+        if (!Float.isFinite(childWorldX) || !Float.isFinite(childWorldY)
+                || !Float.isFinite(parentWorldX) || !Float.isFinite(parentWorldY)
+                || !Float.isFinite(parentScaleX) || !Float.isFinite(parentScaleY)
+                || !Float.isFinite(parentRotationDegrees) || !Float.isFinite(parentWidth)
+                || !Float.isFinite(parentHeight) || !Float.isFinite(anchorX)
+                || !Float.isFinite(anchorY) || parentWidth <= 0f || parentHeight <= 0f
+                || Math.abs(parentScaleX) < EPSILON || Math.abs(parentScaleY) < EPSILON) return null;
+        double r = Math.toRadians(parentRotationDegrees);
+        float c = (float)Math.cos(r), sn = (float)Math.sin(r);
+        float dx = childWorldX - parentWorldX, dy = childWorldY - parentWorldY;
+        float localX = (c * dx + sn * dy) / parentScaleX;
+        float localY = (-sn * dx + c * dy) / parentScaleY;
+        return new float[]{anchorX * parentWidth + localX, anchorY * parentHeight + localY};
     }
 
-    /** Keyflow uses map[id], falling back to the layer's base transform when absent. */
-    private static Object effectiveTransform(String id, Object layer,
-                                             Map<String,Object> transforms) throws Exception {
-        Object value = transforms.get(id);
-        if (value != null) return value;
-        return fieldValue(layer, "l5z18uwsb");
+    /** Converts a Puppet mesh deformation Jacobian into composition/world space. */
+    static Deformation toWorldDeformation(float scaleX, float scaleY,
+                                          float rotationDegrees, Deformation local) {
+        if (local == null || !local.isFinite() || !Float.isFinite(scaleX)
+                || !Float.isFinite(scaleY) || !Float.isFinite(rotationDegrees)
+                || Math.abs(scaleX) < EPSILON || Math.abs(scaleY) < EPSILON) return null;
+        double r = Math.toRadians(rotationDegrees);
+        float c = (float)Math.cos(r), sn = (float)Math.sin(r);
+        float a00 = c * scaleX, a01 = -sn * scaleY;
+        float a10 = sn * scaleX, a11 = c * scaleY;
+        float det = a00*a11 - a01*a10;
+        if (!Float.isFinite(det) || Math.abs(det) < EPSILON) return null;
+        float i00 = a11/det, i01 = -a01/det;
+        float i10 = -a10/det, i11 = a00/det;
+        float b00 = local.j00*i00 + local.j01*i10;
+        float b01 = local.j00*i01 + local.j01*i11;
+        float b10 = local.j10*i00 + local.j11*i10;
+        float b11 = local.j10*i01 + local.j11*i11;
+        float j00 = a00*b00 + a01*b10;
+        float j01 = a00*b01 + a01*b11;
+        float j10 = a10*b00 + a11*b10;
+        float j11 = a10*b01 + a11*b11;
+        float dx = a00*local.dx + a01*local.dy;
+        float dy = a10*local.dx + a11*local.dy;
+        Deformation result = new Deformation(dx,dy,j00,j01,j10,j11);
+        return result.isFinite() ? result : null;
     }
 
     private static Mesh evaluateMesh(Object renderer, Object parent, long timeMs) throws Exception {
@@ -378,22 +435,27 @@ public final class PuppetParentFollowBridge {
         return new float[]{mappedScaleX,mappedScaleY,mappedRotation};
     }
 
-    private static Object withParentDeformation(Object transform,
-                                                   Deformation localDeformation) throws Exception {
-        if (localDeformation == null || !localDeformation.isFinite()) return null;
+    private static Object withParentWorldDeformation(Object childTransform,
+                                                       Object parentTransform,
+                                                       Deformation localDeformation) throws Exception {
+        Deformation world = toWorldDeformation(
+                floatField(parentTransform,"cXGPd"),
+                floatField(parentTransform,"JRlVn4f"),
+                floatField(parentTransform,"l5z18uwsb"), localDeformation);
+        if (world == null) return null;
         Class<?> type=Class.forName(TRANSFORM_CLASS);
         Constructor<?> constructor=type.getConstructor(float.class,float.class,float.class,float.class,float.class,
                 float.class,float.class,float.class,float.class,float.class,float.class);
-        float x=floatField(transform,"fzZ6OQ2f")+localDeformation.dx;
-        float y=floatField(transform,"v1mQyGQ4")+localDeformation.dy;
-        float scaleX=floatField(transform,"cXGPd");
-        float scaleY=floatField(transform,"JRlVn4f");
-        float rotation=floatField(transform,"l5z18uwsb");
-        float[] mapped=mapOrientationAndScale(scaleX,scaleY,rotation,localDeformation);
+        float x=floatField(childTransform,"fzZ6OQ2f")+world.dx;
+        float y=floatField(childTransform,"v1mQyGQ4")+world.dy;
+        float scaleX=floatField(childTransform,"cXGPd");
+        float scaleY=floatField(childTransform,"JRlVn4f");
+        float rotation=floatField(childTransform,"l5z18uwsb");
+        float[] mapped=mapOrientationAndScale(scaleX,scaleY,rotation,world);
         return constructor.newInstance(x,y,mapped[0],mapped[1],mapped[2],
-                floatField(transform,"vrK4gU"),floatField(transform,"URJ8dKDdJ"),
-                floatField(transform,"CndAFIXdM"),floatField(transform,"KUafst"),
-                floatField(transform,"VcEHm"),floatField(transform,"SxeTCYIx"));
+                floatField(childTransform,"vrK4gU"),floatField(childTransform,"URJ8dKDdJ"),
+                floatField(childTransform,"CndAFIXdM"),floatField(childTransform,"KUafst"),
+                floatField(childTransform,"VcEHm"),floatField(childTransform,"SxeTCYIx"));
     }
 
     static final class Deformation {

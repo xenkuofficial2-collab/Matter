@@ -263,45 +263,25 @@ jobs:
           print("First-launch Telegram channel popup disabled: PASS")
           PY
 
-          # Apply parent Puppet deformation to child transforms in the render-only map.
-          # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
-          # p1 is the composition time consumed by Y83ic7(layer, timeMs).
+          # Capture Group inputs before rendering; parent-follow itself runs only after
+          # Keyflow's native htdfeW() parent-chain composition has produced world transforms.
           python3 - <<'PY'
           from pathlib import Path
+          import re
           renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
           rs = renderer.read_text(encoding="utf-8")
           render_sig = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
-          if render_sig not in rs:
-              raise SystemExit("Keyflow per-frame transform builder signature not found")
-          render_start = rs.find(render_sig)
+          if rs.count(render_sig) != 1:
+              raise SystemExit("Keyflow per-frame transform builder signature not found exactly once")
+          render_start = rs.index(render_sig)
+          render_end = rs.index(".end method", render_start) + len(".end method")
+          method = rs[render_start:render_end]
           locals_marker = "    .locals 40"
-          locals_pos = rs.find(locals_marker, render_start)
-          if locals_pos < 0:
+          if locals_marker not in method:
               raise SystemExit("Keyflow transform builder register layout changed")
-          puppet_call = "PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
-          if puppet_call not in rs:
-              hook = chr(10).join([
-                  "    move-object/from16 v32, p0",
-                  "    move-object/from16 v33, p5",
-                  "    move-object/from16 v34, p6",
-                  "    move-wide/from16 v35, p1",
-                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;",
-                  "    move-result-object v32",
-                  "    move-object/16 p6, v32",
-              ])
-              insert_at = locals_pos + len(locals_marker)
-              rs = rs[:insert_at] + chr(10) + hook + rs[insert_at:]
-              renderer.write_text(rs, encoding="utf-8")
-          else:
-              print("Puppet parent-follow render hook already present")
 
-          # Capture the real Keyflow renderer inputs so Group mesh bounds come from
-          # the native composite renderer, not guessed layer rectangles.
-          group_capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          if group_capture_call not in rs:
-              apply_line = "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
-              if apply_line not in rs:
-                  raise SystemExit("Puppet parent-follow invoke not found for Group frame capture")
+          group_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if group_call not in method:
               capture_hook = chr(10).join([
                   "    move-object/from16 v32, p0",
                   "    move-object/from16 v33, p5",
@@ -309,10 +289,33 @@ jobs:
                   "    move-wide/from16 v35, p1",
                   "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
               ])
-              rs = rs.replace(apply_line, capture_hook + chr(10) + apply_line, 1)
-              renderer.write_text(rs, encoding="utf-8")
-          else:
-              print("Group Puppet renderer-frame hook already present")
+              at = method.index(locals_marker) + len(locals_marker)
+              method = method[:at] + chr(10) + capture_hook + method[at:]
+
+          # Never modify the local input map. Wrap every qs return after native
+          # hierarchy composition, when qs.SxeTCYIx contains world-space transforms.
+          if "PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)" in method:
+              raise SystemExit("Old pre-compose Puppet hook found; refusing mixed coordinate spaces")
+          pattern = re.compile(r"(?m)^    return-object (v[0-9]+)\s*$")
+          def wrap_return(match):
+              result_reg = match.group(1)
+              return chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, " + result_reg,
+                  "    move-wide/from16 v34, p1",
+                  "    invoke-static/range {v32 .. v35}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->applyToResult(Ljava/lang/Object;Ljava/lang/Object;J)Ljava/lang/Object;",
+                  "    move-result-object " + result_reg,
+                  "    return-object " + result_reg,
+              ])
+          method, count = pattern.subn(wrap_return, method)
+          if count < 3:
+              raise SystemExit(f"Expected at least three W1zmcafL result exits, wrapped {count}")
+          if method.count("PuppetParentFollowBridge;->applyToResult") != count:
+              raise SystemExit("Not all native-composed return paths received Puppet follow")
+          rs = rs[:render_start] + method + rs[render_end:]
+          renderer.write_text(rs, encoding="utf-8")
+          print(f"Post-htdfeW Puppet parent-follow hooks: PASS ({count} return paths)")
+          PY
 
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
@@ -774,15 +777,15 @@ jobs:
           cp keyflow-original/assets/keyflaw-logo.webp "$PATCH/keyflow-original/assets/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow Puppet mouth-follow and launch-popup patch
+          # Keyflow Auto Sway / Puppet parent-follow fix
 
           Apply the included files at the repository root. This is an incremental source patch, not the full application.
 
-          The Puppet bridge now extrapolates the nearest triangle's complete two-dimensional affine deformation for child anchors just beyond the mesh boundary. This preserves the normal-axis/Y deformation that was lost by the old edge-tangent-only fallback, allowing a mouth layer just below a face mesh to follow the head's vertical bend and stretch. Transparent holes and distant/off-mesh children remain guarded.
+          The parent-follow pass now runs after Keyflow's native htdfeW() hierarchy resolver has produced composition/world transforms. It converts the child's composed pivot back into the parent's mesh-local coordinates, samples the parent's evaluated mesh at the current frame time, then maps the full displacement/stretch/rotation back into composition space. The mesh evaluation goes through Keyflow's Y83ic7() renderer method, which invokes its configured frame callback (including Auto Sway physics).
 
-          The build workflow disables only the automatic first-launch Telegram channel dialog. Other Telegram links and import paths are left unchanged. The supplied launcher logo is retained.
+          This removes the previous pre-compose/local-map assumption that passed synthetic geometry tests but did not follow the actual editor render path. The existing Group Puppet pipeline is retained.
 
-          Newton is not included in this patch; no substitute engine or placeholder plugin UI is added.
+          The automatic first-launch Telegram channel popup remains disabled, and the supplied launcher logo is retained. Newton is not included; no replacement Puppet tool, toy engine, or placeholder plugin UI is added.
           EOF
           (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
           sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
