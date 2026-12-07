@@ -384,7 +384,6 @@ jobs:
           source = source[:start] + method + source[end:]
           renderer.write_text(source, encoding="utf-8")
           print("Existing Group Puppet frame capture retained; no return hooks: PASS")
-          PY
 
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
           group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
