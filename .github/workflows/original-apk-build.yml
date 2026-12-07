@@ -213,6 +213,31 @@ jobs:
         run: |
           set -euo pipefail
           java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
+          # The recovered APK was reconstructed from loose files, so its ZIP
+          # compression metadata was lost. Keep every DEX uncompressed so ART
+          # can mmap the bytecode directly instead of inflating it at startup.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("work/keyflaw-decoded/apktool.yml")
+          if not p.is_file():
+              raise SystemExit("Apktool metadata file is missing")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          if "doNotCompress:" not in lines:
+              lines.extend(["doNotCompress:", "- dex"])
+          else:
+              i = lines.index("doNotCompress:")
+              end = i + 1
+              while end < len(lines) and (lines[end].startswith("- ") or not lines[end].strip()):
+                  end += 1
+              values = {line[2:].strip() for line in lines[i+1:end] if line.startswith("- ")}
+              if "dex" not in values:
+                  lines.insert(i + 1, "- dex")
+          p.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+          check = p.read_text(encoding="utf-8")
+          if not any(line.strip() == "- dex" for line in check.splitlines()):
+              raise SystemExit("DEX no-compression rule was not recorded")
+          print("Apktool DEX storage rule: PASS")
+          PY
           mkdir -p work/keyflaw-decoded/lib/arm64-v8a
           cp dist/native-libs/arm64-v8a/libkeyflow_newton.so work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
           sha256sum work/keyflaw-decoded/lib/arm64-v8a/libkeyflow_newton.so
@@ -828,7 +853,8 @@ jobs:
           cp dist/plugin-dex/classes.dex dist/classes5.dex
           # Rebuild the decoded original app, then append Newton's fifth DEX.
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
-          (cd dist && zip -q Keyflaw-parallel-unsigned.apk classes5.dex)
+          # Match the DEX storage rule for the separately generated plugin DEX.
+          (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginRegistry;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/HostApi;'
@@ -919,6 +945,34 @@ jobs:
             --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
           "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
           "$BT/zipalign" -c -v 4 dist/Keyflaw-Parallel.apk
+          # Verify that all DEX payloads are stored, not DEFLATED, and aligned
+          # for direct ART mmap access in the final signed APK.
+          python3 - <<'PY'
+          import struct
+          import zipfile
+          apk = "dist/Keyflaw-Parallel.apk"
+          with zipfile.ZipFile(apk) as z:
+              dex_files = sorted(i for i in z.infolist()
+                                 if i.filename.endswith(".dex")
+                                 and i.filename.rsplit("/", 1)[-1].startswith("classes"))
+              expected = {"classes.dex", "classes2.dex", "classes3.dex", "classes4.dex", "classes5.dex"}
+              names = {i.filename for i in dex_files}
+              if names != expected:
+                  raise SystemExit(f"FAIL: unexpected DEX set: {sorted(names)}")
+              with open(apk, "rb") as f:
+                  for info in dex_files:
+                      if info.compress_type != zipfile.ZIP_STORED:
+                          raise SystemExit(f"FAIL: {info.filename} is compressed")
+                      f.seek(info.header_offset)
+                      header = f.read(30)
+                      if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034b50:
+                          raise SystemExit(f"FAIL: invalid local header for {info.filename}")
+                      name_len, extra_len = struct.unpack_from("<HH", header, 26)
+                      data_offset = info.header_offset + 30 + name_len + extra_len
+                      if data_offset % 4:
+                          raise SystemExit(f"FAIL: {info.filename} is not 4-byte aligned ({data_offset})")
+                      print(f"PASS: {info.filename} stored and 4-byte aligned ({data_offset})")
+          PY
           python3 - <<'PY'
           import struct
           import zipfile
