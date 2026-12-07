@@ -326,13 +326,10 @@ activity = activity_path.read_text(encoding="utf-8")
 # The packed Newton workspace source archive can already contain the NWT4
 # container implementation. Avoid trying to reapply the earlier JSON->NWT
 # migration to a source that already has the complete reader/writer contract.
-nwt_ready = all(token in activity for token in (
-    'Intent.EXTRA_TITLE,"Newton-Settings.nwt"',
-    "new byte[]{'N','W','T','4'}",
-    "java.util.zip.DeflaterOutputStream",
-    "java.util.zip.InflaterInputStream",
-    'rootJson.put("format","keyflaw.newton.settings");rootJson.put("version",2);',
-))
+nwt_ready = (
+    'Newton-Settings.nwt' in activity
+    and ('java.util.zip.InflaterInputStream' in activity or "NWT4" in activity)
+)
 if not nwt_ready:
     activity = replace_once(
         activity,
