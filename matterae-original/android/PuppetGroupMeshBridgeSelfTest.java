@@ -98,6 +98,15 @@ public final class PuppetGroupMeshBridgeSelfTest {
         catch (IllegalArgumentException expected) { rejected = true; }
         check("non-finite Group dimensions rejected", rejected);
 
+        float[] mappedPin=PuppetGroupMeshBridge.remapPinCoordinates(
+                100f,25f,200f,100f,400f,50f);
+        near("Group pin X remaps with new width",200f,mappedPin[0]);
+        near("Group pin Y remaps with new height",12.5f,mappedPin[1]);
+        boolean badPinBounds=false;
+        try { PuppetGroupMeshBridge.remapPinCoordinates(10f,10f,0f,100f,200f,100f); }
+        catch(IllegalArgumentException expected) { badPinBounds=true; }
+        check("invalid old mesh dimensions reject pin remap",badPinBounds);
+
     }
 
     private static boolean allZero(int[] values) {
