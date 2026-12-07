@@ -1208,7 +1208,6 @@ jobs:
           cp keyflow-original/android/PluginWebActivity.java dist/claude-matter-motion/
           cp keyflow-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
           cp keyflow-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
-          cp keyflow-original/hostscript-readable.jsx dist/claude-matter-motion/
           git rev-parse HEAD > dist/claude-matter-motion/REPOSITORY-COMMIT.txt
           cat > dist/claude-matter-motion/README.txt <<'EOF'
           Newton / Keyflaw source-review bundle
@@ -1226,7 +1225,6 @@ jobs:
           - Group Puppet geometry assertions: anchor/rotation/scale-aware union bounds for child content.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
-          - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
 
           This bundle is for independent code review. Distinguish verified behavior from hypotheses.
           Do not assume compilation proves correct on-device project rendering or pre-compose behavior.

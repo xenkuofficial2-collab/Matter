@@ -14,11 +14,9 @@ Preview and collider conversion preserve source aspect ratio. Contours are sampl
 
 Keyflow Position is the animated anchor-point location. Newton converts it to the visual centre once, using the scaled and rotated anchor offset. That keeps an object's preview position consistent with its source transform for centred and corner anchors.
 
-## Native solver
+## Solver replacement status
 
-The independent Android-native backend uses Box2D 2.4.0 and Poly2Tri through JNI. Eligible ordinary rigid-body scenes can use Dynamic, Static and Kinematic bodies, gravity, signed gravity scale, initial velocity, density, friction, restitution, damping, fixed rotation, collision filters and composition boundaries.
-
-The Box2D solver is not the proprietary Newton engine. Advanced Newton-specific scene behavior and settings outside Box2D's model use the Java compatibility solver. In particular, non-default static-friction threshold, sleep threshold, collision tolerance and point-contact roughness are routed to compatibility mode rather than silently ignored. The UI displays the active solver route.
+The checked-in native runtime still wraps Box2D 2.4.0. That is a legacy implementation, not Newton, and it does not satisfy the requested no-Box2D architecture. It is being replaced with a standalone solver; do not treat the current native backend or its compatibility routing as final Newton parity. The replacement must implement the same documented Newton controls directly rather than silently routing unsupported settings through a second physics engine.
 
 ## Performance and lifecycle
 
