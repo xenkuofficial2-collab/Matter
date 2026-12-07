@@ -476,6 +476,167 @@ jobs:
           else:
               print("Puppet parent-follow render hook already present")
 
+          # Capture the real Keyflow renderer inputs so Group mesh bounds come from
+          # the native composite renderer, not guessed layer rectangles.
+          group_capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if group_capture_call not in rs:
+              apply_line = "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
+              if apply_line not in rs:
+                  raise SystemExit("Puppet parent-follow invoke not found for Group frame capture")
+              capture_hook = chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, p5",
+                  "    move-object/from16 v34, p6",
+                  "    move-wide/from16 v35, p1",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+              ])
+              rs = rs.replace(apply_line, capture_hook + chr(10) + apply_line, 1)
+              renderer.write_text(rs, encoding="utf-8")
+          else:
+              print("Group Puppet renderer-frame hook already present")
+
+          # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
+          group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
+          gs = group_mesh.read_text(encoding="utf-8")
+          size_call = "    invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"
+          if gs.count(size_call) != 1:
+              raise SystemExit("Puppet source-size call changed; refusing an unsafe Group mesh patch")
+          size_hook = chr(10).join([
+              "    iget-object v6, v1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
+              "    instance-of v6, v6, LCWUidU;",
+              "    if-eqz v6, :puppet_group_size_native",
+              "    invoke-static {v1, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;Ljava/util/List;J)Ljava/lang/Object;",
+              "    move-result-object v0",
+              "    check-cast v0, LxF8XICOE;",
+              "    goto :puppet_group_size_ready",
+              "    :puppet_group_size_native",
+              size_call,
+              "    :puppet_group_size_ready",
+          ])
+          if "PuppetGroupMeshBridge;->groupSize" not in gs:
+              gs = gs.replace(size_call, size_hook, 1)
+
+          # Include CWUidU in the same rasterized mesh-source route as vectors/text.
+          # Match the two smali instructions structurally; apktool inserts blank lines
+          # between instructions, so brittle literal multi-line matches are unsafe.
+          source_lines = gs.splitlines(keepends=True)
+          source_idx = [i for i, line in enumerate(source_lines)
+                        if line.strip() == "instance-of v4, v4, LsqNQyj4;"]
+          if len(source_idx) != 1:
+              raise SystemExit("Puppet vector source test changed; cannot add Group source safely")
+          source_idx = source_idx[0]
+          branch_idx = source_idx + 1
+          while branch_idx < len(source_lines) and not source_lines[branch_idx].strip():
+              branch_idx += 1
+          if branch_idx >= len(source_lines) or source_lines[branch_idx].strip() != "if-eqz v4, :cond_6":
+              raise SystemExit("Puppet vector source branch changed; refusing an unsafe Group patch")
+          if "instance-of v5, v4, LCWUidU;" not in gs:
+              replacement = chr(10).join([
+                  "    instance-of v5, v4, LsqNQyj4;",
+                  "    if-nez v5, :cond_c",
+                  "    instance-of v5, v4, LCWUidU;",
+                  "    if-eqz v5, :cond_6",
+                  "",
+              ])
+              source_lines[source_idx:branch_idx+1] = [replacement]
+              gs = "".join(source_lines)
+          group_mesh.write_text(gs, encoding="utf-8")
+
+          # Keyflow's GL renderer also rejects native Group layers because their
+          # intrinsic dimensions are 0x0. Supply the same computed composite bounds
+          # before it begins the existing off-screen Group draw.
+          group_renderer = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
+          gr = group_renderer.read_text(encoding="utf-8")
+          renderer_sig = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
+          if renderer_sig not in gr:
+              raise SystemExit("Keyflow GL layer renderer signature changed")
+          renderer_start = gr.find(renderer_sig)
+          renderer_end = gr.find(".end method", renderer_start)
+          if renderer_end < 0:
+              raise SystemExit("Keyflow GL layer renderer method end not found")
+          renderer_body = gr[renderer_start:renderer_end]
+          group_size_call = "PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;"
+          if group_size_call not in renderer_body:
+              size_lines = renderer_body.splitlines(keepends=True)
+              size_idx = [i for i, line in enumerate(size_lines)
+                          if line.strip() == "invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
+              if len(size_idx) != 1:
+                  raise SystemExit("Keyflow GL native size lookup changed")
+              size_idx = size_idx[0]
+              result_idx = size_idx + 1
+              while result_idx < len(size_lines) and not size_lines[result_idx].strip():
+                  result_idx += 1
+              if result_idx >= len(size_lines) or size_lines[result_idx].strip() != "move-result-object v6":
+                  raise SystemExit("Keyflow GL size result register changed")
+              size_hook = chr(10).join([
+                  "    iget-object v6, v0, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
+                  "    instance-of v6, v6, LCWUidU;",
+                  "    if-eqz v6, :keyflow_group_native_size",
+                  "    move-wide/from16 v1, p8",
+                  "    invoke-static/range {v0 .. v2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;",
+                  "    move-result-object v6",
+                  "    check-cast v6, LxF8XICOE;",
+                  "    if-nez v6, :keyflow_group_size_ready",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    goto :keyflow_group_size_ready",
+                  "    :keyflow_group_native_size",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    :keyflow_group_size_ready",
+                  "    move-object/from16 v1, p3",
+                  "    move-object/from16 v2, p4",
+                  "",
+              ])
+              size_lines[size_idx:result_idx+1] = [size_hook]
+              renderer_body = "".join(size_lines)
+              gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
+              group_renderer.write_text(gr, encoding="utf-8")
+
+          # Only expose the Puppet inspector for a Group when its current children
+          # produce valid non-zero composite bounds.
+          inspector = Path("work/keyflaw-decoded/smali/m6ot1c7z.smali")
+          ins = inspector.read_text(encoding="utf-8")
+          eligibility_sig = ".method public static fzZ6OQ2f(LVhYpNAeW;LKR2XxHdAY;)Z"
+          if eligibility_sig not in ins:
+              raise SystemExit("Puppet inspector eligibility method not found")
+          start = ins.find(eligibility_sig)
+          local_line = "    .locals 5"
+          local_pos = ins.find(local_line, start)
+          if local_pos < 0:
+              raise SystemExit("Puppet inspector register layout changed")
+          if "PuppetGroupMeshBridge;->isEligible" not in ins:
+              ins = ins[:local_pos] + ins[local_pos:].replace(local_line, "    .locals 7", 1)
+              method_body = ins.find("    iget-object v0, p1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;", start)
+              if method_body < 0:
+                  raise SystemExit("Puppet inspector layer source lookup changed")
+              ins = ins[:method_body] + "    move-object v5, p1\n" + ins[method_body:]
+              # Resolve the enum switch by instruction lines; apktool places blank
+              # lines between these instructions and their count can vary.
+              inspector_lines = ins.splitlines(keepends=True)
+              map_indexes = [i for i, line in enumerate(inspector_lines)
+                             if line.strip() == "aget p0, p0, p1"]
+              if len(map_indexes) != 1:
+                  raise SystemExit("Puppet layer-type enum lookup changed")
+              switch_idx = map_indexes[0] + 1
+              while switch_idx < len(inspector_lines) and not inspector_lines[switch_idx].strip():
+                  switch_idx += 1
+              if switch_idx >= len(inspector_lines) or inspector_lines[switch_idx].strip() != "packed-switch p0, :pswitch_data_1":
+                  raise SystemExit("Puppet layer-type enum switch changed")
+              group_gate = chr(10).join([
+                  "    const/16 v6, 0xc",
+                  "    if-ne p0, v6, :puppet_group_type_native",
+                  "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
+                  "    move-result p0",
+                  "    return p0",
+                  "    :puppet_group_type_native",
+                  "    packed-switch p0, :pswitch_data_1",
+                  "",
+              ])
+              inspector_lines[switch_idx:switch_idx+1] = [group_gate]
+              ins = "".join(inspector_lines)
+          inspector.write_text(ins, encoding="utf-8")
+
           # Capture live references from the main editor composition (not the
           # clipboard sheet) so the plugin can inspect the actual selected layers.
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
@@ -643,10 +804,11 @@ jobs:
           PY
 
           # Re-run the Newton and export-policy regression suites after all source patches.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java
+          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetParentFollowBridgeSelfTest.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           grep -F 'workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"}' matterae-original/android/PluginsActivity.java
           grep -F 'section("TIMELINE")' matterae-original/android/PluginsActivity.java
           grep -F 'Apply to Timeline' matterae-original/android/PluginsActivity.java
@@ -659,7 +821,7 @@ jobs:
           mkdir -p work/keyflaw-decoded/assets/native-newton-licenses
           cp native-newton/licenses/*.txt work/keyflaw-decoded/assets/native-newton-licenses/
           # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/PuppetParentFollowBridge.java matterae-original/android/PuppetGroupMeshBridge.java matterae-original/android/PuppetGroupMeshBridgeSelfTest.java matterae-original/android/PluginRegistry.java matterae-original/android/HostApi.java matterae-original/android/PluginWebActivity.java native-newton/NativeNewtonBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -673,6 +835,7 @@ jobs:
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/PluginWebActivity;'
           strings dist/classes5.dex | grep -F 'Lcom/ryn/keyflaw/plugins/NativeNewtonBridge;'
           strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
+          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
 
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
@@ -809,6 +972,8 @@ jobs:
           cp matterae-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityPolicySelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PuppetParentFollowBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java dist/claude-matter-motion/
+          cp matterae-original/android/PuppetGroupMeshBridge.java dist/claude-matter-motion/
           cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PluginRegistry.java dist/claude-matter-motion/
           cp matterae-original/android/HostApi.java dist/claude-matter-motion/
@@ -827,7 +992,9 @@ jobs:
           - ExportQualityPolicy.java: tested resolution/frame-rate-aware bitrate floor for the modern and legacy exporters.
           - ExportQualityPolicySelfTest.java: pure JVM regression coverage for export-quality policy.
           - PuppetParentFollowBridge.java: render-only parent Puppet mesh displacement propagation for child layers.
+          - PuppetGroupMeshBridge.java: computed animated Group bounds for Keyflow's composite alpha-mask mesh renderer.
           - PuppetParentFollowBridgeSelfTest.java: barycentric/nearest-edge and parent-cycle regression tests.
+          - Group Puppet geometry assertions: anchor/rotation/scale-aware union bounds for child content.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
           - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
@@ -864,6 +1031,8 @@ jobs:
           cp matterae-original/android/ExportQualityPolicySelfTest.java "$PATCH/matterae-original/android/"
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
           cp matterae-original/android/PuppetParentFollowBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PuppetGroupMeshBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/matterae-original/android/"
           cp .github/patch/keyflow-export-quality-bridge.java "$PATCH/.github/patch/"
           cp PLUGIN-HOST-INSTALL.md "$PATCH/"

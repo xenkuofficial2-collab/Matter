@@ -2,6 +2,20 @@
 
 Status: active, incomplete implementation. This document describes the single built-in Newton workspace. It is not a MatterAE module and there is no separate Newton Lite product.
 
+## Puppet parent-follow progress (2026-12-07)
+
+Keyflow's native ancestor-chain resolver reads `KR2XxHdAY.VcEHm` as the parent layer ID and walks upward by matching it to each layer's `fzZ6OQ2f` ID. The render-only bridge uses this confirmed field, evaluates the parent's Puppet mesh at the requested composition time, and interpolates child displacement inside the actual triangulated mesh. It uses a copied render-transform map so saved transforms and keyframes are not written during preview.
+
+Nested parent chains are processed parent-first with cycle guards. Parent attachment coordinates use Keyflow's native ANCHOR_X/ANCHOR_Y fields in X/Y order. The affine rotation/scale response and combined parent translation, rotation and scale still require Android-device verification.
+
+## Group Puppet mesh preparation
+
+The Group bridge uses Keyflow's native Group compositor bounds routine (`sDnRi.eUCyQ`) with the live renderer, evaluated composition layers and transform map. It resolves the Group's ordered child IDs, builds a bounded rectangular triangle grid, serializes it with Keyflow's native mesh serializer (`xj.S0kCW1EOq`), validates it with Keyflow's native mesh parser, and attaches the generated mesh path to the Group's existing Puppet state. A new Group with a null Puppet state receives Keyflow's own default Puppet state only after a valid mesh has been generated and parsed. The existing Keyflow Group renderer remains responsible for drawing the composite child content, so source layers remain independently editable and native opacity, masks, visibility and stacking continue through that renderer.
+
+The mesh is a uniform deformation grid over the composite bounds, not a traced alpha-contour topology. Generated meshes are refreshed when live renderer bounds change; a cache avoids reparsing an unchanged generated mesh every frame. Only bridge-generated files are replaced or cleaned up. Both PuppetPin rest coordinates and current/deformed coordinates are remapped proportionally from the previous generated mesh dimensions, while imported/user-authored mesh paths and their pins are never overwritten. Parent-follow samples the Group's evaluated Puppet mesh using the same native dimensions. JVM tests cover grid topology, rectangle coverage, bounded resolution, invalid topology, both PuppetPin coordinate pairs, rotated/scaled bounds, transparent mesh-hole rejection and parent deformation math.
+
+**Still requiring a real Android-device check:** the host build cannot prove correct pin editing, mesh deformation on complex Group content, nested Groups at animation time, child mask/opacity behavior in the Puppet overlay, or project save/reopen. Those are explicitly unverified until runtime testing.
+
 ## Product goal
 
 Provide one Newton-like 2D rigid-body physics workspace inside the existing Keyflow Android editor. Keep Keyflow's composition, project layers, timeline, original screens and installed non-physics tools intact. The Newton entry opens a composition-aware viewport and its body, joint, world and export controls.
@@ -51,6 +65,12 @@ Current native routing covers ordinary Dynamic, Static and Kinematic contour bod
 
 The recent stabilization pass also separates the six workspace pages, applies aspect-preserving geometry mapping, corrects anchor-to-centre placement, refreshes native material settings when world sliders change, and batches native body-state transfer through JNI.
 
+## Group Puppet mesh preparation
+
+Keyflow already composites Group children in its native renderer and routes the Group model through the ordinary Puppet mesh evaluator. The Group mesh bridge obtains the actual Group bounds through Keyflow's native `sDnRi.eUCyQ` routine (with its required immutable empty-map singleton), creates a bounded rectangular triangle grid, serializes it with the native `xj.S0kCW1EOq` mesh serializer, validates it with Keyflow's own mesh parser, and attaches the mesh path to the existing Group Puppet state. The source children remain separate editable layers.
+
+The PUPPET eligibility branch prepares this mesh only for the native `CWUidU` Group source and enables the tool only when preparation succeeds. This is an initial uniform grid, not an alpha-contour mesh. It does not yet rebuild itself when Group contents or bounds change. Pin editing, deformation, masks, visibility, opacity, transforms and project save/reopen still require device verification.
+
 ## Required verification
 
 CI must pass the native C++ tests, Java regression suite, Android JNI/DEX integration, APK rebuild, alignment and signing. That is a build check only. The following still need on-device verification in Keyflow on Android 12:
@@ -63,3 +83,8 @@ CI must pass the native C++ tests, Java regression suite, Android JNI/DEX integr
 - Keyframe application, reopening the project, and undo behavior.
 
 Do not claim full Newton parity or exact shape support until these device cases pass.
+## Non-destructive Group Puppet mesh preparation (in progress)
+
+The Group mesh source is being routed through Keyflow's existing off-screen layer renderer. The new bridge computes animated descendant bounds from Keyflow's live layer snapshot, including each child's anchor, scale and rotation, then provides dimensions to Keyflow's alpha-mask rasterizer. The actual mask therefore comes from the Group compositor rather than a solid replacement rectangle, retaining transparent gaps and the renderer's child content.
+
+The Puppet inspector is gated on a Group having measurable child content. Children remain separate source layers and are not merged or replaced. This is an initial composite-mesh integration; group-local coordinates, nested groups, masks, re-parenting and full deformed composite rendering still require runtime/device validation.

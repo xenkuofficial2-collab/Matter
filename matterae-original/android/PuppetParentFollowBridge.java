@@ -30,7 +30,7 @@ public final class PuppetParentFollowBridge {
                 String id = stringField(layer, "fzZ6OQ2f");
                 if (id == null || id.isEmpty()) continue;
                 models.put(id, layer);
-                String parentId = stringField(layer, "SxeTCYIx");
+                String parentId = parentIdForLayer(layer);
                 if (parentId != null && !parentId.isEmpty() && !id.equals(parentId)) {
                     parents.put(id, parentId);
                 }
@@ -38,40 +38,19 @@ public final class PuppetParentFollowBridge {
             if (parents.isEmpty()) return transforms;
 
             Map<String,Object> adjusted = new HashMap<>(transforms);
-            Map<String,Mesh> cache = new HashMap<>();
-            boolean changed = false;
-            for (Map.Entry<String,String> link : parents.entrySet()) {
-                String childId = link.getKey(), parentId = link.getValue();
-                if (hasParentCycle(childId, parents)) continue;
-                Object child = models.get(childId), parent = models.get(parentId);
-                Object ct = adjusted.get(childId), pt = adjusted.get(parentId);
-                if (child == null || parent == null || ct == null || pt == null) continue;
+            Map<String,Mesh> meshCache = new HashMap<>();
+            Set<String> visiting = new HashSet<>();
+            Set<String> visited = new HashSet<>();
+            Set<String> changed = new HashSet<>();
 
-                Mesh mesh = cache.get(parentId);
-                if (mesh == null && !cache.containsKey(parentId)) {
-                    mesh = evaluateMesh(renderer, parent, timeMs);
-                    cache.put(parentId, mesh);
-                }
-                if (mesh == null) continue;
-
-                float childX = floatField(ct, "fzZ6OQ2f");
-                float childY = floatField(ct, "v1mQyGQ4");
-                float anchorX = clamp(floatField(pt, "URJ8dKDdJ"), 0f, 1f);
-                float anchorY = clamp(floatField(pt, "CndAFIXdM"), 0f, 1f);
-                // Puppet mesh coordinates are source-local; the parent anchor defines their origin.
-                float px = mesh.minX + anchorX * (mesh.maxX - mesh.minX) + childX;
-                float py = mesh.minY + anchorY * (mesh.maxY - mesh.minY) + childY;
-                float[] delta = sampleDisplacement(mesh.rest, mesh.deformed, mesh.triangles,
-                        px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
-                if (delta == null || !Float.isFinite(delta[0]) || !Float.isFinite(delta[1])) continue;
-                if (Math.abs(delta[0]) < 0.01f && Math.abs(delta[1]) < 0.01f) continue;
-                Object next = withPosition(ct, childX + delta[0], childY + delta[1]);
-                if (next != null) {
-                    adjusted.put(childId, next);
-                    changed = true;
+            // Process the true native parentId chain in parent-first order.
+            for (String childId : parents.keySet()) {
+                if (!hasParentCycle(childId, parents)) {
+                    applyParentFirst(childId, renderer, layers, models, parents, adjusted,
+                            meshCache, visiting, visited, changed, timeMs);
                 }
             }
-            return changed ? adjusted : transforms;
+            return changed.isEmpty() ? transforms : adjusted;
         } catch (Throwable error) {
             if (!warned) {
                 warned = true;
@@ -79,6 +58,128 @@ public final class PuppetParentFollowBridge {
             }
             return transforms;
         }
+    }
+
+    /** Keyflow's own ancestor-chain resolver confirms VcEHm is parentId. */
+    static String parentIdForLayer(Object layer) throws Exception {
+        String value = stringField(layer, "VcEHm");
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    private static void applyParentFirst(String childId, Object renderer,
+                                         List<?> allLayers,
+                                         Map<String,Object> models,
+                                         Map<String,String> parents,
+                                         Map<String,Object> adjusted,
+                                         Map<String,Mesh> meshCache,
+                                         Set<String> visiting,
+                                         Set<String> visited,
+                                         Set<String> changed,
+                                         long timeMs) throws Exception {
+        if (visited.contains(childId) || !visiting.add(childId)) return;
+
+        String parentId = parents.get(childId);
+        if (parentId != null && models.containsKey(parentId)
+                && !hasParentCycle(childId, parents)) {
+            applyParentFirst(parentId, renderer, allLayers, models, parents, adjusted,
+                    meshCache, visiting, visited, changed, timeMs);
+
+            Object parent = models.get(parentId);
+            Object childTransform = adjusted.get(childId);
+            Object parentTransform = adjusted.get(parentId);
+            if (parent != null && childTransform != null && parentTransform != null) {
+                Mesh mesh = meshCache.get(parentId);
+                if (mesh == null && !meshCache.containsKey(parentId)) {
+                    mesh = evaluateMesh(renderer, parent, timeMs);
+                    meshCache.put(parentId, mesh);
+                }
+                if (mesh != null) {
+                    float childX = floatField(childTransform, "fzZ6OQ2f");
+                    float childY = floatField(childTransform, "v1mQyGQ4");
+                    float[] sourceSize = sourceDimensions(parent, allLayers, timeMs);
+                    if (sourceSize != null) {
+                        // Match Keyflow's CndAFIXdM renderer path: anchorX is
+                        // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
+                        // Child position is relative to that parent pivot in parent-local pixels.
+                        float[] parentAnchor = parentAnchorCoordinates(parentTransform);
+                        float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
+                                parentAnchor[0], parentAnchor[1], childX, childY);
+                        float px = attachment[0];
+                        float py = attachment[1];
+                        Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
+                                mesh.triangles, px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
+                        if (deformation != null && deformation.isFinite()
+                                && (Math.abs(deformation.dx) >= 0.01f || Math.abs(deformation.dy) >= 0.01f
+                                || !deformation.isIdentity(0.001f))) {
+                            Object next = withDeformation(childTransform, deformation);
+                            if (next != null) {
+                                adjusted.put(childId, next);
+                                changed.add(childId);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        visiting.remove(childId);
+        visited.add(childId);
+    }
+
+    /** Reads intrinsic source dimensions through the same accessor as Keyflow's renderer. */
+    /** Reads native bounds, or the computed composite bounds for a Group parent. */
+    static float[] sourceDimensions(Object layer,List<?> allLayers,long timeMs) throws Exception {
+        if (layer == null) return null;
+        Object source = fieldValue(layer,"JRlVn4f");
+        Object size;
+        if (source != null && "CWUidU".equals(source.getClass().getSimpleName())) {
+            size = PuppetGroupMeshBridge.groupSize(layer, allLayers, timeMs);
+        } else {
+            size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
+        }
+        if (size == null) return null;
+        // Keyflow's xF8XICOE accessors are crossed relative to field names:
+        // v1mQyGQ4() returns the first constructor argument (width),
+        // and fzZ6OQ2f() returns the second argument (height).
+        float width = numberResult(size.getClass().getMethod("v1mQyGQ4").invoke(size));
+        float height = numberResult(size.getClass().getMethod("fzZ6OQ2f").invoke(size));
+        if (!Float.isFinite(width) || !Float.isFinite(height) || width <= 0f || height <= 0f) return null;
+        return new float[]{width,height};
+    }
+
+    private static Object fieldValue(Object target,String name) throws Exception {
+        if(target==null)return null;
+        for(Class<?> c=target.getClass();c!=null&&c!=Object.class;c=c.getSuperclass()) {
+            try {
+                Field f=c.getDeclaredField(name);f.setAccessible(true);return f.get(target);
+            } catch(NoSuchFieldException ignored) {}
+        }
+        return null;
+    }
+
+    private static float numberResult(Object value) {
+        return value instanceof Number ? ((Number)value).floatValue() : Float.NaN;
+    }
+
+    /**
+     * tHyXZiAF stores ANCHOR_X in URJ8dKDdJ and ANCHOR_Y in CndAFIXdM.
+     * Return the pair in X/Y order; the obfuscated fields are not ordered by axis.
+     */
+    static float[] parentAnchorCoordinates(Object transform) throws Exception {
+        return new float[]{
+                floatField(transform, "URJ8dKDdJ"),
+                floatField(transform, "CndAFIXdM")
+        };
+    }
+
+    /**
+     * Converts the child's parent-local pivot position into the parent's source mesh
+     * coordinates. No clamping is applied because off-layer anchors are valid authoring
+     * choices. Parent dimensions are width then height; anchors are X then Y.
+     */
+    static float[] attachmentPointInParentMeshLocal(float parentWidth,float parentHeight,
+                                                      float anchorX,float anchorY,
+                                                      float childX,float childY) {
+        return new float[]{anchorX*parentWidth+childX, anchorY*parentHeight+childY};
     }
 
     private static Mesh evaluateMesh(Object renderer, Object parent, long timeMs) throws Exception {
@@ -109,10 +210,22 @@ public final class PuppetParentFollowBridge {
         return new Mesh(rest, deformed, triangles, minX, minY, maxX, maxY);
     }
 
-    /** Barycentric interpolation in a triangle; nearest-edge interpolation just outside. */
+    /** Compatibility helper retained for existing tests and callers. */
     static float[] sampleDisplacement(float[] rest, float[] deformed, int[] triangles,
                                       float x, float y, float minX, float minY,
                                       float maxX, float maxY) {
+        Deformation value = sampleDeformation(rest, deformed, triangles,
+                x, y, minX, minY, maxX, maxY);
+        return value == null ? null : new float[]{value.dx, value.dy};
+    }
+
+    /**
+     * Samples the actual piecewise-affine mesh map. Besides translation, the returned
+     * Jacobian lets child layers inherit local rotation and scale as the Puppet mesh bends.
+     */
+    static Deformation sampleDeformation(float[] rest, float[] deformed, int[] triangles,
+                                         float x, float y, float minX, float minY,
+                                         float maxX, float maxY) {
         if (rest == null || deformed == null || triangles == null || rest.length < 6
                 || rest.length != deformed.length || triangles.length < 3
                 || !Float.isFinite(x) || !Float.isFinite(y)) return null;
@@ -122,53 +235,146 @@ public final class PuppetParentFollowBridge {
         if (x < minX-margin || x > maxX+margin || y < minY-margin || y > maxY+margin) return null;
 
         int count = rest.length / 2;
-        float best = Float.POSITIVE_INFINITY, bestX = 0f, bestY = 0f;
-        boolean found = false;
+        float best = Float.POSITIVE_INFINITY;
+        Deformation bestValue = null;
         for (int i = 0; i + 2 < triangles.length; i += 3) {
             int a = triangles[i], b = triangles[i+1], c = triangles[i+2];
             if (a < 0 || b < 0 || c < 0 || a >= count || b >= count || c >= count) continue;
-            float ax=rest[a*2], ay=rest[a*2+1], bx=rest[b*2], by=rest[b*2+1], cx=rest[c*2], cy=rest[c*2+1];
+            float ax=rest[a*2], ay=rest[a*2+1];
+            float bx=rest[b*2], by=rest[b*2+1];
+            float cx=rest[c*2], cy=rest[c*2+1];
             float den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy);
             if (Math.abs(den) < EPSILON) continue;
             float wa=((by-cy)*(x-cx)+(cx-bx)*(y-cy))/den;
             float wb=((cy-ay)*(x-cx)+(ax-cx)*(y-cy))/den;
             float wc=1f-wa-wb;
             if (wa >= -EPSILON && wb >= -EPSILON && wc >= -EPSILON) {
-                return weighted(rest,deformed,a,b,c,wa,wb,wc);
+                float dx=wa*(deformed[a*2]-ax)+wb*(deformed[b*2]-bx)+wc*(deformed[c*2]-cx);
+                float dy=wa*(deformed[a*2+1]-ay)+wb*(deformed[b*2+1]-by)+wc*(deformed[c*2+1]-cy);
+                float[] j=triangleJacobian(rest,deformed,a,b,c);
+                if (j == null) continue;
+                return new Deformation(dx,dy,j[0],j[1],j[2],j[3]);
             }
-            float[] ab=nearest(x,y,ax,ay,bx,by), bc=nearest(x,y,bx,by,cx,cy), ca=nearest(x,y,cx,cy,ax,ay);
-            float dab=dist2(x,y,ab[0],ab[1]), dbc=dist2(x,y,bc[0],bc[1]), dca=dist2(x,y,ca[0],ca[1]);
-            float d, dx, dy;
+
+            float[] ab=nearest(x,y,ax,ay,bx,by);
+            float[] bc=nearest(x,y,bx,by,cx,cy);
+            float[] ca=nearest(x,y,cx,cy,ax,ay);
+            float dab=dist2(x,y,ab[0],ab[1]);
+            float dbc=dist2(x,y,bc[0],bc[1]);
+            float dca=dist2(x,y,ca[0],ca[1]);
+            int ea, eb;
+            float t, distance;
             if (dab <= dbc && dab <= dca) {
-                d=dab; dx=mix(deformed[a*2]-ax,deformed[b*2]-bx,ab[2]);
-                dy=mix(deformed[a*2+1]-ay,deformed[b*2+1]-by,ab[2]);
+                ea=a; eb=b; t=ab[2]; distance=dab;
             } else if (dbc <= dca) {
-                d=dbc; dx=mix(deformed[b*2]-bx,deformed[c*2]-cx,bc[2]);
-                dy=mix(deformed[b*2+1]-by,deformed[c*2+1]-cy,bc[2]);
+                ea=b; eb=c; t=bc[2]; distance=dbc;
             } else {
-                d=dca; dx=mix(deformed[c*2]-cx,deformed[a*2]-ax,ca[2]);
-                dy=mix(deformed[c*2+1]-cy,deformed[a*2+1]-ay,ca[2]);
+                ea=c; eb=a; t=ca[2]; distance=dca;
             }
-            if (d < best) { best=d; bestX=dx; bestY=dy; found=true; }
+            float rax=rest[ea*2], ray=rest[ea*2+1];
+            float rbx=rest[eb*2], rby=rest[eb*2+1];
+            float dax=deformed[ea*2]-rax, day=deformed[ea*2+1]-ray;
+            float dbx=deformed[eb*2]-rbx, dby=deformed[eb*2+1]-rby;
+            float dx=mix(dax,dbx,t), dy=mix(day,dby,t);
+            Deformation edgeValue=edgeDeformation(dx,dy,rbx-rax,rby-ray,dbx-dax,dby-day);
+            if (edgeValue != null && distance < best) {
+                best=distance;
+                bestValue=edgeValue;
+            }
         }
-        return found ? new float[]{bestX,bestY} : null;
+        // A point within the mesh bounds but outside every triangle can be in a
+        // transparent hole or a concave cutout. Do not attach it to the nearest,
+        // unrelated edge; extrapolation is reserved for anchors outside the mesh.
+        if (x >= minX-EPSILON && x <= maxX+EPSILON
+                && y >= minY-EPSILON && y <= maxY+EPSILON) return null;
+        return bestValue;
     }
 
-    private static float[] weighted(float[] r,float[] d,int a,int b,int c,float wa,float wb,float wc) {
+    private static float[] triangleJacobian(float[] rest,float[] deformed,int a,int b,int c) {
+        float ax=rest[a*2], ay=rest[a*2+1];
+        float r1x=rest[b*2]-ax, r1y=rest[b*2+1]-ay;
+        float r2x=rest[c*2]-ax, r2y=rest[c*2+1]-ay;
+        float d1x=deformed[b*2]-deformed[a*2], d1y=deformed[b*2+1]-deformed[a*2+1];
+        float d2x=deformed[c*2]-deformed[a*2], d2y=deformed[c*2+1]-deformed[a*2+1];
+        float det=r1x*r2y-r2x*r1y;
+        if (Math.abs(det)<EPSILON) return null;
+        float inv=1f/det;
         return new float[]{
-            wa*(d[a*2]-r[a*2])+wb*(d[b*2]-r[b*2])+wc*(d[c*2]-r[c*2]),
-            wa*(d[a*2+1]-r[a*2+1])+wb*(d[b*2+1]-r[b*2+1])+wc*(d[c*2+1]-r[c*2+1])
+                (d1x*r2y-d2x*r1y)*inv,
+                (-d1x*r2x+d2x*r1x)*inv,
+                (d1y*r2y-d2y*r1y)*inv,
+                (-d1y*r2x+d2y*r1x)*inv
         };
     }
+
+    /** Outside the mesh, extrapolate displacement along the nearest edge tangent only. */
+    private static Deformation edgeDeformation(float dx,float dy,float edgeX,float edgeY,
+                                                float deltaX,float deltaY) {
+        float len=edgeX*edgeX+edgeY*edgeY;
+        if (len<EPSILON) return null;
+        float gx=deltaX/len*edgeX, gy=deltaX/len*edgeY;
+        float hx=deltaY/len*edgeX, hy=deltaY/len*edgeY;
+        return new Deformation(dx,dy,1f+gx,gy,hx,1f+hy);
+    }
+
     private static float[] nearest(float px,float py,float ax,float ay,float bx,float by) {
         float dx=bx-ax,dy=by-ay,len=dx*dx+dy*dy;
         float t=len<=EPSILON?0f:((px-ax)*dx+(py-ay)*dy)/len;
         t=clamp(t,0f,1f);
         return new float[]{ax+t*dx,ay+t*dy,t};
     }
-    private static float dist2(float ax,float ay,float bx,float by) { float x=ax-bx,y=ay-by; return x*x+y*y; }
+    private static float dist2(float ax,float ay,float bx,float by) {
+        float x=ax-bx,y=ay-by; return x*x+y*y;
+    }
     private static float mix(float a,float b,float t) { return a+(b-a)*t; }
-    private static float clamp(float v,float lo,float hi) { return Math.max(lo,Math.min(hi,v)); }
+    private static float clamp(float value,float minimum,float maximum) {
+        return Math.max(minimum,Math.min(maximum,value));
+    }
+
+    static float[] mapOrientationAndScale(float scaleX,float scaleY,float rotationDegrees,
+                                          Deformation deformation) {
+        double radians=Math.toRadians(rotationDegrees);
+        float c=(float)Math.cos(radians), s=(float)Math.sin(radians);
+        float xAxisX=deformation.j00*c+deformation.j01*s;
+        float xAxisY=deformation.j10*c+deformation.j11*s;
+        float yAxisX=deformation.j00*(-s)+deformation.j01*c;
+        float yAxisY=deformation.j10*(-s)+deformation.j11*c;
+        float mappedScaleX=scaleX*(float)Math.hypot(xAxisX,xAxisY);
+        float mappedScaleY=scaleY*(float)Math.hypot(yAxisX,yAxisY);
+        float mappedRotation=(float)Math.toDegrees(Math.atan2(xAxisY,xAxisX));
+        return new float[]{mappedScaleX,mappedScaleY,mappedRotation};
+    }
+
+    private static Object withDeformation(Object transform,Deformation deformation) throws Exception {
+        Class<?> type=Class.forName(TRANSFORM_CLASS);
+        Constructor<?> constructor=type.getConstructor(float.class,float.class,float.class,float.class,float.class,
+                float.class,float.class,float.class,float.class,float.class,float.class);
+        float x=floatField(transform,"fzZ6OQ2f")+deformation.dx;
+        float y=floatField(transform,"v1mQyGQ4")+deformation.dy;
+        float scaleX=floatField(transform,"cXGPd");
+        float scaleY=floatField(transform,"JRlVn4f");
+        float rotation=floatField(transform,"l5z18uwsb");
+        float[] mapped=mapOrientationAndScale(scaleX,scaleY,rotation,deformation);
+        return constructor.newInstance(x,y,mapped[0],mapped[1],mapped[2],
+                floatField(transform,"vrK4gU"),floatField(transform,"URJ8dKDdJ"),
+                floatField(transform,"CndAFIXdM"),floatField(transform,"KUafst"),
+                floatField(transform,"VcEHm"),floatField(transform,"SxeTCYIx"));
+    }
+
+    static final class Deformation {
+        final float dx,dy,j00,j01,j10,j11;
+        Deformation(float dx,float dy,float j00,float j01,float j10,float j11) {
+            this.dx=dx;this.dy=dy;this.j00=j00;this.j01=j01;this.j10=j10;this.j11=j11;
+        }
+        boolean isFinite() {
+            return Float.isFinite(dx)&&Float.isFinite(dy)&&Float.isFinite(j00)&&Float.isFinite(j01)
+                    &&Float.isFinite(j10)&&Float.isFinite(j11);
+        }
+        boolean isIdentity(float epsilon) {
+            return Math.abs(j00-1f)<epsilon&&Math.abs(j01)<epsilon
+                    &&Math.abs(j10)<epsilon&&Math.abs(j11-1f)<epsilon;
+        }
+    }
 
     static boolean hasParentCycle(String start, Map<String,String> parents) {
         Set<String> seen=new HashSet<>();
