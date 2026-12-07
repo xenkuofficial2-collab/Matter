@@ -97,7 +97,7 @@ Java_com_ryn_keyflaw_plugins_NativeNewtonBridge_nativeGetState(JNIEnv* env, jcla
 
 
 def apply_app():
-    path = ROOT / "matterae-original/android/PluginsActivity.java"
+    path = ROOT / "keyflow-original/android/PluginsActivity.java"
     text = path.read_text(encoding="utf-8")
 
     replace_once(
