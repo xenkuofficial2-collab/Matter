@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assert the native route admits sensor, animator and AEmatic-compatible bodies."""
 from pathlib import Path
-p=Path("matterae-original/android/PluginsActivity.java")
+p=Path("keyflow-original/android/PluginsActivity.java")
 s=p.read_text(encoding="utf-8")
 pairs=[
 ("||target.sensor||target.sleeping||target.waterlike","||target.sleeping","sensor and Waterlike fallback gate"),
