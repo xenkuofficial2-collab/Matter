@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(BOX2D_ROOT "" CACHE PATH "Path to the pinned Box2D v2.4.2 source checkout")
 option(NEWTON_BUILD_TESTS "Build host-side Newton regression tests" ON)
 
-if(NOT EXISTS "\${BOX2D_ROOT}/src/CMakeLists.txt")
+if(NOT EXISTS "${BOX2D_ROOT}/src/CMakeLists.txt")
     message(FATAL_ERROR "BOX2D_ROOT must point to the Box2D v2.4.2 checkout")
 endif()
 
@@ -17,13 +17,13 @@ set(BOX2D_BUILD_TESTBED OFF CACHE BOOL "" FORCE)
 set(BOX2D_BUILD_DOCS OFF CACHE BOOL "" FORCE)
 set(BOX2D_USER_SETTINGS OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-add_subdirectory("\${BOX2D_ROOT}" "\${CMAKE_CURRENT_BINARY_DIR}/box2d")
+add_subdirectory("${BOX2D_ROOT}" "${CMAKE_CURRENT_BINARY_DIR}/box2d")
 
 add_library(newton_core STATIC
     src/NewtonWorld.cpp
 )
 target_include_directories(newton_core
-    PUBLIC "\${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 target_link_libraries(newton_core PUBLIC box2d)
 target_compile_features(newton_core PUBLIC cxx_std_17)
@@ -34,7 +34,7 @@ if(ANDROID)
         src/NewtonJni.cpp
     )
     target_include_directories(keyflaw_newton PRIVATE
-        "\${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
     target_link_libraries(keyflaw_newton PRIVATE newton_core box2d log)
     target_compile_options(keyflaw_newton PRIVATE -Wall -Wextra -Werror=return-type)
