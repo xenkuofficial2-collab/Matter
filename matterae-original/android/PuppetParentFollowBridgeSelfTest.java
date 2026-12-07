@@ -15,11 +15,21 @@ public final class PuppetParentFollowBridgeSelfTest {
         public final String SxeTCYIx;
         LayerFixture(String parentId,String otherId) { VcEHm=parentId; SxeTCYIx=otherId; }
     }
+    public static final class BoundsFixture {
+        public float fzZ6OQ2f() { return 240f; }
+        public float v1mQyGQ4() { return 135f; }
+    }
+    public static final class LayerBoundsFixture {
+        public BoundsFixture fzZ6OQ2f() { return new BoundsFixture(); }
+    }
     public static void main(String[] args) throws Exception {
         check("actual Keyflow parentId is read from VcEHm", "head".equals(
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","other-value"))));
         check("empty parentId stays unparented even if another string field is set",
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture(null,"group-like-value")) == null);
+        float[] dimensions=PuppetParentFollowBridge.sourceDimensions(new LayerBoundsFixture());
+        near("native source width accessor",240f,dimensions[0]);
+        near("native source height accessor",135f,dimensions[1]);
         float[] centred=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
                 100f,80f,.5f,.5f,10f,-5f);
         near("parent-centred child anchor X",60f,centred[0]);
@@ -35,6 +45,17 @@ public final class PuppetParentFollowBridgeSelfTest {
         near("inside interpolated X",2.5f,inside[0]); near("inside interpolated Y",10f,inside[1]);
         float[] edge=PuppetParentFollowBridge.sampleDisplacement(rest,deformed,triangles,120,50,0,0,100,100);
         near("nearest edge X",10f,edge[0]); near("nearest edge Y",10f,edge[1]);
+        PuppetParentFollowBridge.Deformation sampledScale =
+                PuppetParentFollowBridge.sampleDeformation(rest,deformed,triangles,25f,25f,0f,0f,100f,100f);
+        near("mesh sampler X Jacobian",1.1f,sampledScale.j00);
+        near("mesh sampler Y Jacobian",1.2f,sampledScale.j11);
+        near("mesh sampler zero cross-axis",0f,sampledScale.j01);
+        float[] rotatedMesh={0,0,0,100,-100,100,-100,0};
+        PuppetParentFollowBridge.Deformation sampledRotation =
+                PuppetParentFollowBridge.sampleDeformation(rest,rotatedMesh,triangles,25f,25f,0f,0f,100f,100f);
+        near("mesh sampler rotated X axis",0f,sampledRotation.j00);
+        near("mesh sampler rotated cross-axis",1f,sampledRotation.j10);
+        near("mesh sampler rotated Y axis",-1f,sampledRotation.j01);
         PuppetParentFollowBridge.Deformation scaleMap =
                 new PuppetParentFollowBridge.Deformation(3f,4f,1.1f,0f,0f,1.2f);
         float[] scaled=PuppetParentFollowBridge.mapOrientationAndScale(1f,1f,0f,scaleMap);

@@ -125,7 +125,7 @@ public final class PuppetParentFollowBridge {
     }
 
     /** Reads intrinsic source dimensions through the same accessor as Keyflow's renderer. */
-    private static float[] sourceDimensions(Object layer) throws Exception {
+    static float[] sourceDimensions(Object layer) throws Exception {
         if (layer == null) return null;
         Object size = layer.getClass().getMethod("fzZ6OQ2f").invoke(layer);
         if (size == null) return null;
