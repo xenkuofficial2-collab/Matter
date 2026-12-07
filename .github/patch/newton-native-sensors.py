@@ -126,7 +126,7 @@ Java_com_ryn_keyflaw_plugins_NativeNewtonBridge_nativeGetSensorPairs(JNIEnv* env
 """
     put(t,"    return 0;\n",tests+"    return 0;\n","native sensor regressions")
 def app():
-    p="matterae-original/android/PluginsActivity.java"
+    p="keyflow-original/android/PluginsActivity.java"
     replace(p,"target.sensor||target.sleeping","target.sleeping","allow native body sensors")
     replace(p,"target.sleeping||target.waterlike","||target.sleeping||target.waterlike","preserve native route predicate")
     put(p,"                        definition.sensor=false;\n","                        definition.sensor=target.sensor;\n","pass sensor fixture flag")
