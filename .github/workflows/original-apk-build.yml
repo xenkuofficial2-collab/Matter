@@ -93,6 +93,20 @@ jobs:
           git apply --check work/newton-layer-parent-links.patch
           git apply work/newton-layer-parent-links.patch
           python3 .github/patch/newton-parent-link-baselines.py
+          python3 - <<'PY'
+          from pathlib import Path
+          patch=Path("work/newton-layer-parent-links.patch").read_text(encoding="utf-8").splitlines()
+          active=False
+          print("=== FOLLOW PARENT PLUGINS ACTIVITY HUNKS ===")
+          for line in patch:
+              if line.startswith("diff --git "):
+                  active="PluginsActivity.java" in line
+              if active: print(line)
+          target=Path("keyflow-original/android/PluginsActivity.java")
+          lines=target.read_text(encoding="utf-8").splitlines()
+          print("=== BASE PLUGINS ACTIVITY LINES 390-455 ===")
+          for n in range(389,min(455,len(lines))): print(f"{n+1}: {lines[n]}")
+          PY
           cp .github/patch/keyflow-export-quality-bridge.java keyflow-original/android/ExportQualityBridge.java
           git apply --check .github/patch/newton-dock-layout.patch
           git apply .github/patch/newton-dock-layout.patch
