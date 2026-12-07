@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 
-path = Path(sys.argv[1] if len(sys.argv) > 1 else "matterae-original/android/PluginsActivity.java")
+path = Path(sys.argv[1] if len(sys.argv) > 1 else "keyflow-original/android/PluginsActivity.java")
 s = path.read_text(encoding="utf-8")
 
 field_old = """            final Map<Body,String> ids=new IdentityHashMap<>();
