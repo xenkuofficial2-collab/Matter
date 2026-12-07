@@ -127,6 +127,25 @@ if "private void recordContact(Body a,Body b,Contact c)" not in engine:
 """
     engine = once(engine, trigger, record + trigger, "Contact export recorder")
 
+# The recovered archive already has a one-point ContactEvent recorder. Upgrade
+# that existing method too; otherwise the manifold is detected but point two
+# never reaches exportContacts.
+record_start = engine.find("        private void recordContact(Body a,Body b,Contact c){")
+record_end = engine.find("\n        }", record_start)
+if record_start >= 0 and record_end >= 0:
+    record_block = engine[record_start:record_end + len("\n        }")]
+    second_event = "contactEvents.add(new ContactEvent(first,second,c.px2,c.py2,c.nx,c.ny,c.depth,elapsedSeconds));"
+    if second_event not in record_block:
+        first_event = "contactEvents.add(new ContactEvent(first,second,c.px,c.py,c.nx,c.ny,c.depth,elapsedSeconds));"
+        if record_block.count(first_event) != 1:
+            raise SystemExit("Newton ContactEvent recorder point-one anchor not found exactly once")
+        record_block = record_block.replace(
+            first_event,
+            first_event + "\\n            if(c.pointCount>1)\\n                " + second_event,
+            1,
+        )
+        engine = engine[:record_start] + record_block + engine[record_end + len("\\n        }"):]
+
 start = engine.find("        private void resolveContact(Body a, Body b, Contact c) {")
 end = engine.find("        private void applyImpulse(", start)
 if start < 0 or end < 0:
