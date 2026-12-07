@@ -2,30 +2,33 @@
 
 Last updated: 2026-12-07
 
-## Read this first
-
-The user rejected the previous experimental Newton/Matter Motion plugin interface and implementation and explicitly requested a clean restart. The old plugin workspace, engine, generic web-plugin installer, floating More entry and stale patch/document payloads are being removed. Do not restore them or describe them as the Newton product.
-
 ## Exact product request
 
-Build **Newton inside the existing Keyflow application**. The user will provide Newton files separately. Inspect those exact files first; do not invent a replacement architecture or continue the old experimental engine before reviewing them.
+Build **Newton inside the existing Keyflow application**. The user will supply Newton source files. Inspect those exact files before choosing an engine architecture or adapting its interface.
 
 Newton must ultimately include its actual feature set, settings, controls, workflow, physics behavior, preview and export. Do not ship a toy demo or cosmetic Newton-branded simulation.
 
-**Engine choice:** Box2D is permitted if Newton requires it. The user did not prohibit Box2D. Choose the engine based on the supplied Newton files and evidence; do not categorically exclude Box2D and do not add it without a reason. Do not claim to possess Motion Boutique's proprietary source unless it is supplied.
+**Engine choice:** Box2D is permitted if Newton requires it. The user did not prohibit Box2D. Choose based on supplied Newton files and evidence; do not categorically exclude it or add it without a reason. Do not claim access to proprietary Newton source unless it is supplied.
 
-## New integration shell
+## Work order
 
-- Remove the old floating **More** pill and the repurposed More-menu route.
-- Add a native Plugins entry in the editor toolbar/chrome.
-- The Plugins screen should contain Newton as the only built-in entry initially.
-- Remove the old experimental Newton workspace, Matter Motion engine, Newton Lite sidecar, generic ZIP/web plugin installer and related UI.
-- The new Newton landing page is only a clean placeholder until the user's source files arrive. It is not the finished Newton interface.
-- The current editor-entry implementation is a native view attached to the editor content root. Verify its exact placement on device and refine it into the actual toolbar row if the recovered host permits safe insertion.
+1. Fix the existing Keyflow Puppet physics parent-child linking bug.
+2. Verify parent-linked children follow actual evaluated Puppet mesh deformation, including position, rotation and stretch.
+3. Preserve independent child animation, local offsets, nested parent chains and Group Puppet behavior.
+4. Inspect the Newton source files supplied by the user.
+5. Implement Newton itself and add it under a proper native Plugins section in the existing editor toolbar.
 
 ## Existing Puppet Tool
 
-Keyflow already has a Puppet Tool. Do not build a new Puppet Tool or editor. A separate known bug remains: when a parent image/head is deformed by the existing Puppet Tool, linked children such as eyes and mouth remain frozen. Fix inheritance of the parent's actual animated mesh deformation, preserving child-local offsets and independent child animation. Test tweened motion and nested parent chains. Preserve the existing Group/Puppet work.
+Keyflow already has a Puppet Tool. Do not create a new Puppet Tool or editor. A known bug: when a parent image/head is deformed by the existing Puppet Tool, linked children such as eyes and mouth remain frozen. Fix inheritance of the parent's actual animated mesh deformation while preserving child-local offsets and independent child animation.
+
+A correction is now present in `PuppetParentFollowBridge.java`: it converts child composition-space positions into parent mesh-local coordinates using the parent's position, rotation and non-uniform scale. It also converts local mesh displacement and deformation Jacobians back into composition space. Regression tests cover rotated/scaled parent coordinates and world-space deformation. These source-level tests have passed in GitHub Actions, but the complete APK and on-device behavior are not yet verified.
+
+## UI requirements
+
+The old floating More pill, floating Plugins button, placeholder Newton screen, generic ZIP/web plugin installer and old experimental Newton workspace are not part of the product. Do not restore them.
+
+Newton must be exposed through a real Plugins section in Keyflow's existing editor toolbar, not a floating overlay or repurposed More menu. Implement that integration after inspecting the supplied Newton files and the recovered host toolbar structure.
 
 ## Verification requirements
 
@@ -37,7 +40,7 @@ Report separately:
 5. Emulator installation/runtime.
 6. Physical-device installation/runtime.
 
-A green CI build does not prove the new toolbar entry is correctly placed or that Newton physics works.
+A green CI build does not prove correct toolbar placement or real physics behavior.
 
 ## Delivery requirements
 
