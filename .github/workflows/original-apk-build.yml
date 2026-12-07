@@ -342,7 +342,7 @@ jobs:
               "Ljava/lang/String;->isEmpty()Z",
               "LT4F0PWOc;->frg9L65",
               "LDGxFVy;->cXGPd(LtHyXZiAF;FFLlBMPG;)LtHyXZiAF;",
-              "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+              "Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
           ]
           for token in required:
               if token not in native:
@@ -664,7 +664,7 @@ jobs:
               "Ljava/lang/String;->isEmpty()Z",
               "LT4F0PWOc;->frg9L65",
               "LDGxFVy;->cXGPd(LtHyXZiAF;FFLlBMPG;)LtHyXZiAF;",
-              "Ljava/util/Map;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+              "Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
           ):
               if token not in native:
                   raise SystemExit("Native parent matrix stage missing: " + token)
