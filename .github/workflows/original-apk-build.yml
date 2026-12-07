@@ -39,7 +39,7 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36"
+          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36" "ndk;27.2.12479018" "cmake;3.22.1"
           curl -fL --retry 3 \
             https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
             -o "$RUNNER_TEMP/apktool.jar"
@@ -634,60 +634,77 @@ jobs:
           PY
 
 
-          # Compile and package the existing Group Puppet bridge only. Parent links now use
-          # Keyflow's native 2D matrix resolver patched directly in the decoded app.
+          # Build the Newton-compatible native simulation core from the pinned Box2D 2.4.2 source.
+          # This is a documented-feature Android port baseline, not a rebuild of the unavailable Newton binary.
           ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
           BT="$ANDROID_HOME/build-tools/36.0.0"
+          CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
           test -s "$ANDROID_JAR"
+          test -x "$CMAKE"
+          test -f "$NDK/build/cmake/android.toolchain.cmake"
+          test -s keyflow-original/newton-native/src/NewtonWorld.cpp
+          test -s keyflow-original/newton-native/src/NewtonJni.cpp
           mkdir -p work/puppet-test-classes work/plugin-classes dist/plugin-dex
+          git clone --depth 1 --branch v2.4.2 https://github.com/erincatto/box2d.git work/box2d
+          BOX2D_COMMIT="$(git -C work/box2d rev-parse HEAD)"
+          test "$BOX2D_COMMIT" = "411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230"
+          echo "Pinned Box2D v2.4.2 source: $BOX2D_COMMIT"
+
+          # Host-side native regression tests run before Android packaging.
+          "$CMAKE" -S keyflow-original/newton-native -B work/newton-host \
+            -DBOX2D_SOURCE_DIR="$GITHUB_WORKSPACE/work/box2d" \
+            -DNEWTON_BUILD_TESTS=ON
+          "$CMAKE" --build work/newton-host --config Release --parallel 2
+          ctest --test-dir work/newton-host --output-on-failure
+
+          # Build JNI libraries for both ABIs shipped by the recovered Keyflow APK.
+          for ABI in arm64-v8a armeabi-v7a; do
+            "$CMAKE" -S keyflow-original/newton-native -B "work/newton-$ABI" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$ABI" \
+              -DANDROID_PLATFORM=android-26 \
+              -DANDROID_STL=c++_static \
+              -DBOX2D_SOURCE_DIR="$GITHUB_WORKSPACE/work/box2d" \
+              -DNEWTON_BUILD_TESTS=OFF
+            "$CMAKE" --build "work/newton-$ABI" --config Release --parallel 2
+            NATIVE_LIB="$(find "work/newton-$ABI" -type f -name libkeyflaw_newton.so -print -quit)"
+            test -s "$NATIVE_LIB"
+            mkdir -p "work/keyflaw-decoded/lib/$ABI"
+            cp "$NATIVE_LIB" "work/keyflaw-decoded/lib/$ABI/libkeyflaw_newton.so"
+            file "work/keyflaw-decoded/lib/$ABI/libkeyflaw_newton.so"
+            readelf -h "work/keyflaw-decoded/lib/$ABI/libkeyflaw_newton.so" | grep -F "ELF"
+          done
+
+          mkdir -p work/keyflaw-decoded/assets/newton
+          cp keyflow-original/newton-native/third_party/BOX2D-LICENSE.txt \
+            work/keyflaw-decoded/assets/newton/BOX2D-LICENSE.txt
+
+          # Compile the Newton JNI Java facade with the preserved Group Puppet bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
-
-          # Check that the native resolver is still called each frame and that it
-          # now activates for non-empty 2D parentId while preserving its matrix chain.
-          python3 - <<'PY'
-          from pathlib import Path
-          model = Path("work/keyflaw-decoded/smali/T4F0PWOc.smali").read_text(encoding="utf-8")
-          gate_sig = ".method public static KUafst(Ljava/util/List;)Z"
-          ga = model.index(gate_sig)
-          gb = model.index(".end method", ga)
-          assert "LfYOcvv;->vrK4gU(LKR2XxHdAY;)Z" in model[ga:gb]
-          sig = ".method public static htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;"
-          a = model.index(sig)
-          b = model.index(".end method", a)
-          native = model[a:b]
-          for token in (
-              "LKR2XxHdAY;->VcEHm:Ljava/lang/String;",
-              "Ljava/lang/String;->isEmpty()Z",
-              "LT4F0PWOc;->frg9L65",
-              "LDGxFVy;->cXGPd(LtHyXZiAF;FFLlBMPG;)LtHyXZiAF;",
-              "Ljava/util/HashMap;->put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-          ):
-              if token not in native:
-                  raise SystemExit("Native parent matrix stage missing: " + token)
-          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali").read_text(encoding="utf-8")
-          if "LT4F0PWOc;->htdfeW(Ljava/util/List;Ljava/util/Map;LpMq06i;)Lqs;" not in renderer:
-              raise SystemExit("Per-frame renderer not invoking native parent resolver")
-          print("2D parentId activation + native nested transform matrix path: PASS")
-          PY
-
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
-            keyflow-original/android/PuppetGroupMeshBridge.java
-          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
-          if [ "${#CLASS_FILES[@]}" -eq 0 ]; then echo "No Group Puppet bridge classes" >&2; exit 1; fi
-          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
+            keyflow-original/android/PuppetGroupMeshBridge.java \
+            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java
+          CLASS_FILES="$(find work/plugin-classes -name '*.class' -print)"
+          test -n "$CLASS_FILES"
+          # shellcheck disable=SC2086
+          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex $CLASS_FILES
           cp dist/plugin-dex/classes.dex dist/classes5.dex
-          echo "Existing Group Puppet bridge compiled: PASS"
+          strings dist/classes5.dex | grep -F 'NewtonNative'
+          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
+          echo "Newton JNI Java facade and Group Puppet bridge DEX: PASS"
 
-          # Rebuild the decoded original app, then append the Puppet bridge DEX.
+          
           java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated Puppet bridge DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           ! strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
+          strings dist/classes5.dex | grep -F 'com/ryn/keyflaw/plugins/newton/NewtonNative'
           ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           ! grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
@@ -696,11 +713,28 @@ jobs:
             unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
           done
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
-          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -F 'libkeyflow_newton.so'
-          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -F 'BOX2D-LICENSE.txt'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/arm64-v8a/libkeyflaw_newton.so'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'lib/armeabi-v7a/libkeyflaw_newton.so'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton/BOX2D-LICENSE.txt'
           ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton-lite-plugin.zip'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
           unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
+          python3 - <<'PY'
+          import zipfile
+          apk = "dist/Keyflaw-parallel-unsigned.apk"
+          with zipfile.ZipFile(apk) as z:
+              for path in (
+                  "lib/arm64-v8a/libkeyflaw_newton.so",
+                  "lib/armeabi-v7a/libkeyflaw_newton.so",
+                  "assets/newton/BOX2D-LICENSE.txt",
+              ):
+                  if z.getinfo(path).file_size <= 0:
+                      raise SystemExit("Empty Newton payload: " + path)
+              license_text = z.read("assets/newton/BOX2D-LICENSE.txt").decode("utf-8")
+              if "MIT License" not in license_text or "Erin Catto" not in license_text:
+                  raise SystemExit("Box2D MIT attribution missing from APK")
+          print("Newton ABI libraries and Box2D MIT notice: PASS")
+          PY
           echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
           sha256sum dist/Keyflaw-parallel-unsigned.apk
 
@@ -718,6 +752,7 @@ jobs:
             work/keyflaw-decoded/res/layout/**
             work/keyflaw-decoded/res/xml/**
             keyflow-original/android/KEYFLAW-ARCHITECTURE.md
+            keyflow-original/newton-native/**
             dist/classes5.dex
           if-no-files-found: warn
           compression-level: 6
@@ -835,28 +870,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/2d-parent-link-incremental-patch"
-          mkdir -p "$PATCH/.github/workflows"
+          PATCH="dist/newton-native-incremental-patch"
+          mkdir -p "$PATCH/keyflow-original/newton-native" "$PATCH/.github/workflows"
+          cp -R keyflow-original/newton-native/. "$PATCH/keyflow-original/newton-native/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
-          # Keyflow 2D Parent Link — incremental patch
+          # Newton native engine foundation — incremental patch
 
-          Apply the included workflow file at the repository root. This is an incremental patch, not the full application or an APK.
+          Apply these paths at the repository root. This is a small incremental source patch, not the full application.
 
-          Keyflow already has a native, anchor-aware parent-chain matrix resolver in T4F0PWOc.htdfeW(). It follows each layer parentId, composes nested ancestor transforms, and reads the per-frame transform map. The original fast-path only enabled that resolver when a layer was 3D, so ordinary 2D child layers such as a mouth image could have a parent assigned but still remain stationary.
+          Source basis: the supplied Newton 4.0.76 Windows user guide and compiled plugin binary. The archive did not include Newton C++ source or PDB, and its .aex is Windows-only, so this is a clean-room Android port layer rather than a rebuild of the proprietary binary.
 
-          This patch enables the existing native resolver in htdfeW() whenever a layer in the frame list has a non-empty parentId, while preserving the existing 3D activation condition. It does not add a second transform pass, does not alter the layer parent data, and does not replace the Puppet or Group Puppet tools.
+          The engine is pinned to upstream Box2D v2.4.2 commit 411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230 as a classic Box2D 2.x compatibility baseline. The exact Box2D revision inside Newton 4.0.76 cannot be verified from the supplied archive.
 
-          The automatic first-launch Telegram channel popup remains disabled, and the supplied launcher logo remains included. Newton is not included in this patch.
+          Included foundation: native C++ world API and solver loop, JNI facade, Java lifecycle wrapper, body/fixture/joint data contracts, and host-side regression tests. It covers the seven documented body categories and seven joint categories, including a first Blob approximation. It is not full feature parity yet: preview rendering, layer contour extraction/convex decomposition, property graphs/keyframes, scene snapshots/settings, complete specialized effect parity, actual Keyflow layer/timeline import-export, and the native Plugins toolbar integration remain follow-up work.
+
+          Do not add this engine to MainActivity startup. Load it lazily from the Newton plugin UI once the real toolbar entry and lifecycle integration are implemented.
           EOF
-          (cd dist && zip -q -9 -r Keyflow-2D-Parent-Link-Fix-Patch.zip 2d-parent-link-incremental-patch)
-          sha256sum dist/Keyflow-2D-Parent-Link-Fix-Patch.zip
+          (cd dist && zip -q -9 -r Keyflow-Newton-Native-Engine-Patch.zip newton-native-incremental-patch)
+          sha256sum dist/Keyflow-Newton-Native-Engine-Patch.zip
 
       - name: Upload Puppet parent-link fix patch
         uses: actions/upload-artifact@v4
         with:
-          name: keyflow-2d-parent-link-fix
-          path: dist/Keyflow-2D-Parent-Link-Fix-Patch.zip
+          name: keyflow-newton-native-engine-patch
+          path: dist/Keyflow-Newton-Native-Engine-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
