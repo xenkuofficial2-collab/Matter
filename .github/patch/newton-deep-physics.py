@@ -177,7 +177,7 @@ def apply_native() -> None:
 
 
 def apply_app() -> None:
-    ui = ROOT / "matterae-original/android/PluginsActivity.java"
+    ui = ROOT / "keyflow-original/android/PluginsActivity.java"
     replace_once(ui,
         "                        definition.gravityScale=gravityScale*target.gravityScale;",
         "                        definition.gravityScale=target.gravityScale;",
@@ -280,7 +280,7 @@ def apply_app() -> None:
         "remove bake terminology from timeline progress")
 
     # The Newton panel exposes keyframe application as a timeline operation.
-    # Keep implementation method names private; never show MatterAE's "bake" wording.
+    # Keep implementation method names private; never show legacy plugin bake wording.
     replacements = [
         ('final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","EXPORT"};',
          'final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"};',
@@ -314,7 +314,7 @@ def apply_app() -> None:
     final=ui.read_text(encoding="utf-8")
     for visible in ("BAKE MOTION","Undo last bake","Bake / replace motion","Bake cancelled","Bake failed:"):
         if visible in final:
-            raise SystemExit("MatterAE bake wording remains visible in Newton: "+visible)
+            raise SystemExit("legacy bake wording remains visible in Newton: "+visible)
     if 'final String[] workspaceNames={"VIEW","BODIES","BODY PROPS","JOINTS","WORLD","TIMELINE"};' not in final:
         raise SystemExit("Newton Timeline workspace tab was not applied")
 
