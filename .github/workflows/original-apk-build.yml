@@ -237,6 +237,23 @@ jobs:
           es = es.replace(create, inject, 1)
           encoder.write_text(es, encoding="utf-8")
 
+          # Hook the current compatibility exporter as well. Its computed bitrate
+          # feeds both Surface and ByteBuffer paths and both AVC and HEVC candidates.
+          compat_encoder = Path("work/keyflaw-decoded/smali_classes2/com/ryn/keyflaw/export/ExportCodecCompatHelper.smali")
+          cs = compat_encoder.read_text(encoding="utf-8")
+          compat_marker = (
+              "    invoke-static {v1, v2, v4, v5, v8}, Lcom/ryn/keyflaw/export/ExportCodecCompatHelper;->computeTargetBitrate(IIIILG98pEOaAH;)I" + chr(10) +
+              "    move-result v5"
+          )
+          if cs.count(compat_marker) != 1:
+              raise SystemExit("Current compatibility-export bitrate point not found exactly once")
+          compat_hook = compat_marker + chr(10) + chr(10) + (
+              "    invoke-static {v1, v2, v4, v5}, Lcom/ryn/keyflaw/plugins/ExportQualityBridge;->applyBitrate(IIII)I" + chr(10) +
+              "    move-result v5"
+          )
+          cs = cs.replace(compat_marker, compat_hook, 1)
+          compat_encoder.write_text(cs, encoding="utf-8")
+
           # Capture live references from the main editor composition (not the
           # clipboard sheet) so the plugin can inspect the actual selected layers.
           host = Path("work/keyflaw-decoded/smali/WHNQv.smali")
@@ -314,10 +331,11 @@ jobs:
           test -s "$ANDROID_JAR"
           mkdir -p work/engine-test-classes work/plugin-classes dist/plugin-dex
           # Test the plugin-owned physics engine before packaging.
-          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java
+          javac --release 8 -d work/engine-test-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/MatterMotionEngineSelfTest.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityPolicySelfTest.java
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.MatterMotionEngineSelfTest
-          # Compile the standalone engine, plugin UI and narrow Keyflaw bridge.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityBridge.java
+          java -cp work/engine-test-classes com.ryn.keyflaw.plugins.ExportQualityPolicySelfTest
+          # Compile the standalone engine, plugin UI, export policy and Keyflaw bridge.
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes matterae-original/android/MatterMotionEngine.java matterae-original/android/PluginsActivity.java matterae-original/android/MatterMotionBridge.java matterae-original/android/ExportQualityPolicy.java matterae-original/android/ExportQualityBridge.java
           mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
           test "${#CLASS_FILES[@]}" -gt 0
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
@@ -449,6 +467,7 @@ jobs:
           cp matterae-original/android/MatterMotionEngineSelfTest.java dist/claude-matter-motion/
           cp matterae-original/android/PluginsActivity.java dist/claude-matter-motion/
           cp matterae-original/android/ExportQualityBridge.java dist/claude-matter-motion/
+          cp matterae-original/android/ExportQualityPolicy.java dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-ARCHITECTURE.md dist/claude-matter-motion/
           cp matterae-original/KEYFLAW-PLUGIN-SPEC.md dist/claude-matter-motion/
           cp matterae-original/hostscript-readable.jsx dist/claude-matter-motion/
@@ -460,6 +479,7 @@ jobs:
           - MatterMotionBridge.java: Android/Keyflaw host integration and project-layer/bake bridge.
           - PluginsActivity.java: Matter Motion Android plugin UI, preview and physics implementation.
           - ExportQualityBridge.java: H.264 export-quality hook.
+          - ExportQualityPolicy.java: tested resolution/frame-rate-aware H.264/HEVC bitrate floor.
           - KEYFLAW-ARCHITECTURE.md: reverse-engineering notes and integration architecture.
           - KEYFLAW-PLUGIN-SPEC.md: feature scope and current implementation status.
           - hostscript-readable.jsx: readable After Effects host script from the supplied MatterAE package.
@@ -487,6 +507,9 @@ jobs:
           cp matterae-original/android/MatterMotionEngine.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/MatterMotionEngineSelfTest.java "$PATCH/matterae-original/android/"
           cp matterae-original/android/PluginsActivity.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/ExportQualityBridge.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/ExportQualityPolicy.java "$PATCH/matterae-original/android/"
+          cp matterae-original/android/ExportQualityPolicySelfTest.java "$PATCH/matterae-original/android/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           cat > "$PATCH/README.md" <<'EOF'
           # Matter Motion incremental patch
@@ -497,6 +520,9 @@ jobs:
           - matterae-original/android/MatterMotionEngine.java
           - matterae-original/android/MatterMotionEngineSelfTest.java
           - matterae-original/android/PluginsActivity.java
+          - matterae-original/android/ExportQualityBridge.java
+          - matterae-original/android/ExportQualityPolicy.java
+          - matterae-original/android/ExportQualityPolicySelfTest.java
           - .github/workflows/original-apk-build.yml
 
           Physics and collision changes:
@@ -510,6 +536,12 @@ jobs:
           - Five workspace panels: View, Layers, Motion, World and Bake.
           - Compact preview toolbar for hitboxes, hand interaction and fit.
           - DYN, FIX, SLP, KIN and OFF layer-role indicators, matching the selected layer's actual solver mode.
+
+          Export quality changes:
+          - The opt-in bitrate floor now hooks both the legacy H.264 encoder and the current H.264/HEVC compatibility exporter.
+          - The policy scales with output width, height and FPS, preserves higher custom bitrates, and is still constrained by device codec capabilities.
+          - Toggling the setting clears only Keyflaw's app-private export-result cache so cached MP4s cannot hide the new setting.
+          - This improves lossy video quality; it does not claim to create a lossless/uncompressed file.
 
           The GitHub Actions workflow queues new pushes instead of cancelling an in-progress APK build.
           EOF

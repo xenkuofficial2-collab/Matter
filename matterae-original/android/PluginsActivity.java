@@ -342,11 +342,11 @@ public final class PluginsActivity extends Activity {
         section("VIDEO EXPORT");
         LinearLayout exportCard=panel();
         TextView exportTitle=label("High-quality video export",16,0xfff4f0eb);exportTitle.setTypeface(null,1);exportCard.addView(exportTitle);
-        Switch qualitySwitch=new Switch(this);qualitySwitch.setText("Use higher H.264 bitrate");qualitySwitch.setTextColor(0xffe6edf5);
+        Switch qualitySwitch=new Switch(this);qualitySwitch.setText("Boost export quality (H.264 / HEVC)");qualitySwitch.setTextColor(0xffe6edf5);
         qualitySwitch.setChecked(getSharedPreferences("plugin-registry",MODE_PRIVATE).getBoolean("export.high_quality",false));
-        qualitySwitch.setOnCheckedChangeListener((v,on)->getSharedPreferences("plugin-registry",MODE_PRIVATE).edit().putBoolean("export.high_quality",on).apply());
+        qualitySwitch.setOnCheckedChangeListener((v,on)->ExportQualityBridge.setHighQuality(this,on));
         exportCard.addView(qualitySwitch);
-        exportCard.addView(label("Raises bitrate in the current H.264 export path. It does not upscale footage or restore detail already lost before encoding.",12,0xffaeb9c8));
+        exportCard.addView(label("Raises the encoder bitrate for new H.264 / HEVC exports. Changing this option clears only Keyflaw's cached MP4 results so an older export cannot be reused. It does not upscale the composition or restore detail already lost in source media.",12,0xffaeb9c8));
         root.addView(exportCard);
 
         section("CONNECTED PROJECT");
