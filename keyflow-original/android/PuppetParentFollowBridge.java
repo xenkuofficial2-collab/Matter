@@ -102,16 +102,23 @@ public final class PuppetParentFollowBridge {
                         // CndAFIXdM * source width; anchorY is URJ8dKDdJ * source height.
                         // Child position is relative to that parent pivot in parent-local pixels.
                         float[] parentAnchor = parentAnchorCoordinates(parentTransform);
-                        float[] attachment = attachmentPointInParentMeshLocal(sourceSize[0], sourceSize[1],
-                                parentAnchor[0], parentAnchor[1], childX, childY);
-                        float px = attachment[0];
-                        float py = attachment[1];
+                        float[] attachment = parentLocalPointToMesh(
+                                childX, childY,
+                                floatField(parentTransform, "fzZ6OQ2f"),
+                                floatField(parentTransform, "v1mQyGQ4"),
+                                floatField(parentTransform, "cXGPd"),
+                                floatField(parentTransform, "JRlVn4f"),
+                                floatField(parentTransform, "l5z18uwsb"),
+                                sourceSize[0], sourceSize[1],
+                                parentAnchor[0], parentAnchor[1]);
+                        if (attachment == null) continue;
                         Deformation deformation = sampleDeformation(mesh.rest, mesh.deformed,
-                                mesh.triangles, px, py, mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
+                                mesh.triangles, attachment[0], attachment[1],
+                                mesh.minX, mesh.minY, mesh.maxX, mesh.maxY);
                         if (deformation != null && deformation.isFinite()
                                 && (Math.abs(deformation.dx) >= 0.01f || Math.abs(deformation.dy) >= 0.01f
                                 || !deformation.isIdentity(0.001f))) {
-                            Object next = withDeformation(childTransform, deformation);
+                            Object next = withParentDeformation(childTransform, parentTransform, deformation);
                             if (next != null) {
                                 adjusted.put(childId, next);
                                 changed.add(childId);
@@ -172,14 +179,72 @@ public final class PuppetParentFollowBridge {
     }
 
     /**
-     * Converts the child's parent-local pivot position into the parent's source mesh
-     * coordinates. No clamping is applied because off-layer anchors are valid authoring
-     * choices. Parent dimensions are width then height; anchors are X then Y.
+     * Converts the child's composition-space pivot into the parent's undeformed mesh
+     * coordinates. Keyflow's layer transforms are world-space: subtract the parent's
+     * world pivot, undo its rotation and non-uniform scale, then add the source-space
+     * anchor. Treating childX/childY as parent-local pixels makes linked children sample
+     * the wrong part of the Puppet mesh (often appearing frozen).
      */
+    static float[] parentLocalPointToMesh(float childWorldX, float childWorldY,
+                                          float parentWorldX, float parentWorldY,
+                                          float parentScaleX, float parentScaleY,
+                                          float parentRotationDegrees,
+                                          float parentWidth, float parentHeight,
+                                          float anchorX, float anchorY) {
+        if (!Float.isFinite(childWorldX) || !Float.isFinite(childWorldY)
+                || !Float.isFinite(parentWorldX) || !Float.isFinite(parentWorldY)
+                || !Float.isFinite(parentScaleX) || !Float.isFinite(parentScaleY)
+                || !Float.isFinite(parentRotationDegrees) || !Float.isFinite(parentWidth)
+                || !Float.isFinite(parentHeight) || Math.abs(parentScaleX) < EPSILON
+                || Math.abs(parentScaleY) < EPSILON || parentWidth <= 0f || parentHeight <= 0f) {
+            return null;
+        }
+        double r = Math.toRadians(parentRotationDegrees);
+        float c = (float)Math.cos(r), sn = (float)Math.sin(r);
+        float dx = childWorldX - parentWorldX, dy = childWorldY - parentWorldY;
+        float localX = (c * dx + sn * dy) / parentScaleX;
+        float localY = (-sn * dx + c * dy) / parentScaleY;
+        return new float[]{anchorX * parentWidth + localX, anchorY * parentHeight + localY};
+    }
+
+    /** Kept for compatibility with older regression fixtures. */
     static float[] attachmentPointInParentMeshLocal(float parentWidth,float parentHeight,
                                                       float anchorX,float anchorY,
                                                       float childX,float childY) {
         return new float[]{anchorX*parentWidth+childX, anchorY*parentHeight+childY};
+    }
+
+    /**
+     * Converts a Puppet mesh's local deformation into composition space. Position
+     * displacement is transformed by the parent's world matrix; the deformation
+     * Jacobian is conjugated by that matrix so child rotation/stretch is inherited in
+     * the same coordinate system as Keyflow's world-space layer transforms.
+     */
+    static Deformation toWorldDeformation(float scaleX, float scaleY,
+                                          float rotationDegrees, Deformation local) {
+        if (local == null || !local.isFinite() || !Float.isFinite(scaleX)
+                || !Float.isFinite(scaleY) || !Float.isFinite(rotationDegrees)
+                || Math.abs(scaleX) < EPSILON || Math.abs(scaleY) < EPSILON) return null;
+        double r = Math.toRadians(rotationDegrees);
+        float c = (float)Math.cos(r), sn = (float)Math.sin(r);
+        float a00 = c * scaleX, a01 = -sn * scaleY;
+        float a10 = sn * scaleX, a11 = c * scaleY;
+        float det = a00*a11 - a01*a10;
+        if (!Float.isFinite(det) || Math.abs(det) < EPSILON) return null;
+        float i00 = a11/det, i01 = -a01/det;
+        float i10 = -a10/det, i11 = a00/det;
+        float b00 = local.j00*i00 + local.j01*i10;
+        float b01 = local.j00*i01 + local.j01*i11;
+        float b10 = local.j10*i00 + local.j11*i10;
+        float b11 = local.j10*i01 + local.j11*i11;
+        float j00 = a00*b00 + a01*b10;
+        float j01 = a00*b01 + a01*b11;
+        float j10 = a10*b00 + a11*b10;
+        float j11 = a10*b01 + a11*b11;
+        float dx = a00*local.dx + a01*local.dy;
+        float dy = a10*local.dx + a11*local.dy;
+        Deformation result = new Deformation(dx,dy,j00,j01,j10,j11);
+        return result.isFinite() ? result : null;
     }
 
     private static Mesh evaluateMesh(Object renderer, Object parent, long timeMs) throws Exception {
@@ -345,16 +410,22 @@ public final class PuppetParentFollowBridge {
         return new float[]{mappedScaleX,mappedScaleY,mappedRotation};
     }
 
-    private static Object withDeformation(Object transform,Deformation deformation) throws Exception {
+    private static Object withParentDeformation(Object transform,Object parentTransform,
+                                                   Deformation localDeformation) throws Exception {
+        Deformation world = toWorldDeformation(
+                floatField(parentTransform,"cXGPd"),
+                floatField(parentTransform,"JRlVn4f"),
+                floatField(parentTransform,"l5z18uwsb"), localDeformation);
+        if (world == null) return null;
         Class<?> type=Class.forName(TRANSFORM_CLASS);
         Constructor<?> constructor=type.getConstructor(float.class,float.class,float.class,float.class,float.class,
                 float.class,float.class,float.class,float.class,float.class,float.class);
-        float x=floatField(transform,"fzZ6OQ2f")+deformation.dx;
-        float y=floatField(transform,"v1mQyGQ4")+deformation.dy;
+        float x=floatField(transform,"fzZ6OQ2f")+world.dx;
+        float y=floatField(transform,"v1mQyGQ4")+world.dy;
         float scaleX=floatField(transform,"cXGPd");
         float scaleY=floatField(transform,"JRlVn4f");
         float rotation=floatField(transform,"l5z18uwsb");
-        float[] mapped=mapOrientationAndScale(scaleX,scaleY,rotation,deformation);
+        float[] mapped=mapOrientationAndScale(scaleX,scaleY,rotation,world);
         return constructor.newInstance(x,y,mapped[0],mapped[1],mapped[2],
                 floatField(transform,"vrK4gU"),floatField(transform,"URJ8dKDdJ"),
                 floatField(transform,"CndAFIXdM"),floatField(transform,"KUafst"),
