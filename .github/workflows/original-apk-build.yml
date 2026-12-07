@@ -1003,6 +1003,7 @@ jobs:
           java -cp work/engine-test-classes com.ryn.keyflaw.plugins.PuppetPhysicsLinkSelfTest
           grep -F 'parent-follow-' matterae-original/android/PluginsActivity.java
           grep -F 'linkedParents.isEmpty()' matterae-original/android/PluginsActivity.java
+          grep -F 'ids.add(child.targetLayerId);changed=true;' matterae-original/android/PluginsActivity.java
           grep -F 'workspaceNames={"SIMULATE","BODIES","PROPS","JOINTS","WORLD","EXPORT"}' matterae-original/android/PluginsActivity.java
           grep -F '2D PHYSICS STUDIO  ·  KEYFLOW' matterae-original/android/PluginsActivity.java
           grep -F 'workspaceNavScroll.addView(workspaceNav' matterae-original/android/PluginsActivity.java
@@ -1318,7 +1319,7 @@ jobs:
           - .github/patch/newton-workspace-source-patch.b64.00 through .11
           - .github/patch/newton-feature-batch.py, which applies the Newton geometry/body-property changes to the recovered source bundle.
           - .github/patch/newton-workspace-ui.py, which adds Newton studio branding, scrollable workspace navigation, graphite/cyan styling and the six-panel desktop dock arrangement.
-          - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in Newton preview and timeline bake; linked scenes use the compatibility solver until native runtime body-type switching is available.
+          - .github/patch/newton-parent-physics-links.py, which turns saved Follow Parent relationships into Weld constraints in Newton preview and timeline bake, includes linked descendants in exported keyframes, and routes linked scenes to the compatibility solver until native runtime body-type switching is available.
           - .github/patch/native-bulk-step-state.py, which batches native stepping and body-state snapshots into one JNI call per frame.
           - .github/patch/newton-single-plugin-fixes.py.gz.b64, which removes the duplicate web physics extension and fixes source contour fitting, anchor transforms, material refresh and unsupported-setting solver routing.
           - .github/patch/newton-single-plugin-compat.py, which adapts that patch to the final source strings after native runtime preparation.
