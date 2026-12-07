@@ -102,6 +102,10 @@ public final class PuppetGroupMeshBridgeSelfTest {
                 100f,25f,200f,100f,400f,50f);
         near("Group pin X remaps with new width",200f,mappedPin[0]);
         near("Group pin Y remaps with new height",12.5f,mappedPin[1]);
+        float[] mappedCurrentPin=PuppetGroupMeshBridge.remapPinCoordinates(
+                150f,30f,200f,100f,400f,50f);
+        near("animated Puppet pin X remaps with new width",300f,mappedCurrentPin[0]);
+        near("animated Puppet pin Y remaps with new height",15f,mappedCurrentPin[1]);
         boolean badPinBounds=false;
         try { PuppetGroupMeshBridge.remapPinCoordinates(10f,10f,0f,100f,200f,100f); }
         catch(IllegalArgumentException expected) { badPinBounds=true; }
