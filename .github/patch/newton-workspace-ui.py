@@ -94,7 +94,7 @@ replace_once(
 # Centre owns the live viewport, body list and timeline; side docks own body/world
 # properties and joints, matching Newton's panel-first workflow.
 dock_start = source.find("            LinearLayout leftDock=new LinearLayout(this);")
-dock_end = source.find("            dockRow.setGravity", dock_start)
+dock_end = source.find("        }else{", dock_start)
 if dock_start < 0 or dock_end < 0:
     raise SystemExit("Newton dock layout block was not found")
 dock_block = '''            LinearLayout leftDock=new LinearLayout(this);leftDock.setOrientation(1);
@@ -123,6 +123,9 @@ dock_block = '''            LinearLayout leftDock=new LinearLayout(this);leftDoc
             LinearLayout dockStack=new LinearLayout(this);dockStack.setOrientation(1);
             dockStack.addView(dockTop,new LinearLayout.LayoutParams(-1,0,2.05f));
             dockStack.addView(bottomDock,new LinearLayout.LayoutParams(-1,0,.95f));
+            workspaceShell.addView(status,globalStatusP);
+            int workspaceHeight=Math.max(dp(420),getResources().getDisplayMetrics().heightPixels-dp(180));
+            workspaceShell.addView(dockStack,new LinearLayout.LayoutParams(-1,workspaceHeight));
 
 source = source[:dock_start] + dock_block + source[dock_end:]
 
