@@ -1,18 +1,9 @@
-# Original MatterAE 2.1.2 inputs
+# Archived reference material — not the current product target
 
-This directory preserves the readable host-side source and records the user-supplied extension package used as the compatibility reference.
+This directory contains historical user-supplied MatterAE reference material from an earlier project direction. It is retained only as archival context.
 
-## Files committed
+**Current target: Newton integrated into the existing Keyflow app.** Do not treat MatterAE, Matter Motion, Box2D, Planck.js or Matter.js as the requested product or engine. The user explicitly requires a first-party implementation without Box2D and full Newton feature/settings parity.
 
-- `hostscript-readable.jsx` — user-supplied readable ExtendScript host implementation, 142,746 bytes.
+The readable `hostscript-readable.jsx` file is a legacy reference artifact. It is not a required runtime dependency and must not redirect implementation away from Newton.
 
-## Original package supplied by the user
-
-- Latest uploaded package: `MatterAE_v2.1.2(1)(6).zxp`
-- Size: 493,933 bytes
-- SHA-256: `f422f1776b8461c3414c85e5abfb00041ffca5086e42ceb684f7f386059fbb85`
-- Earlier duplicate archive: `baby(3).zip` (same reported size; exact byte identity still to be checked).
-- Archive integrity: passed ZIP test.
-- Archive contains 53 entries, including `panel/index.html`, panel CSS/JS, Matter.js, CSInterface.js, `CSXS/manifest.xml`, and compiled `jsx/hostscript.jsxbin`.
-
-**Important:** the ZXP binary itself remains in the user's ChatGPT Library and is not yet stored in this Git repository. The readable host script is committed here. Do not treat this manifest as a substitute for the original ZXP package or claim that the package binary has been committed.
+See the root `PROJECT-HANDOFF.md` for the authoritative scope, including the requirement to fix the existing Keyflow Puppet parent-deformation propagation bug without creating a new Puppet Tool.
