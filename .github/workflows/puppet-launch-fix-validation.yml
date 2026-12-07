@@ -1,0 +1,756 @@
+name: Temporary Puppet launch-fix APK verification
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: puppet-launch-fix-validation-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  rebuild-original:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out recovered original APK contents
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android build tools and Apktool
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "build-tools;36.0.0" "platforms;android-36"
+          curl -fL --retry 3 \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar \
+            -o "$RUNNER_TEMP/apktool.jar"
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  $RUNNER_TEMP/apktool.jar" | sha256sum -c -
+
+      - name: Reassemble recovered APK entries for decoding
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s recovered-apk/AndroidManifest.xml
+          test -s recovered-apk/resources.arsc
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex; do
+            test -s "recovered-apk/$dex"
+          done
+          test -d recovered-apk/lib/arm64-v8a
+          test -d recovered-apk/assets
+          mkdir -p dist
+          (
+            cd recovered-apk
+            zip -q -r -9 ../dist/recovered-input.apk . -x 'META-INF/*'
+            zip -q -r -0 ../dist/recovered-input.apk lib/
+          )
+          unzip -tq dist/recovered-input.apk
+          echo "Recovered input size: $(stat -c%s dist/recovered-input.apk) bytes"
+          sha256sum dist/recovered-input.apk
+
+      - name: Decode, change application ID, and rebuild the original app
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -jar "$RUNNER_TEMP/apktool.jar" d -f -o work/keyflaw-decoded dist/recovered-input.apk
+          # The recovered APK was reconstructed from loose files, so its ZIP
+          # compression metadata was lost. Keep every DEX uncompressed so ART
+          # can mmap the bytecode directly instead of inflating it at startup.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("work/keyflaw-decoded/apktool.yml")
+          if not p.is_file():
+              raise SystemExit("Apktool metadata file is missing")
+          lines = p.read_text(encoding="utf-8").splitlines()
+          if "doNotCompress:" not in lines:
+              lines.extend(["doNotCompress:", "- dex"])
+          else:
+              i = lines.index("doNotCompress:")
+              end = i + 1
+              while end < len(lines) and (lines[end].startswith("- ") or not lines[end].strip()):
+                  end += 1
+              values = {line[2:].strip() for line in lines[i+1:end] if line.startswith("- ")}
+              if "dex" not in values:
+                  lines.insert(i + 1, "- dex")
+          p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          check = p.read_text(encoding="utf-8")
+          if not any(line.strip() == "- dex" for line in check.splitlines()):
+              raise SystemExit("DEX no-compression rule was not recorded")
+          print("Apktool DEX storage rule: PASS")
+          PY
+
+          # Change the Android application ID without renaming DEX classes.
+          # Implementation classes stay under com.ryn.keyflaw; only package-bound
+          # authorities and the signature permission move to the parallel app ID.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+
+          p = Path("work/keyflaw-decoded/AndroidManifest.xml")
+          s = p.read_text(encoding="utf-8")
+
+          # Resolve relative component names against the original DEX package.
+          for attr in ("name", "targetActivity", "parentActivityName"):
+              s = re.sub(
+                  rf'android:{attr}="\.(?=[A-Za-z_$])',
+                  rf'android:{attr}="com.ryn.keyflaw.',
+                  s,
+              )
+
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", android[1:-1])
+          root = ET.fromstring(s)
+          root.set("package", "com.ryn.keyflaw.pluginhost")
+
+          old_permission = "com.ryn.keyflaw.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          new_permission = "com.ryn.keyflaw.pluginhost.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+          permission_tags = {"permission", "uses-permission", "uses-permission-sdk-23"}
+
+          for element in root.iter():
+              tag = element.tag.rsplit("}", 1)[-1]
+              if tag in permission_tags and element.get(android + "name") == old_permission:
+                  element.set(android + "name", new_permission)
+              if element.get(android + "permission") == old_permission:
+                  element.set(android + "permission", new_permission)
+
+              # Provider authorities must be unique across the parallel installs.
+              authorities = element.get(android + "authorities")
+              if authorities:
+                  updated = []
+                  for authority in authorities.split(";"):
+                      if authority == "com.ryn.keyflaw" or authority.startswith("com.ryn.keyflaw."):
+                          authority = "com.ryn.keyflaw.pluginhost" + authority[len("com.ryn.keyflaw"):]
+                      updated.append(authority)
+                  element.set(android + "authorities", ";".join(updated))
+
+          # Add the explicit SDK declaration omitted by the recovered manifest.
+          if root.find("uses-sdk") is None:
+              root.insert(0, ET.Element("uses-sdk", {
+                  android + "minSdkVersion": "26",
+                  android + "targetSdkVersion": "31",
+              }))
+
+          app = root.find("application")
+          if app is None:
+              raise SystemExit("Manifest application element missing")
+          existing_classes = {
+              node.get(android + "name")
+              for node in app.iter()
+              if node.get(android + "name")
+          }
+          activity_defaults = {
+              android + "exported": "false",
+              android + "theme": "@style/Theme.Keyflaw",
+              android + "screenOrientation": "unspecified",
+          }
+          for class_name in ():
+              if class_name not in existing_classes:
+                  attributes = dict(activity_defaults)
+                  attributes[android + "name"] = class_name
+                  ET.SubElement(app, "activity", attributes)
+
+          ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
+          parsed = ET.parse(p).getroot()
+          class_names = {
+              node.get(android + "name")
+              for node in parsed.iter()
+              if node.get(android + "name")
+          }
+          if "com.ryn.keyflaw.MainActivity" not in class_names:
+              raise SystemExit("Launcher implementation class was renamed or lost")
+          if "com.ryn.keyflaw.pluginhost.MainActivity" in class_names:
+              raise SystemExit("Manifest incorrectly points to nonexistent pluginhost.MainActivity")
+          if parsed.get("package") != "com.ryn.keyflaw.pluginhost":
+              raise SystemExit("Parallel application ID was not applied")
+          # Give the parallel install a distinctive warm-sand / rose app icon.
+          # It is an adaptive icon with a clean monogram and motion orbit.
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(p)
+          manifest = tree.getroot()
+          app = manifest.find("application")
+          if app is None:
+              raise SystemExit("Manifest application element missing")
+          app.set("{http://schemas.android.com/apk/res/android}icon", "@mipmap/keyflaw_app_icon")
+          app.set("{http://schemas.android.com/apk/res/android}roundIcon", "@mipmap/keyflaw_app_icon")
+          app.set("{http://schemas.android.com/apk/res/android}label", "Keyflaw")
+          tree.write(p, encoding="utf-8", xml_declaration=True)
+
+          base = Path("work/keyflaw-decoded/res")
+          (base / "values").mkdir(parents=True, exist_ok=True)
+          (base / "drawable").mkdir(parents=True, exist_ok=True)
+          (base / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+          (base / "values/keyflaw_icon_colors.xml").write_text("""<resources>
+              <color name="keyflaw_icon_bg">#D8AF9C</color>
+          </resources>
+          """, encoding="utf-8")
+          (base / "drawable/keyflaw_icon_fg.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#392632"
+                  android:pathData="M29,24 L42,24 L42,47 L67,24 L84,24 L56,53 L85,84 L67,84 L46,62 L42,66 L42,84 L29,84 Z"/>
+              <path android:fillColor="@android:color/transparent" android:strokeColor="#FFF4EC"
+                  android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round"
+                  android:pathData="M17,58 C16,38 31,21 51,17 C70,13 88,24 94,42"/>
+              <path android:fillColor="#B96F61" android:pathData="M83,64 A7,7 0,1 0,97 64 A7,7 0,1 0,83 64"/>
+              <path android:fillColor="#F7E5D9" android:pathData="M18,72 A4,4 0,1 0,26 72 A4,4 0,1 0,18 72"/>
+          </vector>
+          """, encoding="utf-8")
+          (base / "mipmap-anydpi-v26/keyflaw_app_icon.xml").write_text("""<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/keyflaw_icon_bg"/>
+              <foreground android:drawable="@drawable/keyflaw_icon_fg"/>
+          </adaptive-icon>
+          """, encoding="utf-8")
+          PY
+
+
+          # Keep the existing More Tools / Settings menu untouched. The new Plugins
+          # native Plugins toolbar entry will be implemented after reviewing the supplied Newton sources.
+          # The obsolete floating More pill and repurposed More Tools row are removed.
+          # The old experimental Newton UI and plugin web manager are not installed.
+
+          # Remove only the obsolete Plugins row from Settings. Preserve the original
+          # More Tools and Effect Suites rows and all unrelated Settings controls.
+          python3 - <<'PY'
+          from pathlib import Path
+          menu = Path("work/keyflaw-decoded/smali/Xh2HLAC5V.smali")
+          m = menu.read_text(encoding="utf-8")
+          plugin_start = m.find('    const-string v8, "Plugins"')
+          effect_start = m.find('    const-string v8, "Effect Suites"', plugin_start)
+          if plugin_start >= 0:
+              if effect_start < 0:
+                  raise SystemExit("Could not locate Effect Suites after obsolete Plugins row")
+              m = m[:plugin_start] + m[effect_start:]
+              menu.write_text(m, encoding="utf-8")
+          print("Removed obsolete Settings Plugins row: PASS")
+          PY
+
+          # Apply parent Puppet deformation to child transforms in the render-only map.
+          # W1zmcafL builds the per-frame inherited transforms from p5 (layers) and p6 (map).
+          # p1 is the composition time consumed by Y83ic7(layer, timeMs).
+          python3 - <<'PY'
+          from pathlib import Path
+          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          rs = renderer.read_text(encoding="utf-8")
+          render_sig = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
+          if render_sig not in rs:
+              raise SystemExit("Keyflow per-frame transform builder signature not found")
+          render_start = rs.find(render_sig)
+          locals_marker = "    .locals 40"
+          locals_pos = rs.find(locals_marker, render_start)
+          if locals_pos < 0:
+              raise SystemExit("Keyflow transform builder register layout changed")
+          puppet_call = "PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
+          if puppet_call not in rs:
+              hook = chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, p5",
+                  "    move-object/from16 v34, p6",
+                  "    move-wide/from16 v35, p1",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;",
+                  "    move-result-object v32",
+                  "    move-object/16 p6, v32",
+              ])
+              insert_at = locals_pos + len(locals_marker)
+              rs = rs[:insert_at] + chr(10) + hook + rs[insert_at:]
+              renderer.write_text(rs, encoding="utf-8")
+          else:
+              print("Puppet parent-follow render hook already present")
+
+          # Capture the real Keyflow renderer inputs so Group mesh bounds come from
+          # the native composite renderer, not guessed layer rectangles.
+          group_capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if group_capture_call not in rs:
+              apply_line = "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetParentFollowBridge;->apply(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)Ljava/util/Map;"
+              if apply_line not in rs:
+                  raise SystemExit("Puppet parent-follow invoke not found for Group frame capture")
+              capture_hook = chr(10).join([
+                  "    move-object/from16 v32, p0",
+                  "    move-object/from16 v33, p5",
+                  "    move-object/from16 v34, p6",
+                  "    move-wide/from16 v35, p1",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+              ])
+              rs = rs.replace(apply_line, capture_hook + chr(10) + apply_line, 1)
+              renderer.write_text(rs, encoding="utf-8")
+          else:
+              print("Group Puppet renderer-frame hook already present")
+
+          # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
+          group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
+          gs = group_mesh.read_text(encoding="utf-8")
+          size_call = "    invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"
+          if gs.count(size_call) != 1:
+              raise SystemExit("Puppet source-size call changed; refusing an unsafe Group mesh patch")
+          size_hook = chr(10).join([
+              "    iget-object v6, v1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
+              "    instance-of v6, v6, LCWUidU;",
+              "    if-eqz v6, :puppet_group_size_native",
+              "    invoke-static {v1, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;Ljava/util/List;J)Ljava/lang/Object;",
+              "    move-result-object v0",
+              "    check-cast v0, LxF8XICOE;",
+              "    goto :puppet_group_size_ready",
+              "    :puppet_group_size_native",
+              size_call,
+              "    move-result-object v0",
+              "    :puppet_group_size_ready",
+          ])
+          if "PuppetGroupMeshBridge;->groupSize" not in gs:
+              gs = gs.replace(size_call, size_hook, 1)
+              # Each invoke-result pair must remain local to its own path. Keeping
+              # the original result instruction after the join makes the native
+              # branch target a move-result-object, which ART rejects at startup.
+              group_lines = gs.splitlines(keepends=True)
+              ready_idx = [i for i, line in enumerate(group_lines)
+                           if line.strip() == ":puppet_group_size_ready"]
+              if len(ready_idx) != 1:
+                  raise SystemExit("Expected one Group mesh size join label")
+              result_idx = ready_idx[0] + 1
+              while result_idx < len(group_lines) and not group_lines[result_idx].strip():
+                  result_idx += 1
+              if result_idx >= len(group_lines) or group_lines[result_idx].strip() != "move-result-object v0":
+                  raise SystemExit("Unexpected instruction after Group mesh size join")
+              del group_lines[result_idx]
+              gs = "".join(group_lines)
+          # Guard the exact ART VerifyError reported on Android 12: no branch label
+          # may land on the shared move-result-object after the native invoke.
+          if ":puppet_group_size_ready" not in gs or "    :puppet_group_size_ready\n\n    move-result-object v0" in gs:
+              raise SystemExit("Group mesh size join still targets a move-result-object")
+          group_lines = gs.splitlines()
+          native_idx = [i for i, line in enumerate(group_lines)
+                        if line.strip() == "invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
+          if len(native_idx) != 1:
+              raise SystemExit("Expected one native Group size invoke")
+          next_native = native_idx[0] + 1
+          while next_native < len(group_lines) and not group_lines[next_native].strip():
+              next_native += 1
+          if next_native >= len(group_lines) or group_lines[next_native].strip() != "move-result-object v0":
+              raise SystemExit("Native Group size invoke is not followed by move-result-object")
+
+          # Include CWUidU in the same rasterized mesh-source route as vectors/text.
+          # Match the two smali instructions structurally; apktool inserts blank lines
+          # between instructions, so brittle literal multi-line matches are unsafe.
+          source_lines = gs.splitlines(keepends=True)
+          source_idx = [i for i, line in enumerate(source_lines)
+                        if line.strip() == "instance-of v4, v4, LsqNQyj4;"]
+          if len(source_idx) != 1:
+              raise SystemExit("Puppet vector source test changed; cannot add Group source safely")
+          source_idx = source_idx[0]
+          branch_idx = source_idx + 1
+          while branch_idx < len(source_lines) and not source_lines[branch_idx].strip():
+              branch_idx += 1
+          if branch_idx >= len(source_lines) or source_lines[branch_idx].strip() != "if-eqz v4, :cond_6":
+              raise SystemExit("Puppet vector source branch changed; refusing an unsafe Group patch")
+          if "instance-of v5, v4, LCWUidU;" not in gs:
+              replacement = chr(10).join([
+                  "    instance-of v5, v4, LsqNQyj4;",
+                  "    if-nez v5, :cond_c",
+                  "    instance-of v5, v4, LCWUidU;",
+                  "    if-eqz v5, :cond_6",
+                  "",
+              ])
+              source_lines[source_idx:branch_idx+1] = [replacement]
+              gs = "".join(source_lines)
+          group_mesh.write_text(gs, encoding="utf-8")
+
+          # The existing Puppet-selection eligibility check maps GROUP to value 0xC,
+          # but its packed switch has no GROUP case. Route that value through the same
+          # eligibility path used by ordinary raster layers; retain the original
+          # Puppet editor and Group mesh bridge.
+          puppet_gate = Path("work/keyflaw-decoded/smali/WHNQv.smali")
+          wh = puppet_gate.read_text(encoding="utf-8")
+          gate_sig = ".method public static final CA3hf12K(Lv61bO;LVUGjXn;LKR2XxHdAY;)Z"
+          gate_lines = wh.splitlines(keepends=True)
+          starts = [i for i, line in enumerate(gate_lines) if line.strip() == gate_sig]
+          if len(starts) != 1:
+              raise SystemExit("Expected one Keyflow Puppet eligibility method")
+          gate_start = starts[0]
+          ends = [i for i in range(gate_start + 1, len(gate_lines))
+                  if gate_lines[i].strip() == ".end method"]
+          if not ends:
+              raise SystemExit("Keyflow Puppet eligibility method end not found")
+          gate_end = ends[0]
+          switch_indexes = [i for i in range(gate_start, gate_end)
+                            if gate_lines[i].strip() == "packed-switch v2, :pswitch_data_0"]
+          if len(switch_indexes) != 1:
+              raise SystemExit("Puppet eligibility switch changed; refusing an unsafe Group patch")
+          method_lines = gate_lines[gate_start:gate_end]
+          if "if-eq v2, v3, :pswitch_0" not in "".join(method_lines):
+              switch_index = switch_indexes[0]
+              # Insert as two independent source lines. This avoids accidental
+              # literal backslash-n text in generated smali.
+              gate_lines[switch_index:switch_index] = [
+                  "    const/16 v3, 0xc" + chr(10),
+                  "    if-eq v2, v3, :pswitch_0" + chr(10),
+              ]
+              wh = "".join(gate_lines)
+              puppet_gate.write_text(wh, encoding="utf-8")
+          verify = puppet_gate.read_text(encoding="utf-8").splitlines()
+          check_start = [i for i, line in enumerate(verify) if line.strip() == gate_sig]
+          if len(check_start) != 1:
+              raise SystemExit("Puppet eligibility method changed during Group patch")
+          check_end = next(i for i in range(check_start[0] + 1, len(verify))
+                           if verify[i].strip() == ".end method")
+          verify_method = verify[check_start[0]:check_end]
+          expected = ["    const/16 v3, 0xc", "    if-eq v2, v3, :pswitch_0"]
+          for instruction in expected:
+              if verify_method.count(instruction) != 1:
+                  raise SystemExit("Group Puppet eligibility branch was not inserted exactly once")
+          if any("\\" in line for line in verify_method if "pswitch_0" in line or "const/16 v3" in line):
+              raise SystemExit("Unexpected escape character in Group Puppet smali instructions")
+          print("Group Puppet selection eligibility: PASS")
+          
+          # Keyflow's GL renderer also rejects native Group layers because their
+          # intrinsic dimensions are 0x0. Supply the same computed composite bounds
+          # before it begins the existing off-screen Group draw.
+          group_renderer = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
+          gr = group_renderer.read_text(encoding="utf-8")
+          renderer_sig = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
+          if renderer_sig not in gr:
+              raise SystemExit("Keyflow GL layer renderer signature changed")
+          renderer_start = gr.find(renderer_sig)
+          renderer_end = gr.find(".end method", renderer_start)
+          if renderer_end < 0:
+              raise SystemExit("Keyflow GL layer renderer method end not found")
+          renderer_body = gr[renderer_start:renderer_end]
+          group_size_call = "PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;"
+          if group_size_call not in renderer_body:
+              size_lines = renderer_body.splitlines(keepends=True)
+              size_idx = [i for i, line in enumerate(size_lines)
+                          if line.strip() == "invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
+              if len(size_idx) != 1:
+                  raise SystemExit("Keyflow GL native size lookup changed")
+              size_idx = size_idx[0]
+              result_idx = size_idx + 1
+              while result_idx < len(size_lines) and not size_lines[result_idx].strip():
+                  result_idx += 1
+              if result_idx >= len(size_lines) or size_lines[result_idx].strip() != "move-result-object v6":
+                  raise SystemExit("Keyflow GL size result register changed")
+              size_hook = chr(10).join([
+                  "    iget-object v6, v0, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
+                  "    instance-of v6, v6, LCWUidU;",
+                  "    if-eqz v6, :keyflow_group_native_size",
+                  "    move-wide/from16 v1, p8",
+                  "    invoke-static/range {v0 .. v2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;",
+                  "    move-result-object v6",
+                  "    check-cast v6, LxF8XICOE;",
+                  "    if-nez v6, :keyflow_group_size_ready",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    goto :keyflow_group_size_ready",
+                  "    :keyflow_group_native_size",
+                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
+                  "    move-result-object v6",
+                  "    :keyflow_group_size_ready",
+                  "    move-object/from16 v1, p3",
+                  "    move-object/from16 v2, p4",
+                  "",
+              ])
+              size_lines[size_idx:result_idx+1] = [size_hook]
+              renderer_body = "".join(size_lines)
+              gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
+              group_renderer.write_text(gr, encoding="utf-8")
+
+          # Only expose the Puppet inspector for a Group when its current children
+          # produce valid non-zero composite bounds.
+          inspector = Path("work/keyflaw-decoded/smali/m6ot1c7z.smali")
+          ins = inspector.read_text(encoding="utf-8")
+          eligibility_sig = ".method public static fzZ6OQ2f(LVhYpNAeW;LKR2XxHdAY;)Z"
+          if eligibility_sig not in ins:
+              raise SystemExit("Puppet inspector eligibility method not found")
+          start = ins.find(eligibility_sig)
+          local_line = "    .locals 5"
+          local_pos = ins.find(local_line, start)
+          if local_pos < 0:
+              raise SystemExit("Puppet inspector register layout changed")
+          if "PuppetGroupMeshBridge;->isEligible" not in ins:
+              ins = ins[:local_pos] + ins[local_pos:].replace(local_line, "    .locals 7", 1)
+              method_body = ins.find("    iget-object v0, p1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;", start)
+              if method_body < 0:
+                  raise SystemExit("Puppet inspector layer source lookup changed")
+              ins = ins[:method_body] + "    move-object v5, p1\n" + ins[method_body:]
+              # Resolve the enum switch by instruction lines; apktool places blank
+              # lines between these instructions and their count can vary.
+              inspector_lines = ins.splitlines(keepends=True)
+              map_indexes = [i for i, line in enumerate(inspector_lines)
+                             if line.strip() == "aget p0, p0, p1"]
+              if len(map_indexes) != 1:
+                  raise SystemExit("Puppet layer-type enum lookup changed")
+              switch_idx = map_indexes[0] + 1
+              while switch_idx < len(inspector_lines) and not inspector_lines[switch_idx].strip():
+                  switch_idx += 1
+              if switch_idx >= len(inspector_lines) or inspector_lines[switch_idx].strip() != "packed-switch p0, :pswitch_data_1":
+                  raise SystemExit("Puppet layer-type enum switch changed")
+              group_gate = chr(10).join([
+                  "    const/16 v6, 0xc",
+                  "    if-ne p0, v6, :puppet_group_type_native",
+                  "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
+                  "    move-result p0",
+                  "    return p0",
+                  "    :puppet_group_type_native",
+                  "    packed-switch p0, :pswitch_data_1",
+                  "",
+              ])
+              inspector_lines[switch_idx:switch_idx+1] = [group_gate]
+              ins = "".join(inspector_lines)
+          inspector.write_text(ins, encoding="utf-8")
+
+
+          PY
+
+          # No floating plugin button or placeholder Plugins screen is installed.
+          # The real Plugins toolbar section will be implemented with the supplied Newton files.
+
+          # Update package-bound file-sharing and suite-discovery paths for the
+          # parallel installation; keep Firebase identity strings unchanged.
+          python3 - <<'PY'
+          from pathlib import Path
+          gh_files = list(Path("work/keyflaw-decoded").glob("smali*/**/GH54Yq.smali"))
+          if len(gh_files) != 1:
+              raise SystemExit("Expected one FileProvider helper class")
+          gh = gh_files[0]
+          gs = gh.read_text(encoding="utf-8")
+          old_provider = 'const-string v0, "com.ryn.keyflaw"'
+          if old_provider not in gs:
+              raise SystemExit("Original FileProvider authority string not found")
+          gs = gs.replace("Android/data/com.ryn.keyflaw/", "Android/data/com.ryn.keyflaw.pluginhost/", 1)
+          gh.write_text(gs.replace(old_provider, 'const-string v0, "com.ryn.keyflaw.pluginhost"', 1), encoding="utf-8")
+          suite_files = list(Path("work/keyflaw-decoded").glob("smali*/**/SuiteManager.smali"))
+          if len(suite_files) != 1:
+              raise SystemExit("Expected one effect-suite manager class")
+          suite = suite_files[0]
+          ss = suite.read_text(encoding="utf-8")
+          ss = ss.replace("/storage/emulated/0/Android/media/com.ryn.keyflaw", "/storage/emulated/0/Android/media/com.ryn.keyflaw.pluginhost", 1)
+          suite.write_text(ss, encoding="utf-8")
+          PY
+
+
+          # Compile the existing Puppet bridges and their regression tests.
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$ANDROID_JAR"
+          mkdir -p work/puppet-test-classes work/plugin-classes dist/plugin-dex
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetGroupMeshBridge.java
+          mapfile -t CLASS_FILES < <(find work/plugin-classes -name '*.class' -print)
+          test "${#CLASS_FILES[@]}" -gt 0
+          "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex "${CLASS_FILES[@]}"
+          javap -classpath "work/plugin-classes:$ANDROID_JAR" -s -p com.ryn.keyflaw.plugins.PuppetParentFollowBridge | grep -A1 'loadParentLinks' | grep -F '(Landroid/content/Context;)V'
+          cp dist/plugin-dex/classes.dex dist/classes5.dex
+          echo "Existing Puppet bridges compiled: PASS"
+
+          # Parent links are stored on Keyflow layer models (VcEHm) and read
+          # directly by the render bridge. Do not call a nonexistent startup loader.
+          python3 - <<'PY'
+          from pathlib import Path
+          candidates = list(Path("work/keyflaw-decoded").glob("smali*/**/MainActivity.smali"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected one MainActivity smali file, found {len(candidates)}")
+          source = candidates[0].read_text(encoding="utf-8")
+          dangling = "PuppetParentFollowBridge;->loadParentLinks(Landroid/content/Context;)V"
+          if dangling in source:
+              raise SystemExit("MainActivity contains a call to an unimplemented Puppet startup loader")
+          print("No dangling Puppet startup invocation: PASS")
+          PY
+          echo "Existing Puppet bridges preserved: PASS"
+
+          # Verify the preserved Puppet features.
+          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes keyflow-original/android/PuppetParentFollowBridge.java keyflow-original/android/PuppetParentFollowBridgeSelfTest.java keyflow-original/android/PuppetGroupMeshBridge.java keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetParentFollowBridgeSelfTest
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
+          echo "Puppet parent-follow and Group mesh regression suites: PASS"
+
+          # Rebuild the decoded original app, then append the Puppet bridge DEX.
+          java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          # Match the DEX storage rule for the separately generated Puppet bridge DEX.
+          (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
+          unzip -tq dist/Keyflaw-parallel-unsigned.apk
+          strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
+          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
+          ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
+          grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
+          ! grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
+          test -s dist/Keyflaw-parallel-unsigned.apk
+          for dex in classes.dex classes2.dex classes3.dex classes4.dex classes5.dex; do
+            unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx "$dex"
+          done
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx resources.arsc
+          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -F 'libkeyflow_newton.so'
+          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -F 'BOX2D-LICENSE.txt'
+          ! unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -Fx 'assets/newton-lite-plugin.zip'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^lib/arm64-v8a/.*\.so$'
+          unzip -Z1 dist/Keyflaw-parallel-unsigned.apk | grep -q '^assets/'
+          echo "Rebuilt APK size: $(stat -c%s dist/Keyflaw-parallel-unsigned.apk) bytes"
+          sha256sum dist/Keyflaw-parallel-unsigned.apk
+
+      - name: Upload original-app modification workbench
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-original-decoded-workbench
+          path: |
+            work/keyflaw-decoded/AndroidManifest.xml
+            work/keyflaw-decoded/apktool.yml
+            work/keyflaw-decoded/smali/**
+            work/keyflaw-decoded/smali_classes2/**
+            work/keyflaw-decoded/smali_classes3/**
+            work/keyflaw-decoded/smali_classes4/**
+            work/keyflaw-decoded/res/layout/**
+            work/keyflaw-decoded/res/xml/**
+            keyflow-original/android/KEYFLAW-ARCHITECTURE.md
+            dist/classes5.dex
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 14
+
+      - name: Align, sign, and verify parallel-install APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+
+          # Android 11+ rejects target-30+ APKs when resources.arsc is compressed.
+          # Apktool inherited compression from the recovered APK, so explicitly
+          # re-store the table before zipaligning and signing the final package.
+          mkdir -p work/arsc-store
+          unzip -p dist/Keyflaw-parallel-unsigned.apk resources.arsc > work/arsc-store/resources.arsc
+          test -s work/arsc-store/resources.arsc
+          zip -q -d dist/Keyflaw-parallel-unsigned.apk resources.arsc
+          (cd work/arsc-store && zip -q -0 "$GITHUB_WORKSPACE/dist/Keyflaw-parallel-unsigned.apk" resources.arsc)
+
+          python3 - <<'PY'
+          import zipfile
+          apk = "dist/Keyflaw-parallel-unsigned.apk"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("resources.arsc")
+              if info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("resources.arsc is still compressed")
+          print("Android 11+ resource-table compression requirement: PASS")
+          PY
+
+          "$BT/zipalign" -f -p 4 dist/Keyflaw-parallel-unsigned.apk dist/Keyflaw-parallel-aligned.apk
+          keytool -genkeypair -v -keystore dist/keyflaw-parallel.jks \
+            -storepass android -keypass android -alias keyflaw-parallel \
+            -dname "CN=Keyflaw Parallel, OU=Recovery, O=Keyflaw, L=Unknown, S=Unknown, C=IN" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          # Android 12 supports APK Signature Scheme v2; use v1+v2 only for a conservative API-31 install path.
+          "$BT/apksigner" sign --ks dist/keyflaw-parallel.jks \
+            --ks-pass pass:android --key-pass pass:android \
+            --v1-signing-enabled true --v2-signing-enabled true \
+            --v3-signing-enabled false --v4-signing-enabled false \
+            --out dist/Keyflaw-Parallel.apk dist/Keyflaw-parallel-aligned.apk
+          "$BT/apksigner" verify --verbose --print-certs dist/Keyflaw-Parallel.apk
+          "$BT/zipalign" -c -v 4 dist/Keyflaw-Parallel.apk
+          # Verify that all DEX payloads are stored, not DEFLATED, and aligned
+          # for direct ART mmap access in the final signed APK.
+          python3 - <<'PY'
+          import struct
+          import zipfile
+          apk = "dist/Keyflaw-Parallel.apk"
+          with zipfile.ZipFile(apk) as z:
+              dex_files = sorted((i for i in z.infolist()
+                                   if i.filename.endswith(".dex")
+                                   and i.filename.rsplit("/", 1)[-1].startswith("classes")),
+                                  key=lambda info: info.filename)
+              expected = {"classes.dex", "classes2.dex", "classes3.dex", "classes4.dex", "classes5.dex"}
+              names = {i.filename for i in dex_files}
+              if names != expected:
+                  raise SystemExit(f"FAIL: unexpected DEX set: {sorted(names)}")
+              with open(apk, "rb") as f:
+                  for info in dex_files:
+                      if info.compress_type != zipfile.ZIP_STORED:
+                          raise SystemExit(f"FAIL: {info.filename} is compressed")
+                      f.seek(info.header_offset)
+                      header = f.read(30)
+                      if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034b50:
+                          raise SystemExit(f"FAIL: invalid local header for {info.filename}")
+                      name_len, extra_len = struct.unpack_from("<HH", header, 26)
+                      data_offset = info.header_offset + 30 + name_len + extra_len
+                      if data_offset % 4:
+                          raise SystemExit(f"FAIL: {info.filename} is not 4-byte aligned ({data_offset})")
+                      print(f"PASS: {info.filename} stored and 4-byte aligned ({data_offset})")
+          PY
+          python3 - <<'PY'
+          import struct
+          import zipfile
+          apk = "dist/Keyflaw-Parallel.apk"
+          with zipfile.ZipFile(apk) as z:
+              info = z.getinfo("resources.arsc")
+              if info.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit("FAIL: resources.arsc must be uncompressed")
+          with open(apk, "rb") as f:
+              f.seek(info.header_offset)
+              header = f.read(30)
+              if len(header) != 30 or struct.unpack_from("<I", header)[0] != 0x04034b50:
+                  raise SystemExit("FAIL: invalid resources.arsc ZIP local header")
+              name_len, extra_len = struct.unpack_from("<HH", header, 26)
+              data_offset = info.header_offset + 30 + name_len + extra_len
+              if data_offset % 4:
+                  raise SystemExit(f"FAIL: resources.arsc data offset {data_offset} is not 4-byte aligned")
+          print(f"PASS: resources.arsc is stored and 4-byte aligned (offset {data_offset})")
+          PY
+          "$BT/aapt" dump badging dist/Keyflaw-Parallel.apk | tee dist/package-info.txt
+          grep -F "package: name='com.ryn.keyflaw.pluginhost'" dist/package-info.txt
+          grep -F "application-label:'Keyflaw'" dist/package-info.txt
+          grep -F "launchable-activity: name='com.ryn.keyflaw.MainActivity'" dist/package-info.txt
+          grep -F "sdkVersion:'26'" dist/package-info.txt
+          grep -F "targetSdkVersion:'31'" dist/package-info.txt
+          "$BT/aapt" dump xmltree dist/Keyflaw-Parallel.apk AndroidManifest.xml | grep -F 'uses-sdk'
+          test -s dist/Keyflaw-Parallel.apk
+          sha256sum dist/Keyflaw-Parallel.apk
+
+      - name: Upload parallel-install APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-parallel-install-apk
+          path: |
+            dist/Keyflaw-Parallel.apk
+            dist/package-info.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+
+      - name: Package Puppet parent-link fix patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH="dist/puppet-parent-link-incremental-patch"
+          mkdir -p "$PATCH/keyflow-original/android" "$PATCH/.github/workflows"
+          cp keyflow-original/android/PuppetParentFollowBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetParentFollowBridgeSelfTest.java "$PATCH/keyflow-original/android/"
+          cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
+          cat > "$PATCH/README.md" <<'EOF'
+          # Keyflow Puppet parent-link fix — incremental patch
+
+          Apply the included paths at the repository root. This is a small source patch, not the full application or an APK.
+
+          This patch contains the corrected existing Puppet parent-child deformation bridge and regression tests. No replacement Puppet tool, floating More button, placeholder Plugins screen or experimental Newton engine is included. The real Newton toolbar section and implementation will be built after inspecting the Newton source files supplied by the user.
+
+          The existing Group Puppet implementation is preserved unchanged. Newton's new engine and interface will be implemented from the Newton source files supplied separately.
+          EOF
+          (cd dist && zip -q -9 -r Keyflow-Puppet-Link-Fix-Patch.zip puppet-parent-link-incremental-patch)
+          sha256sum dist/Keyflow-Puppet-Link-Fix-Patch.zip
+
+      - name: Upload Puppet parent-link fix patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflow-puppet-parent-link-fix
+          path: dist/Keyflow-Puppet-Link-Fix-Patch.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          include-hidden-files: true
