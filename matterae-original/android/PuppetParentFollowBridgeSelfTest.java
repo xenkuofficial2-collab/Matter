@@ -27,7 +27,7 @@ public final class PuppetParentFollowBridgeSelfTest {
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture("head","other-value"))));
         check("empty parentId stays unparented even if another string field is set",
                 PuppetParentFollowBridge.parentIdForLayer(new LayerFixture(null,"group-like-value")) == null);
-        float[] dimensions=PuppetParentFollowBridge.sourceDimensions(new LayerBoundsFixture());
+        float[] dimensions=PuppetParentFollowBridge.sourceDimensions(new LayerBoundsFixture(), java.util.Collections.emptyList(), 0L);
         near("native source width accessor",240f,dimensions[0]);
         near("native source height accessor",135f,dimensions[1]);
         float[] centred=PuppetParentFollowBridge.attachmentPointInParentMeshLocal(
