@@ -1037,7 +1037,7 @@ jobs:
 
           bridge_path = Path("keyflow-original/android/PuppetGroupMeshBridge.java")
           bridge = bridge_path.read_text(encoding="utf-8")
-          bridge_marker = "    /**\\n     * Calculates the bitmap translation needed to rasterize composition-space Group"
+          bridge_marker = "    static float[] calculateDrawOffsets(float minX, float minY,"
           bridge_method = """    /** Keep Puppet pin coordinates consistent with the Group's union-bounds mesh origin. */
               static float[] normalizeGroupPinCoordinates(float[] bounds, float width, float height,
                                                            float x, float y) {
@@ -1059,7 +1059,7 @@ jobs:
                   float localX = x - minX;
                   float localY = y - minY;
                   if (!insideGroupMesh(localX, localY, width, height)) return unchanged;
-                  return new float[]{clamp(localX, 0f, width), clamp(localY, 0f, height)};
+                  if (localX < 0f) localX = 0f; else if (localX > width) localX = width;\n                  if (localY < 0f) localY = 0f; else if (localY > height) localY = height;\n                  return new float[]{localX, localY};
               }
 
               private static boolean insideGroupMesh(float x, float y, float width, float height) {
