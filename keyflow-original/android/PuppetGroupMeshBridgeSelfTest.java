@@ -195,6 +195,13 @@ public final class PuppetGroupMeshBridgeSelfTest {
         PuppetGroupMeshBridge.captureLayers(pickerLayers);
         check("Puppet Link receives the full composition layer list",
                 PuppetGroupMeshBridge.frameLayers().size() == 2);
+        PuppetGroupMeshBridge.captureFrame(new Object(),
+                java.util.Collections.singletonList(new GroupLayerStub("render-only")),
+                java.util.Collections.<String,String>emptyMap(), 0L);
+        check("filtered render frames do not replace the complete layer picker list",
+                PuppetGroupMeshBridge.frameLayers().size() == 2
+                        && "body".equals(PuppetGroupMeshBridge.layerId(
+                                PuppetGroupMeshBridge.frameLayers().get(0))));
         pickerLayers.clear();
         check("Puppet Link layer list is defensively copied",
                 PuppetGroupMeshBridge.frameLayers().size() == 2);
