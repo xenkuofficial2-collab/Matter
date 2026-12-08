@@ -387,12 +387,16 @@ jobs:
           source = source[:start] + method + source[end:]
           renderer.write_text(source, encoding="utf-8")
 
-          # ART register-layout guard for the Newton frame capture: v32 is the
-          # Object receiver/source, v33 List, v34 Map, and v35/v36 the wide long.
-          if '    "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",' not in hook:
-              raise SystemExit("Newton captureFrame register range is invalid")
-          if '    "    invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",' in hook:
+          # ART register-layout guard: captureFrame takes Object, List, Map, then
+          # a two-word long. The method body must pass v32..v36 in that exact order.
+          newton_capture = "invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          bad_newton_capture = "invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if method.count(newton_capture) != 1:
+              raise SystemExit("Newton captureFrame must use exactly v32..v36")
+          if bad_newton_capture in method:
               raise SystemExit("Newton captureFrame omits its leading Object register")
+          if group_call not in method:
+              raise SystemExit("Group Puppet frame capture was not installed")
 
           print("Existing Group Puppet frame capture retained; no return hooks: PASS")
 
