@@ -32,6 +32,9 @@ public final class PuppetGroupMeshBridge {
     private static volatile boolean warned;
     private static final Map<String, MeshCacheEntry> MESH_CACHE =
             Collections.synchronizedMap(new java.util.HashMap<String, MeshCacheEntry>());
+    // Active Group Puppet uses the same union-bounds origin as its off-screen bitmap.
+    private static volatile String activePuppetGroupId;
+    private static volatile GroupOrigin activePuppetGroupOrigin;
     private static final float MIN_SIZE = 2f;
     private static final float PIN_SPACING = 4f;
     private static final int MAX_GROUP_RENDER_DEPTH = 32;
@@ -180,6 +183,71 @@ public final class PuppetGroupMeshBridge {
         return layer != null && PuppetLayerLinkBridge.isGroupSource(layer);
     }
 
+    /**
+     * Select the object whose Puppet editor is currently open. A selected Group is a
+     * zero-origin composite bitmap; its mesh needs the Group's composition-space origin
+     * added before viewport projection and removed after inverse projection. Child layers
+     * remain ordinary image layers when individually selected inside an expanded Group.
+     */
+    public static void setActivePuppetTarget(Object layer) {
+        if (layer == null || !PuppetLayerLinkBridge.isGroupSource(layer)) {
+            activePuppetGroupId = null;
+            activePuppetGroupOrigin = null;
+            return;
+        }
+        String id = layerId(layer);
+        if (id == null || id.trim().isEmpty()) {
+            activePuppetGroupId = null;
+            activePuppetGroupOrigin = null;
+            return;
+        }
+        GroupOrigin current = activePuppetGroupOrigin;
+        if (id.equals(activePuppetGroupId) && current != null && id.equals(current.id)) return;
+        activePuppetGroupId = id;
+        activePuppetGroupOrigin = null;
+        rememberActiveGroupBounds(layer, currentGroupBounds(layer));
+    }
+
+    private static void rememberActiveGroupBounds(Object layer, float[] bounds) {
+        if (layer == null || bounds == null || bounds.length < 4) return;
+        String id = layerId(layer);
+        if (id == null || !id.equals(activePuppetGroupId)) return;
+        float minX = Math.min(bounds[0], bounds[2]);
+        float minY = Math.min(bounds[1], bounds[3]);
+        if (!Float.isFinite(minX) || !Float.isFinite(minY)) return;
+        activePuppetGroupOrigin = new GroupOrigin(id, minX, minY);
+    }
+
+    /** Convert Group-local mesh coordinates to composition coordinates before drawing. */
+    public static long toDisplayPoint(long packedPoint) {
+        GroupOrigin origin = activePuppetGroupOrigin;
+        if (origin == null || !origin.id.equals(activePuppetGroupId)) return packedPoint;
+        float x = Float.intBitsToFloat((int)(packedPoint >>> 32)) + origin.minX;
+        float y = Float.intBitsToFloat((int)packedPoint) + origin.minY;
+        return packPoint(x, y);
+    }
+
+    /** Convert composition coordinates from the canvas back to Group-local mesh space. */
+    public static long fromDisplayPoint(long packedPoint) {
+        GroupOrigin origin = activePuppetGroupOrigin;
+        if (origin == null || !origin.id.equals(activePuppetGroupId)) return packedPoint;
+        float x = Float.intBitsToFloat((int)(packedPoint >>> 32)) - origin.minX;
+        float y = Float.intBitsToFloat((int)packedPoint) - origin.minY;
+        return packPoint(x, y);
+    }
+
+    static long shiftPackedPoint(long packedPoint, float originX, float originY, boolean toDisplay) {
+        float x = Float.intBitsToFloat((int)(packedPoint >>> 32));
+        float y = Float.intBitsToFloat((int)packedPoint);
+        return packPoint(toDisplay ? x + originX : x - originX,
+                toDisplay ? y + originY : y - originY);
+    }
+
+    static long packPoint(float x, float y) {
+        return ((long)Float.floatToRawIntBits(x) << 32)
+                | (Float.floatToRawIntBits(y) & 0xffffffffL);
+    }
+
     /** Group-size overload used by the native GL renderer. */
     public static Object groupSize(Object layer, long timeMs) {
         FrameSnapshot snapshot = frameSnapshot;
@@ -198,6 +266,7 @@ public final class PuppetGroupMeshBridge {
                 // regenerated only when these dimensions change; saved pins are remapped safely.
                 float[] bounds = currentGroupBounds(layer);
                 if (bounds == null || bounds.length < 4) return null;
+                rememberActiveGroupBounds(layer, bounds);
                 if (!ensureGroupMesh(layer, bounds)) return null;
                 float width = Math.abs(bounds[2] - bounds[0]);
                 float height = Math.abs(bounds[3] - bounds[1]);
@@ -324,7 +393,9 @@ public final class PuppetGroupMeshBridge {
     public static boolean ensureGroupMesh(Object group) {
         if (group == null) return false;
         synchronized (group) {
-            return ensureGroupMesh(group, currentGroupBounds(group));
+            float[] bounds = currentGroupBounds(group);
+            rememberActiveGroupBounds(group, bounds);
+            return ensureGroupMesh(group, bounds);
         }
     }
 
@@ -351,6 +422,7 @@ public final class PuppetGroupMeshBridge {
 
             // Bounds are captured from Keyflow's live Group compositor at this composition time.
             if (bounds == null || bounds.length < 4) return false;
+            rememberActiveGroupBounds(group, bounds);
             float width = Math.abs(bounds[2] - bounds[0]);
             float height = Math.abs(bounds[3] - bounds[1]);
             if (!Float.isFinite(width) || !Float.isFinite(height)
@@ -845,6 +917,17 @@ public final class PuppetGroupMeshBridge {
         FrameSnapshot(List<?> layers, Map<?,?> transforms) {
             this.layers = layers;
             this.transforms = transforms;
+        }
+    }
+
+    private static final class GroupOrigin {
+        final String id;
+        final float minX;
+        final float minY;
+        GroupOrigin(String id, float minX, float minY) {
+            this.id = id;
+            this.minX = minX;
+            this.minY = minY;
         }
     }
 
