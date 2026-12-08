@@ -33,6 +33,8 @@ A clean-room Android Newton-compatible port exists under `keyflow-original/newto
 
 Present:
 - `NewtonWorld.cpp` native world and Box2D integration.
+- Composition-wall API: independently selectable top/bottom/left/right static edges with friction, restitution, and one-sided inward-facing collision so bodies may enter from outside.
+- Newton workspace has composition width/height fields, wall toggles, one-sided toggle, friction/bounciness controls, Apply/Clear actions and a visual boundary preview.
 - `NewtonJni.cpp` and `NewtonNative.java` JNI bridge.
 - Host regression tests and Android builds for arm64-v8a and armeabi-v7a.
 - `NewtonPanelActivity` first interactive native solver workspace.
@@ -53,6 +55,10 @@ Incomplete:
 - `WHNQv.B1BE0` enumerates layer inspector sections such as Position, Scale, Rotation, Effects, Puppet and Keyframes; it is not the editor toolbar.
 - `WHNQv.AiWWH8vR` and `WHNQv.v1mQyGQ4` are Compose entry points that still need complete caller/context mapping before patching. Do not infer toolbar status from their names or from generic row helpers.
 - Trace the actual always-visible tool strip's item model, icon resource, click callback and composition context before adding Newton. Reuse `NewtonToolbarClick` only after the real host and register contract are established.
+
+### Composition wall verification
+
+Build #669 passed the native CMake test suite after adding `compositionBoundaryWalls()` coverage for a one-sided bottom wall (blocks exit, allows entry) and a two-sided wall (blocks entry), plus Android ABI compilation, Java/DEX, APK packaging, alignment and v2 signing. The UI exposes all four wall directions; individual side orientations are implemented in native code but only the bottom orientation has explicit directional behavior cases so far. Physical-device workspace interaction remains unverified.
 
 ## Required next steps
 
