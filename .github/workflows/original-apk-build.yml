@@ -721,12 +721,21 @@ jobs:
           start = source.index(signature)
           end = source.index(".end method", start)
           method = source[start:end]
-          marker = "    :cond_3\n\n    const v5, 0x50c92e06"
-          hook = "    :cond_3\n\n    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V\n\n    const v5, 0x50c92e06"
-          if marker not in method and hook not in method:
-              raise SystemExit("Puppet session accepted-layer point changed")
-          if hook not in method:
-              method = method.replace(marker, hook, 1)
+          method_lines = method.splitlines(keepends=True)
+          labels = [i for i, line in enumerate(method_lines) if line.strip() == ":cond_3"]
+          if len(labels) != 1:
+              raise SystemExit("Puppet session accepted-layer label changed")
+          label_index = labels[0]
+          next_index = label_index + 1
+          while next_index < len(method_lines) and not method_lines[next_index].strip():
+              next_index += 1
+          if next_index >= len(method_lines) or method_lines[next_index].strip() != "const v5, 0x50c92e06":
+              raise SystemExit("Puppet session accepted-layer instruction changed")
+          capture_instruction = "    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V"
+          if capture_instruction not in method:
+              method_lines.insert(label_index + 1, chr(10))
+              method_lines.insert(label_index + 2, capture_instruction + chr(10))
+              method = "".join(method_lines)
               source = source[:start] + method + source[end:]
               target.write_text(source, encoding="utf-8")
           verify = target.read_text(encoding="utf-8")
