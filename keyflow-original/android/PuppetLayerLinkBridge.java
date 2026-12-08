@@ -166,9 +166,9 @@ public final class PuppetLayerLinkBridge {
         activeSourceId = sourceId;
         activeSourceName = sourceId;
         try {
-            for (Object layer : PuppetGroupMeshBridge.frameLayers()) {
-                if (sourceId.equals(PuppetGroupMeshBridge.layerId(layer))) {
-                    activeSourceName = PuppetGroupMeshBridge.layerName(layer);
+            for (Object layer : frameLayers()) {
+                if (sourceId.equals(layerId(layer))) {
+                    activeSourceName = layerName(layer);
                     break;
                 }
             }
