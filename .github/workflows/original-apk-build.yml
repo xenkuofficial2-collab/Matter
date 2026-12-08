@@ -1323,6 +1323,34 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
+          # Capture the active per-layer texture/Puppet render inputs too. Static
+          # canvas redraws can enter PO4se without a fresh W1zmcafL frame callback;
+          # Group mesh bounds must still have the real renderer, transform map and layer list.
+          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public final PO4se(LKR2XxHdAY;LlnLSu;Ljava/util/Map;J[FLipa25rR;Ljava/util/List;)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet texture render entry was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if capture_call not in method:
+              if "    .locals 28" not in method:
+                  raise SystemExit("Puppet texture render register layout changed")
+              inject = chr(10).join([
+                  "    move-object/from16 v28, p0",
+                  "    move-object/from16 v29, p8",
+                  "    move-object/from16 v30, p3",
+                  "    move-wide/from16 v31, p4",
+                  "    invoke-static/range {v28 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+              ])
+              method = method.replace("    .locals 28", "    .locals 33" + chr(10) + inject, 1)
+          if method.count(capture_call) != 1:
+              raise SystemExit("Puppet texture render frame capture was not installed exactly once")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
           # Puppet panel reads and pin placement must see the same Group mesh state,
           # including the fallback overlay when the Android runtime rejects a write
           # to Keyflow's final immutable layer field.
