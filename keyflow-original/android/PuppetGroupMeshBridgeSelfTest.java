@@ -56,6 +56,16 @@ public final class PuppetGroupMeshBridgeSelfTest {
         near("valid child maximum X",20f,valid[2]);
         near("valid child maximum Y",30f,valid[3]);
 
+        float[] drawOffsets = PuppetGroupMeshBridge.calculateDrawOffsets(120f, 80f, .5f, .25f, 32);
+        near("Group FBO X origin includes scaled composite minimum", -28f, drawOffsets[0]);
+        near("Group FBO Y origin includes scaled composite minimum", 12f, drawOffsets[1]);
+        float[] negativeOriginOffsets = PuppetGroupMeshBridge.calculateDrawOffsets(-40f, -20f, .5f, .5f, 16);
+        near("negative Group origin moves content into bitmap X", 36f, negativeOriginOffsets[0]);
+        near("negative Group origin moves content into bitmap Y", 26f, negativeOriginOffsets[1]);
+        float[] invalidOffsets = PuppetGroupMeshBridge.calculateDrawOffsets(Float.NaN, 0f, 1f, 1f, 8);
+        near("invalid Group bounds preserve safe bitmap padding", 8f, invalidOffsets[0]);
+        near("invalid Group bounds preserve safe bitmap padding Y", 8f, invalidOffsets[1]);
+
         check("empty Group has no generated bounds",
                 PuppetGroupMeshBridge.computeBounds(new java.util.ArrayList<PuppetGroupMeshBridge.RectLayer>())==null);
         check("null child collection has no bounds",PuppetGroupMeshBridge.computeBounds(null)==null);
