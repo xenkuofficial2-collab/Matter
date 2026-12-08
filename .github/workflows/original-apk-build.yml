@@ -733,6 +733,7 @@ jobs:
           ])
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
+          PY
 
           # Preserve native Puppet state ownership and pin placement; Link state is resolved in renderer.
           python3 - <<'PY'
