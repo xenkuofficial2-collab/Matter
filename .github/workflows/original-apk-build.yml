@@ -667,7 +667,6 @@ jobs:
           # Align Group Puppet off-screen rasterization to the union bounds origin.
           # Children are drawn in composition coordinates; translating by padding alone
           # clips/offsets them whenever the Group does not begin at composition (0, 0).
-          python3 - <<'PY'
           from pathlib import Path
           target = Path("work/keyflaw-decoded/smali/JcUBBk.smali")
           source = target.read_text(encoding="utf-8")
@@ -714,7 +713,6 @@ jobs:
               if item not in body:
                   raise SystemExit("Group composite-origin transform fix missing: " + item)
           print("Group off-screen render origin follows scaled union-bounds minimum: PASS")
-          PY
 
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
