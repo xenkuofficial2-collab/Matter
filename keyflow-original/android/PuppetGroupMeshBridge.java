@@ -48,7 +48,9 @@ public final class PuppetGroupMeshBridge {
         FrameSnapshot next = snapshotFrame(layers, transforms);
         if (next != null) {
             frameSnapshot = next;
-            availableLayers = next.layers;
+            // The renderer may receive a filtered draw list. Keep the full composition
+            // captured by the Puppet session authoritative for the layer picker.
+            if (availableLayers == null) availableLayers = next.layers;
         }
     }
 
