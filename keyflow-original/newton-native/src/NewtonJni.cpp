@@ -136,6 +136,27 @@ Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeAddPolygonFixture(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeAddConcavePolygonFixture(
+    JNIEnv* env, jclass, jlong worldHandle, jlong bodyHandle, jfloatArray vertices,
+    jfloat density, jfloat friction, jfloat restitution, jboolean sensor) {
+    NewtonWorld* world = worldFrom(worldHandle);
+    if (!validWorld(env, world) || !vertices) return JNI_FALSE;
+    const jsize length = env->GetArrayLength(vertices);
+    if (length < 6 || (length & 1) != 0) return JNI_FALSE;
+    jfloat* raw = env->GetFloatArrayElements(vertices, nullptr);
+    if (!raw) return JNI_FALSE;
+    std::vector<Vec2> points;
+    points.reserve(static_cast<std::size_t>(length / 2));
+    for (jsize i = 0; i < length; i += 2) points.push_back({raw[i], raw[i + 1]});
+    env->ReleaseFloatArrayElements(vertices, raw, JNI_ABORT);
+    FixtureDesc desc;
+    desc.density = density; desc.friction = friction; desc.restitution = restitution;
+    desc.sensor = sensor == JNI_TRUE;
+    return world->addConcavePolygonFixture(static_cast<BodyHandle>(bodyHandle), points, desc)
+               ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeAddCircleFixture(
     JNIEnv* env, jclass, jlong worldHandle, jlong bodyHandle, jfloat radius,
     jfloat centerX, jfloat centerY, jfloat density, jfloat friction,

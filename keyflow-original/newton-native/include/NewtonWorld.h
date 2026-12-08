@@ -143,6 +143,9 @@ public:
     bool destroyBody(BodyHandle handle);
     bool addPolygonFixture(BodyHandle body, const std::vector<Vec2>& localVerticesPixels,
                            const FixtureDesc& desc = {});
+    // Triangulates a simple concave contour into convex Box2D fixtures.
+    bool addConcavePolygonFixture(BodyHandle body, const std::vector<Vec2>& localVerticesPixels,
+                                  const FixtureDesc& desc = {});
     bool addCircleFixture(BodyHandle body, float radiusPixels, Vec2 localCenterPixels = {},
                           const FixtureDesc& desc = {});
     bool addEdgeFixture(BodyHandle body, Vec2 firstLocalPixels, Vec2 secondLocalPixels,

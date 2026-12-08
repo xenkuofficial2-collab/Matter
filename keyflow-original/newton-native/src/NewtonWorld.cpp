@@ -1,6 +1,7 @@
 #include "NewtonWorld.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -51,6 +52,23 @@ struct RadialRayHit final : b2RayCastCallback {
         return fraction; // clip to the nearest fixture on this radial ray.
     }
 };
+
+float cross2(const Vec2& a, const Vec2& b, const Vec2& c) {
+    return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+float polygonArea(const std::vector<Vec2>& points) {
+    float twiceArea = 0.0f;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        const Vec2& a = points[i]; const Vec2& b = points[(i + 1) % points.size()];
+        twiceArea += a.x * b.y - b.x * a.y;
+    }
+    return 0.5f * twiceArea;
+}
+bool pointInTriangle(const Vec2& p, const Vec2& a, const Vec2& b, const Vec2& c) {
+    constexpr float epsilon = 1.0e-5f;
+    return cross2(a,b,p) >= -epsilon && cross2(b,c,p) >= -epsilon &&
+           cross2(c,a,p) >= -epsilon;
+}
 
 float overlapArea(const b2AABB& a, const b2AABB& b) {
     const float left = std::max(a.lowerBound.x, b.lowerBound.x);
@@ -299,6 +317,74 @@ bool NewtonWorld::addEdgeFixture(BodyHandle handle, Vec2 firstLocalPixels,
     const auto groupIndex = desc.collisionGroupIndex != 0 ? desc.collisionGroupIndex : record->desc.collisionGroupIndex;
     fixture.filter = makeFilter(group, mask, groupIndex, record->desc.type == BodyType::Dead);
     record->body->CreateFixture(&fixture);
+    record->body->SetAwake(true);
+    return true;
+}
+
+bool NewtonWorld::addConcavePolygonFixture(BodyHandle handle,
+                                           const std::vector<Vec2>& localVerticesPixels,
+                                           const FixtureDesc& desc) {
+    BodyRecord* record = findBody(handle);
+    if (!record || !record->body || localVerticesPixels.size() < 3 ||
+        localVerticesPixels.size() > 4096) return false;
+    std::vector<Vec2> contour;
+    contour.reserve(localVerticesPixels.size());
+    constexpr float duplicateEpsilonSquared = 1.0e-8f;
+    for (const Vec2& point : localVerticesPixels) {
+        if (!std::isfinite(point.x) || !std::isfinite(point.y)) return false;
+        if (!contour.empty()) {
+            const float dx = point.x - contour.back().x, dy = point.y - contour.back().y;
+            if (dx * dx + dy * dy <= duplicateEpsilonSquared) continue;
+        }
+        contour.push_back(point);
+    }
+    if (contour.size() > 2) {
+        const float dx = contour.front().x - contour.back().x;
+        const float dy = contour.front().y - contour.back().y;
+        if (dx * dx + dy * dy <= duplicateEpsilonSquared) contour.pop_back();
+    }
+    if (contour.size() < 3 || std::fabs(polygonArea(contour)) < 1.0e-5f) return false;
+    if (polygonArea(contour) < 0.0f) std::reverse(contour.begin(), contour.end());
+
+    std::vector<std::size_t> remaining(contour.size());
+    for (std::size_t i = 0; i < remaining.size(); ++i) remaining[i] = i;
+    std::vector<std::array<std::size_t, 3>> triangles;
+    triangles.reserve(contour.size() - 2);
+    std::size_t guard = 0;
+    while (remaining.size() > 3 && guard++ < contour.size() * contour.size()) {
+        bool clipped = false;
+        for (std::size_t i = 0; i < remaining.size(); ++i) {
+            const std::size_t previous = remaining[(i + remaining.size() - 1) % remaining.size()];
+            const std::size_t current = remaining[i], next = remaining[(i + 1) % remaining.size()];
+            const Vec2& a = contour[previous]; const Vec2& b = contour[current];
+            const Vec2& c = contour[next];
+            if (cross2(a,b,c) <= 1.0e-5f) continue;
+            bool containsVertex = false;
+            for (std::size_t candidate : remaining) {
+                if (candidate == previous || candidate == current || candidate == next) continue;
+                if (pointInTriangle(contour[candidate],a,b,c)) { containsVertex = true; break; }
+            }
+            if (containsVertex) continue;
+            triangles.push_back({previous,current,next});
+            remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(i));
+            clipped = true; break;
+        }
+        if (!clipped) return false;
+    }
+    if (remaining.size() != 3) return false;
+    triangles.push_back({remaining[0],remaining[1],remaining[2]});
+
+    std::vector<b2Fixture*> created;
+    created.reserve(triangles.size());
+    for (const auto& tri : triangles) {
+        const std::vector<Vec2> piece{contour[tri[0]],contour[tri[1]],contour[tri[2]]};
+        if (!addPolygonFixture(handle,piece,desc)) {
+            for (b2Fixture* fixture : created) record->body->DestroyFixture(fixture);
+            return false;
+        }
+        created.push_back(record->body->GetFixtureList());
+    }
+    record->body->ResetMassData();
     record->body->SetAwake(true);
     return true;
 }

@@ -64,6 +64,29 @@ void gravityAndStaticBody() {
     const auto contacts = world.drainContactEvents();
     require(!contacts.empty(), "begin/end contact events are captured");
 }
+void concaveContourTriangulation() {
+    SolverSettings settings; settings.gravityMetersPerSecond = {0.0f,-9.81f};
+    NewtonWorld world(settings);
+    BodyDesc outlineDesc; outlineDesc.type = BodyType::Static;
+    const BodyHandle outline = world.createBody(outlineDesc);
+    require(outline != 0, "concave outline body is created");
+    const std::vector<Vec2> lShape{{0,0},{200,0},{200,50},{50,50},{50,200},{0,200}};
+    require(world.addConcavePolygonFixture(outline,lShape),
+            "simple concave L contour triangulates into convex fixtures");
+    BodyDesc ballDesc; ballDesc.positionPixels = {150,300};
+    const BodyHandle ball = world.createBody(ballDesc);
+    require(ball != 0 && world.addCircleFixture(ball,10), "concave contour test ball is created");
+    for (int i=0;i<240;++i) require(world.step(1.0f/60.0f),"concave contour frame steps");
+    const auto state = world.bodyState(ball);
+    require(state.has_value(),"concave contour test body state is readable");
+    require(state->positionPixels.y > 35.0f && state->positionPixels.y < 100.0f,
+            "concave notch remains empty instead of becoming a convex-hull wall");
+    const BodyHandle invalid = world.createBody(outlineDesc);
+    const std::vector<Vec2> bowtie{{0,0},{100,100},{0,100},{100,0}};
+    require(!world.addConcavePolygonFixture(invalid,bowtie),
+            "self-intersecting contours are rejected rather than silently mis-shaped");
+}
+
 void jointConstraint() {
     SolverSettings settings;
     settings.gravityMetersPerSecond = {0.0f, 0.0f};
@@ -143,6 +166,7 @@ void blobAndFiltering() {
 
 int main() {
     gravityAndStaticBody();
+    concaveContourTriangulation();
     jointConstraint();
     aEmaticAndDormant();
     blobAndFiltering();

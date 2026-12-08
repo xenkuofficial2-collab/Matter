@@ -70,6 +70,19 @@ public final class NewtonNative implements AutoCloseable {
                 density, friction, restitution, sensor);
     }
 
+    /** Adds a simple concave contour by triangulating it into convex fixtures. */
+    public synchronized boolean addConcavePolygon(long body, float[] localVerticesPixels,
+                                                   float density, float friction,
+                                                   float restitution, boolean sensor) {
+        requireOpen();
+        if (localVerticesPixels == null || localVerticesPixels.length < 6 ||
+                (localVerticesPixels.length & 1) != 0) {
+            throw new IllegalArgumentException("Contour vertices must be x/y pairs");
+        }
+        return nativeAddConcavePolygonFixture(worldHandle, body, localVerticesPixels,
+                density, friction, restitution, sensor);
+    }
+
     public synchronized boolean addCircle(long body, float radiusPixels,
                                            float centerX, float centerY,
                                            float density, float friction,
@@ -228,6 +241,8 @@ public final class NewtonNative implements AutoCloseable {
             int collisionGroup, int collidesWithMask, int collisionGroupIndex);
     private static native boolean nativeAddPolygonFixture(long world, long body, float[] vertices,
             float density, float friction, float restitution, boolean sensor);
+    private static native boolean nativeAddConcavePolygonFixture(long world, long body,
+            float[] vertices, float density, float friction, float restitution, boolean sensor);
     private static native boolean nativeAddCircleFixture(long world, long body, float radius,
             float centerX, float centerY, float density, float friction,
             float restitution, boolean sensor);
