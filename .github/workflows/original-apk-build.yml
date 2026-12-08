@@ -565,7 +565,6 @@ jobs:
           # renderer. That left the generated Group mesh attached to the Group while
           # only an individual child/photo supplied the raster content. Render each
           # ordered child through this same renderer invocation and active target.
-          python3 - <<'PY'
           from pathlib import Path
           target = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
           source = target.read_text(encoding="utf-8")
@@ -654,7 +653,6 @@ jobs:
           if "    .locals 74" not in body:
               raise SystemExit("Group recursive renderer scratch registers missing")
           print("Group Puppet composite raster rendering with nested Group guard: PASS")
-          PY
 
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
