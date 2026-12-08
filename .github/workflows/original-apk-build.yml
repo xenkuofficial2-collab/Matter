@@ -505,18 +505,8 @@ jobs:
           a = check.index(gate_sig)
           b = check.index(".end method", a)
           body = check[a:b]
-          required = [
-              "    const/16 v3, 0xc",
-              "    if-ne v2, v3, :puppet_group_eligibility_native",
-              "    invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
-              "    move-result v0",
-              "    return v0",
-              "    :puppet_group_eligibility_native",
-              native_switch,
-          ]
-          for instruction in required:
-              if body.count(instruction) != 1:
-                  raise SystemExit("Group Puppet native mesh route missing or duplicated: " + instruction)
+          if body.count(group_route) != 1:
+              raise SystemExit("Group Puppet native mesh route missing or duplicated")
           if "if-eq v2, v3, :pswitch_0" in body:
               raise SystemExit("Group Puppet still routes into image-specific :pswitch_0")
           print("Group Puppet routes through its own composite mesh eligibility: PASS")
