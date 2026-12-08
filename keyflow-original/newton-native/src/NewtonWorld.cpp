@@ -314,12 +314,25 @@ bool NewtonWorld::addCircleFixture(BodyHandle handle, float radiusPixels, Vec2 l
 }
 
 bool NewtonWorld::addEdgeFixture(BodyHandle handle, Vec2 firstLocalPixels,
-                                 Vec2 secondLocalPixels, const FixtureDesc& desc) {
+                                 Vec2 secondLocalPixels, const FixtureDesc& desc,
+                                 bool oneSided) {
     BodyRecord* record = findBody(handle);
-    if (!record || !record->body) return false;
+    if (!record || !record->body ||
+        !std::isfinite(firstLocalPixels.x) || !std::isfinite(firstLocalPixels.y) ||
+        !std::isfinite(secondLocalPixels.x) || !std::isfinite(secondLocalPixels.y))
+        return false;
+    const b2Vec2 v1 = toWorld(firstLocalPixels, settings_.pixelsPerMeter);
+    const b2Vec2 v2 = toWorld(secondLocalPixels, settings_.pixelsPerMeter);
+    if ((v2 - v1).LengthSquared() < 1.0e-8f) return false;
     b2EdgeShape shape;
-    shape.SetTwoSided(toWorld(firstLocalPixels, settings_.pixelsPerMeter),
-                      toWorld(secondLocalPixels, settings_.pixelsPerMeter));
+    if (oneSided) {
+        // Box2D's front face is on the right when looking from v1 to v2.
+        // Extend the straight wall to provide valid ghost vertices at both ends.
+        const b2Vec2 edge = v2 - v1;
+        shape.SetOneSided(v1 - edge, v1, v2, v2 + edge);
+    } else {
+        shape.SetTwoSided(v1, v2);
+    }
     b2FixtureDef fixture;
     fixture.shape = &shape;
     fixture.density = 0.0f;
@@ -335,6 +348,43 @@ bool NewtonWorld::addEdgeFixture(BodyHandle handle, Vec2 firstLocalPixels,
     record->body->CreateFixture(&fixture);
     record->body->SetAwake(true);
     return true;
+}
+
+BodyHandle NewtonWorld::createBoundaryWalls(float widthPixels, float heightPixels,
+                                      bool left, bool top, bool right, bool bottom,
+                                      bool oneSided, float friction, float restitution) {
+    if (!std::isfinite(widthPixels) || !std::isfinite(heightPixels) ||
+        widthPixels < 1.0f || heightPixels < 1.0f ||
+        (!left && !top && !right && !bottom)) return 0;
+
+    BodyDesc bodyDesc;
+    bodyDesc.type = BodyType::Static;
+    bodyDesc.positionPixels = {0.0f, 0.0f};
+    bodyDesc.density = 0.0f;
+    const BodyHandle handle = createBody(bodyDesc);
+    if (handle == 0) return 0;
+
+    FixtureDesc fixture;
+    fixture.density = 0.0f;
+    fixture.friction = clampFinite(friction, 0.0f, 10.0f, 0.3f);
+    fixture.restitution = clampFinite(restitution, 0.0f, 1.0f, 0.0f);
+
+    // Each segment is oriented so its right-hand normal points into the comp.
+    // This makes one-sided walls block bodies leaving the comp but permit entry.
+    bool ok = true;
+    if (bottom) ok = addEdgeFixture(handle, {widthPixels, 0.0f}, {0.0f, 0.0f},
+                                    fixture, oneSided);
+    if (ok && right) ok = addEdgeFixture(handle, {widthPixels, heightPixels},
+                                         {widthPixels, 0.0f}, fixture, oneSided);
+    if (ok && top) ok = addEdgeFixture(handle, {0.0f, heightPixels},
+                                       {widthPixels, heightPixels}, fixture, oneSided);
+    if (ok && left) ok = addEdgeFixture(handle, {0.0f, 0.0f},
+                                        {0.0f, heightPixels}, fixture, oneSided);
+    if (!ok) {
+        destroyBody(handle);
+        return 0;
+    }
+    return handle;
 }
 
 bool NewtonWorld::addConcavePolygonFixture(BodyHandle handle,
