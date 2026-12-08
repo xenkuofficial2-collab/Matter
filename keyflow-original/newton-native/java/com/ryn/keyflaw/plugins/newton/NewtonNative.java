@@ -57,6 +57,20 @@ public final class NewtonNative implements AutoCloseable {
                 collidesWithMask, collisionGroupIndex);
     }
 
+    /**
+     * Creates a static composition-boundary wall body. One-sided walls face inward:
+     * bodies can enter the composition from outside, but cannot leave through the wall.
+     */
+    public synchronized long createBoundaryWalls(float widthPixels, float heightPixels,
+                                                   boolean left, boolean top,
+                                                   boolean right, boolean bottom,
+                                                   boolean oneSided, float friction,
+                                                   float restitution) {
+        requireOpen();
+        return nativeCreateBoundaryWalls(worldHandle, widthPixels, heightPixels,
+                left, top, right, bottom, oneSided, friction, restitution);
+    }
+
     /** Each polygon is one convex piece, with local x/y pixel pairs in CCW order. */
     public synchronized boolean addPolygon(long body, float[] localVerticesPixels,
                                             float density, float friction,
@@ -233,6 +247,10 @@ public final class NewtonNative implements AutoCloseable {
 
     private static native long nativeCreateWorld(float gravityX, float gravityY,
             float pixelsPerMeter, float timeDivider, float collisionTolerance, int substeps);
+    private static native long nativeCreateBoundaryWalls(long world, float width, float height,
+            boolean left, boolean top, boolean right, boolean bottom, boolean oneSided,
+            float friction, float restitution);
+
     private static native void nativeDestroyWorld(long world);
     private static native long nativeCreateBody(long world, int type, float x, float y,
             float angle, float density, float friction, float restitution,
