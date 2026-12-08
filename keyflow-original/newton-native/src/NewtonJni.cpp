@@ -112,6 +112,26 @@ Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeCreateBody(
     return 0;
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeCreateBoundaryWalls(
+    JNIEnv* env, jclass, jlong worldHandle, jfloat width, jfloat height,
+    jboolean left, jboolean top, jboolean right, jboolean bottom,
+    jboolean oneSided, jfloat friction, jfloat restitution) {
+    NewtonWorld* world = worldFrom(worldHandle);
+    if (!validWorld(env, world)) return 0;
+    try {
+        return static_cast<jlong>(world->createBoundaryWalls(
+            width, height,
+            left == JNI_TRUE, top == JNI_TRUE, right == JNI_TRUE, bottom == JNI_TRUE,
+            oneSided == JNI_TRUE, friction, restitution));
+    } catch (const std::exception& error) {
+        throwIllegalState(env, error.what());
+    } catch (...) {
+        throwIllegalState(env, "Unknown error while creating Newton composition walls");
+    }
+    return 0;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_ryn_keyflaw_plugins_newton_NewtonNative_nativeAddPolygonFixture(
     JNIEnv* env, jclass, jlong worldHandle, jlong bodyHandle, jfloatArray vertices,
