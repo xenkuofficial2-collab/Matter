@@ -39,3 +39,8 @@ Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Linked 
 ## Latest Group Puppet correction
 
 The recovered GL layer renderer now has a Group raster path that renders ordered child layers into the same off-screen Puppet target, including nested Groups with recursion protection. CI and real overlapping-layer behavior must pass before this is considered complete.
+
+
+## Whole-layer Puppet Link (in progress)
+
+A native layer picker and persistent source-to-target link store have been added inside the existing Puppet inspector. Linked targets are routed through the source's composite Puppet mesh and Sway render. CI and on-device behavior are pending; this is not yet considered complete.

@@ -163,10 +163,12 @@ jobs:
               android + "screenOrientation": "unspecified",
           }
           newton_activity = "com.ryn.keyflaw.plugins.newton.NewtonPanelActivity"
-          if newton_activity not in existing_classes:
-              attributes = dict(activity_defaults)
-              attributes[android + "name"] = newton_activity
-              ET.SubElement(app, "activity", attributes)
+          puppet_link_activity = "com.ryn.keyflaw.plugins.PuppetLayerLinkActivity"
+          for activity_name in (newton_activity, puppet_link_activity):
+              if activity_name not in existing_classes:
+                  attributes = dict(activity_defaults)
+                  attributes[android + "name"] = activity_name
+                  ET.SubElement(app, "activity", attributes)
 
           ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
           parsed = ET.parse(p).getroot()
@@ -393,8 +395,8 @@ jobs:
           if gs.count(size_call) != 1:
               raise SystemExit("Puppet source-size call changed; refusing an unsafe Group mesh patch")
           size_hook = chr(10).join([
-              "    iget-object v6, v1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
-              "    instance-of v6, v6, LCWUidU;",
+              "    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z",
+              "    move-result v6",
               "    if-eqz v6, :puppet_group_size_native",
               "    invoke-static {v1, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;Ljava/util/List;J)Ljava/lang/Object;",
               "    move-result-object v0",
@@ -537,8 +539,8 @@ jobs:
               if result_idx >= len(size_lines) or size_lines[result_idx].strip() != "move-result-object v6":
                   raise SystemExit("Keyflow GL size result register changed")
               size_hook = chr(10).join([
-                  "    iget-object v6, v0, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;",
-                  "    instance-of v6, v6, LCWUidU;",
+                  "    invoke-static {v0}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z",
+                  "    move-result v6",
                   "    if-eqz v6, :keyflow_group_native_size",
                   "    move-wide/from16 v1, p8",
                   "    invoke-static/range {v0 .. v2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;",
@@ -598,13 +600,15 @@ jobs:
               if [item[1] for item in found] != expected:
                   raise SystemExit("Original Group skip sequence changed; refusing patch")
               replacement = """    :cond_22
-              instance-of v1, v5, LCWUidU;
+              move-object/from16 v1, p2
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z
+              move-result v1
               if-eqz v1, :cond_23
 
               move-object/from16 v1, p2
               invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z
               move-result v69
-              if-eqz v69, :goto_39
+              if-eqz v69, :cond_23
 
               move-object/from16 v1, p2
               invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;
@@ -699,6 +703,13 @@ jobs:
               ])
               inspector_lines[switch_idx:switch_idx+1] = [group_gate]
               ins = "".join(inspector_lines)
+          # Remember the active layer for the existing Puppet inspector's Link layer action.
+          if "PuppetLayerLinkBridge;->captureTarget" not in ins:
+              capture = "    move-object v5, p1"
+              if ins.count(capture) != 1:
+                  raise SystemExit("Puppet inspector active-layer capture point changed")
+              ins = ins.replace(capture, capture + chr(10) +
+                  "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V", 1)
           inspector.write_text(ins, encoding="utf-8")
 
 
@@ -837,6 +848,8 @@ jobs:
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
+            keyflow-original/android/PuppetLayerLinkBridge.java \
+            keyflow-original/android/PuppetLayerLinkActivity.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonPanelLauncher.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonEditorBridge.java \
@@ -850,12 +863,61 @@ jobs:
           strings dist/classes5.dex | grep -F 'NewtonEditorBridge'
           strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
-          echo "Newton JNI facade, interactive workspace and Group Puppet bridge DEX: PASS"
+          strings dist/classes5.dex | grep -F 'PuppetLayerLinkBridge'
+          strings dist/classes5.dex | grep -F 'PuppetLayerLinkActivity'
+          echo "Newton JNI facade, Group Puppet renderer and whole-layer Puppet Link DEX: PASS"
 
           # Install the Compose click callback into the recovered editor DEX.
           mkdir -p work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton
           cp keyflow-original/newton-native/smali/NewtonToolbarClick.smali \
             work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton/NewtonToolbarClick.smali
+          cp keyflow-original/android/PuppetLayerLinkClick.smali \
+            work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/PuppetLayerLinkClick.smali
+
+          # Add the whole-layer Link action inside Keyflow's existing Puppet inspector.
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/rKVRNJNi.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static final td5dR1AD(LVRrRBEDz;LoNNW4;ZLpMq06i;LAkmZSXMh;LAkmZSXMh;Ly2ZsNFm;I)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Existing Puppet inspector content method changed")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          marker = "    invoke-static {v15, v2, v0, v10, v4}, LrKVRNJNi;->q78GyKy(LVRrRBEDz;LoNNW4;LpMq06i;Ly2ZsNFm;I)V"
+          if method.count(marker) != 1:
+              raise SystemExit("Puppet Sway controls insertion point changed")
+          if "PuppetLayerLinkClick;-><init>()V" not in method:
+              if "    .locals 28" not in method:
+                  raise SystemExit("Puppet inspector local register layout changed")
+              method = method.replace("    .locals 28", "    .locals 36", 1)
+              row = chr(10).join([
+                  marker,
+                  "    const-string v28, \\"Link layer\\"",
+                  "    const/4 v29, 0x0",
+                  "    const/4 v30, 0x0",
+                  "    const/4 v31, 0x0",
+                  "    new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                  "    invoke-direct/range {v32 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
+                  "    move-object/from16 v33, v10",
+                  "    const/16 v34, 0x6",
+                  "    const/4 v35, 0x0",
+                  "    invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+              ])
+              method = method.replace(marker, row, 1)
+              source = source[:start] + method + source[end:]
+              target.write_text(source, encoding="utf-8")
+          check = target.read_text(encoding="utf-8")
+          a = check.index(signature)
+          b = check.index(".end method", a)
+          body = check[a:b]
+          for required in ("Link layer", "PuppetLayerLinkClick;-><init>()V",
+                           "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
+              if required not in body:
+                  raise SystemExit("Existing Puppet Link setting missing: " + required)
+          print("Whole-layer Link setting inserted into existing Puppet inspector: PASS")
+          PY
 
           # Add a Plugins tool cell to the shared editor strip, before its layer-type branches.
           python3 - <<'PY'

@@ -26,6 +26,12 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 
 ## Latest incremental progress — 2026-12-08
 
+### Whole-layer Puppet Link — UI and storage added, integration pending
+- Added a native layer picker launched by a new **Link layer** row inside the existing Puppet inspector.
+- Link relationships persist as target-layer → Puppet-source-layer mappings, reject self-links and prevent ancestor cycles.
+- The renderer bridge now resolves linked source layers as a composite child list and creates a composite-sized mesh while preserving/remapping source pins. The intended result is that linked artwork shares the source's Puppet mesh and Sway/bounce while keeping independent composition transforms.
+- **Verification boundary:** APK wiring and runtime behavior are not yet verified. Do not call Link usable until CI passes and linked artwork deforms together inside Keyflow.
+
 ### Group composite raster correction — implementation added, CI pending
 - Root cause: the recovered off-screen GL layer renderer explicitly skipped `CWUidU` Group sources. The Group's generated Puppet mesh therefore existed, but the rendered source texture was not the flattened contents of the Group.
 - The build patch now recursively renders the Group's ordered child layers into the same active off-screen target. Nested Groups are supported with a per-thread recursion guard and a depth limit.
@@ -40,7 +46,7 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 
 ### Remaining implementation
 1. Build and verify the Group composite raster correction on the real overlapping-layer Puppet workflow, including nested Groups and mesh creation failures.
-2. Add whole-layer Puppet Link inside the existing Puppet tool, including deformation/bounce modes and preserved local offsets.
+2. Build and verify the whole-layer Puppet Link setting, including persistent target selection, composite deformation/Sway and preserved local offsets.
 3. Connect Newton's native runtime to real Keyflow layer contours, timeline/property controls, preview and export; then add it to the existing native Plugins toolbar section.
 4. Run CI/APK, emulator and physical-device verification separately.
 

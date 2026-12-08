@@ -52,6 +52,25 @@ public final class PuppetGroupMeshBridge {
                 new java.util.HashMap<Object,Object>(transforms));
     }
 
+    /** Current composition layer snapshot for the native Puppet Link selector. */
+    public static List<?> frameLayers() {
+        FrameSnapshot snapshot = frameSnapshot;
+        return snapshot == null ? Collections.emptyList() : snapshot.layers;
+    }
+
+    public static String layerId(Object layer) {
+        try { return stringField(layer, "fzZ6OQ2f"); }
+        catch (Throwable ignored) { return null; }
+    }
+
+    public static String layerName(Object layer) {
+        try {
+            String name = stringField(layer, "v1mQyGQ4");
+            String id = stringField(layer, "fzZ6OQ2f");
+            return name == null || name.trim().isEmpty() ? (id == null ? "Layer" : id) : name;
+        } catch (Throwable ignored) { return "Layer"; }
+    }
+
     /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible. */
     public static boolean isEligible(Object layer) {
         return ensureGroupMesh(layer);
@@ -97,10 +116,24 @@ public final class PuppetGroupMeshBridge {
         FrameSnapshot snapshot = frameSnapshot;
         if (snapshot == null || snapshot.layers == null) return Collections.emptyList();
         try {
-            Object source = field(group, "JRlVn4f");
-            Object refs = field(source, "fzZ6OQ2f");
-            if (!(refs instanceof List)) return Collections.emptyList();
-            return resolveGroupChildren((List<?>) refs, snapshot.layers);
+            List<String> refs = new ArrayList<String>();
+            if (PuppetLayerLinkBridge.isGroupSource(group)) {
+                Object source = field(group, "JRlVn4f");
+                Object childRefs = field(source, "fzZ6OQ2f");
+                if (!(childRefs instanceof List)) return Collections.emptyList();
+                for (Object childRef : (List<?>) childRefs) {
+                    String childId = childRef instanceof String ? (String) childRef
+                            : stringField(childRef, "fzZ6OQ2f");
+                    if (childId != null && !childId.isEmpty()) refs.add(childId);
+                }
+            } else if (PuppetLayerLinkBridge.isCompositeSource(group)) {
+                String sourceId = stringField(group, "fzZ6OQ2f");
+                if (sourceId != null && !sourceId.isEmpty()) refs.add(sourceId);
+                refs.addAll(PuppetLayerLinkBridge.linkedTargetIds(sourceId));
+            } else {
+                return Collections.emptyList();
+            }
+            return resolveGroupChildren(refs, snapshot.layers);
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
@@ -170,7 +203,9 @@ public final class PuppetGroupMeshBridge {
         String oldPath = null;
         try {
             Object source = field(group, "JRlVn4f");
-            if (source == null || !"CWUidU".equals(source.getClass().getSimpleName())) return false;
+            boolean groupSource = source != null
+                    && "CWUidU".equals(source.getClass().getSimpleName());
+            if (!groupSource && !PuppetLayerLinkBridge.isCompositeSource(group)) return false;
             String id = stringField(group, "fzZ6OQ2f");
             if (id == null || id.trim().isEmpty()) return false;
 
@@ -190,7 +225,8 @@ public final class PuppetGroupMeshBridge {
             if (!Float.isFinite(width) || !Float.isFinite(height)
                     || width < MIN_SIZE || height < MIN_SIZE) return false;
 
-            String generatedPrefix = "puppetmesh_group_" + stableId(id) + "_";
+            String generatedPrefix = (groupSource ? "puppetmesh_group_" : "puppetmesh_link_")
+                    + stableId(id) + "_";
             File privateFilesDir = appFilesDir();
             File oldFile = oldPath == null ? null : new File(oldPath);
             // A filename prefix alone is not proof of ownership. Only files directly
@@ -208,8 +244,11 @@ public final class PuppetGroupMeshBridge {
                 return true;
             }
 
-            // Never replace an imported or hand-authored mesh that this bridge did not create.
-            if (oldPath != null && !oldPath.trim().isEmpty() && !oldGenerated) return false;
+            // A linked source can already have a user-created Puppet mesh. Keep that
+            // original file intact, but permit a composite grid when the source mesh is
+            // valid so its saved pins can be remapped into the combined layer bounds.
+            if (oldPath != null && !oldPath.trim().isEmpty() && !oldGenerated
+                    && !nativeMeshValid(oldPath)) return false;
 
             // Puppet pins store their attachment positions in mesh-local pixel coordinates.
             // When a generated rectangular mesh changes bounds, scale those coordinates
@@ -217,7 +256,6 @@ public final class PuppetGroupMeshBridge {
             List<?> oldPins = listField(state, "CndAFIXdM");
             List<?> nextPins = oldPins;
             if (!oldPins.isEmpty()) {
-                if (!oldGenerated) return false;
                 float[] oldDimensions = nativeMeshDimensions(oldPath);
                 if (oldDimensions == null) return false;
                 nextPins = remapPins(oldPins, oldDimensions[0], oldDimensions[1], width, height);
@@ -291,35 +329,15 @@ public final class PuppetGroupMeshBridge {
         Map<?,?> transforms = snapshot == null ? null : snapshot.transforms;
         if (renderer == null || all == null || transforms == null) return null;
         try {
-            Object groupSource = field(group, "JRlVn4f");
-            Object childRefsValue = field(groupSource, "fzZ6OQ2f");
-            if (!(childRefsValue instanceof List)) return null;
-
-            // CWUidU stores the Group's child layer IDs in order. Resolve those IDs
-            // against the live composition snapshot instead of treating Group
-            // membership as a parentId field.
-            Map<String,Object> byId = new java.util.HashMap<String,Object>();
-            for (Object layer : all) {
-                if (layer == null) continue;
-                String childId = stringField(layer, "fzZ6OQ2f");
-                if (childId != null && !childId.isEmpty()) byId.put(childId, layer);
-            }
-            List<Object> children = new ArrayList<Object>();
-            java.util.HashSet<String> seen = new java.util.HashSet<String>();
-            for (Object childRef : (List<?>)childRefsValue) {
-                String childId = childRef instanceof String ? (String)childRef
-                        : stringField(childRef, "fzZ6OQ2f");
-                if (childId == null || !seen.add(childId)) continue;
-                Object child = childRef instanceof String ? byId.get(childId) : childRef;
-                if (child != null) children.add(child);
-            }
-            if (children.isEmpty()) return null;
+            List<?> children = groupChildren(group);
+            if (children == null || children.isEmpty()) return null;
             Class<?> rendererType = Class.forName("sDnRi");
             Method boundsMethod = rendererType.getMethod("eUCyQ", rendererType,
                     List.class, Map.class, List.class, Map.class);
             Object nativeEmptyMap = Class.forName("LlvmIZX").getField("KUafst").get(null);
             Object result = boundsMethod.invoke(null, renderer, children, transforms, all, nativeEmptyMap);
-            return result instanceof float[] && ((float[])result).length >= 4 ? (float[])result : null;
+            return result instanceof float[] && ((float[]) result).length >= 4
+                    ? (float[]) result : null;
         } catch (Throwable ignored) {
             return null;
         }
