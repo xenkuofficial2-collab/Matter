@@ -21,6 +21,9 @@ public final class PuppetGroupMeshBridge {
     // otherwise GC can clear the only references between preview rendering and a
     // user's Puppet pin gesture.
     private static volatile FrameSnapshot frameSnapshot;
+    // The Puppet inspector receives the complete composition list even when the
+    // animation renderer is currently evaluating only a filtered subset.
+    private static volatile List<?> availableLayers;
 
     private static volatile boolean warned;
     private static final Map<String, MeshCacheEntry> MESH_CACHE =
@@ -42,7 +45,18 @@ public final class PuppetGroupMeshBridge {
     public static void captureFrame(Object renderer, List layers, Map transforms, long timeMs) {
         if (renderer == null || layers == null || transforms == null) return;
         rendererRef = new WeakReference<Object>(renderer);
-        frameSnapshot = snapshotFrame(layers, transforms);
+        FrameSnapshot next = snapshotFrame(layers, transforms);
+        if (next != null) {
+            frameSnapshot = next;
+            availableLayers = next.layers;
+        }
+    }
+
+    /** Capture the full editor composition for Puppet Link and Group membership. */
+    @SuppressWarnings("rawtypes")
+    public static void captureLayers(List layers) {
+        if (layers == null) return;
+        availableLayers = Collections.unmodifiableList(new ArrayList<Object>(layers));
     }
 
     /** Copy only the collection containers; Keyflow layer and transform values remain shared. */
@@ -54,6 +68,8 @@ public final class PuppetGroupMeshBridge {
 
     /** Current composition layer snapshot for the native Puppet Link selector. */
     public static List<?> frameLayers() {
+        List<?> current = availableLayers;
+        if (current != null) return current;
         FrameSnapshot snapshot = frameSnapshot;
         return snapshot == null ? Collections.emptyList() : snapshot.layers;
     }
@@ -122,7 +138,9 @@ public final class PuppetGroupMeshBridge {
 
     /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible. */
     public static boolean isEligible(Object layer) {
-        return ensureGroupMesh(layer);
+        // Tool visibility must not depend on a render-frame bounds cache. Mesh
+        // creation is retried on the first pin gesture and on the Group render path.
+        return layer != null && PuppetLayerLinkBridge.isGroupSource(layer);
     }
 
     /** Group-size overload used by the native GL renderer. */
@@ -134,6 +152,9 @@ public final class PuppetGroupMeshBridge {
     /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
     public static Object groupSize(Object layer, List<?> rootLayers, long timeMs) {
         if (layer == null) return null;
+        // This overload is called by the native Group renderer with the live root
+        // layer collection. Keep it as the complete membership source for the mesh.
+        if (rootLayers != null) captureLayers(rootLayers);
         synchronized (layer) {
             try {
                 // Recheck once per render using the live composition bounds. The mesh is
@@ -162,19 +183,18 @@ public final class PuppetGroupMeshBridge {
      */
     public static List<?> groupChildren(Object group) {
         if (group == null) return Collections.emptyList();
-        FrameSnapshot snapshot = frameSnapshot;
-        if (snapshot == null || snapshot.layers == null) return Collections.emptyList();
+        List<?> allLayers = frameLayers();
+        if (allLayers == null || allLayers.isEmpty()) return Collections.emptyList();
         try {
-            List<String> refs = new ArrayList<String>();
+            // Keep actual layer objects intact. The old code converted every child
+            // object to its ID and then looked it up only in the renderer's filtered
+            // frame list, which silently dropped valid Group children.
+            List<Object> refs = new ArrayList<Object>();
             if (PuppetLayerLinkBridge.isGroupSource(group)) {
                 Object source = field(group, "JRlVn4f");
                 Object childRefs = field(source, "fzZ6OQ2f");
                 if (!(childRefs instanceof List)) return Collections.emptyList();
-                for (Object childRef : (List<?>) childRefs) {
-                    String childId = childRef instanceof String ? (String) childRef
-                            : stringField(childRef, "fzZ6OQ2f");
-                    if (childId != null && !childId.isEmpty()) refs.add(childId);
-                }
+                refs.addAll((List<?>) childRefs);
             } else if (PuppetLayerLinkBridge.isCompositeSource(group)) {
                 String sourceId = stringField(group, "fzZ6OQ2f");
                 if (sourceId != null && !sourceId.isEmpty()) refs.add(sourceId);
@@ -182,7 +202,7 @@ public final class PuppetGroupMeshBridge {
             } else {
                 return Collections.emptyList();
             }
-            return resolveGroupChildren(refs, snapshot.layers);
+            return resolveGroupChildren(refs, allLayers);
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
@@ -374,9 +394,9 @@ public final class PuppetGroupMeshBridge {
     private static float[] currentGroupBounds(Object group) {
         Object renderer = rendererRef.get();
         FrameSnapshot snapshot = frameSnapshot;
-        List<?> all = snapshot == null ? null : snapshot.layers;
+        List<?> all = frameLayers();
         Map<?,?> transforms = snapshot == null ? null : snapshot.transforms;
-        if (renderer == null || all == null || transforms == null) return null;
+        if (renderer == null || all == null || all.isEmpty() || transforms == null) return null;
         try {
             List<?> children = groupChildren(group);
             if (children == null || children.isEmpty()) return null;
