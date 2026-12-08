@@ -688,10 +688,10 @@ jobs:
                   "    move/from16 v27, p6",
                   "    invoke-static/range {v24 .. v27}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
                   "    move-result-object v24",
-                  "    const/4 v0, 0x0",
-                  "    aget v0, v24, v0",
-                  "    const/4 v0, 0x1",
-                  "    aget v3, v24, v0",
+                  "    const/16 v25, 0x0",
+                  "    aget v0, v24, v25",
+                  "    const/16 v25, 0x1",
+                  "    aget v3, v24, v25",
                   "    invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
               ])
               method = method.replace(marker, offset_block, 1)
@@ -706,7 +706,7 @@ jobs:
               "PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
               "invoke-static/range {v24 .. v27}",
               "aget v0, v24, v0",
-              "aget v3, v24, v0",
+              "aget v3, v24, v25",
               "invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
           ]
           for item in required:
