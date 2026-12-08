@@ -631,9 +631,7 @@ jobs:
 
               :keyflow_group_render_end
               invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V
-              goto/16 :goto_39
-
-              :cond_23"""
+              goto/16 :goto_39"""
               first, last = found[0][0], found[-1][0]
               lines[first:last+1] = [replacement]
               method = "".join(lines)
