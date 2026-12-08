@@ -611,15 +611,15 @@ jobs:
               move-result-object v70
               if-eqz v70, :keyflow_group_render_end
 
-              invoke-interface {v70}, Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;
+              invoke-interface/range {v70 .. v70}, Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;
               move-result-object v71
 
               :keyflow_group_render_loop
-              invoke-interface {v71}, Ljava/util/Iterator;->hasNext()Z
+              invoke-interface/range {v71 .. v71}, Ljava/util/Iterator;->hasNext()Z
               move-result v69
               if-eqz v69, :keyflow_group_render_end
 
-              invoke-interface {v71}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+              invoke-interface/range {v71 .. v71}, Ljava/util/Iterator;->next()Ljava/lang/Object;
               move-result-object v72
               check-cast v72, LKR2XxHdAY;
 
