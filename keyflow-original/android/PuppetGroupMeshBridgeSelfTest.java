@@ -208,6 +208,10 @@ public final class PuppetGroupMeshBridgeSelfTest {
         PuppetGroupMeshBridge.captureLayers(pickerLayers);
         check("Puppet Link receives the full composition layer list",
                 PuppetGroupMeshBridge.frameLayers().size() == 2);
+        PuppetGroupMeshBridge.captureFallbackLayers(
+                java.util.Collections.singletonList(new GroupLayerStub("group-render-only")));
+        check("Group renderer fallback cannot overwrite the editor composition list",
+                PuppetGroupMeshBridge.frameLayers().size() == 2);
         PuppetGroupMeshBridge.captureFrame(new Object(),
                 java.util.Collections.singletonList(new GroupLayerStub("render-only")),
                 java.util.Collections.<String,String>emptyMap(), 0L);
