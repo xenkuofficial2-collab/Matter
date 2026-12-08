@@ -764,137 +764,160 @@ jobs:
           PY
 
           # Wire Newton into the actual bottom editor tool selector, immediately after Puppet.
-          # VpmfFa1 emits the visible Edit / Make 3D / Move / Mask / Puppet controls.
+          # Preserve the existing Effect and Blending entries and their fallback renderer.
           python3 - <<'PY'
           from pathlib import Path
 
           root = Path("work/keyflaw-decoded/smali")
 
-          # Extend the existing icon composable with Keyflow's own Plugin vector glyph.
+          # The icon callback's original default path is the Blending label renderer.
+          # Give that path an explicit 0x1e case after moving Blending to 0x1e;
+          # Newton receives 0x1d so its glyph cannot replace Blending.
           icon_path = root / "jQjup.smali"
           icon = icon_path.read_text(encoding="utf-8")
-          icon_anchor = """
-              :goto_1d
-              return-object v3
+          default_anchor = """    packed-switch v1, :pswitch_data_0
 
-              nop
+    move-object/from16 v12, p1
+"""
+          default_replacement = """    packed-switch v1, :pswitch_data_0
 
-              :pswitch_data_0
-          """.lstrip("\n")
-          icon_case = """
-              :goto_1d
-              return-object v3
+    :pswitch_1e
+    move-object/from16 v12, p1
+"""
+          if icon.count(default_anchor) != 1:
+              raise SystemExit("Could not locate the original Blending fallback renderer")
+          if ":pswitch_1e" in icon:
+              raise SystemExit("Newton/Blending icon cases already exist; refusing duplicate insertion")
+          icon = icon.replace(default_anchor, default_replacement, 1)
 
-              # Newton: render Keyflow's built-in Plugin vector glyph.
-              :pswitch_1d
-              move-object/from16 v12, p1
-              check-cast v12, Ly2ZsNFm;
-              move-object/from16 v1, p2
-              check-cast v1, Ljava/lang/Integer;
-              invoke-virtual {v1}, Ljava/lang/Integer;->intValue()I
-              move-result v1
-              and-int/lit8 v2, v1, 0x3
-              if-eq v2, v5, :cond_newton_icon_skip
-              move v4, v6
-              :cond_newton_icon_skip
-              and-int/2addr v1, v6
-              invoke-virtual {v12, v1, v4}, Ly2ZsNFm;->sphR35OuY(IZ)Z
-              move-result v1
-              if-eqz v1, :cond_newton_icon_done
-              new-instance v7, LZo8HlVINe;
-              const/4 v8, 0x2
-              invoke-direct {v7, v8}, LZo8HlVINe;-><init>(I)V
-              invoke-interface {v7}, LAkmZSXMh;->fzZ6OQ2f()Ljava/lang/Object;
-              move-result-object v7
-              check-cast v7, Lzi2pkN;
-              const-string v8, "Newton"
-              sget-wide v10, LBS1bVLk;->l5z18uwsb:J
-              const/16 v13, 0xc00
-              const/4 v14, 0x4
-              const/4 v9, 0x0
-              invoke-static/range {v7 .. v14}, LJYQBwTC0;->fzZ6OQ2f(Lzi2pkN;Ljava/lang/String;LPmaJrp;JLy2ZsNFm;II)V
-              goto :goto_newton_icon_done
-              :cond_newton_icon_done
-              invoke-virtual {v12}, Ly2ZsNFm;->JOgzFNle()V
-              :goto_newton_icon_done
-              return-object v3
+          # Add the dedicated Newton vector icon case. Zo8HlVINe(0x1a) is the
+          # existing Keyflow Plugin glyph; use the existing drawing helper.
+          icon_anchor = """    :goto_1d
+    return-object v3
 
-              nop
+    nop
 
-              :pswitch_data_0
-          """.lstrip("\n")
-          if icon.count(":pswitch_1d") != 0:
-              raise SystemExit("Newton icon switch case already exists; refusing duplicate insertion")
+    :pswitch_data_0
+"""
+          icon_case = """    :goto_1d
+    return-object v3
+
+    :pswitch_1d
+    move-object/from16 v12, p1
+    check-cast v12, Ly2ZsNFm;
+    move-object/from16 v1, p2
+    check-cast v1, Ljava/lang/Integer;
+    invoke-virtual {v1}, Ljava/lang/Integer;->intValue()I
+    move-result v1
+    and-int/lit8 v2, v1, 0x3
+    if-eq v2, v5, :cond_newton_icon_skip
+    move v4, v6
+    :cond_newton_icon_skip
+    and-int/2addr v1, v6
+    invoke-virtual {v12, v1, v4}, Ly2ZsNFm;->sphR35OuY(IZ)Z
+    move-result v1
+    if-eqz v1, :cond_newton_icon_done
+    new-instance v7, LZo8HlVINe;
+    const/16 v8, 0x1a
+    invoke-direct {v7, v8}, LZo8HlVINe;-><init>(I)V
+    invoke-interface {v7}, LAkmZSXMh;->fzZ6OQ2f()Ljava/lang/Object;
+    move-result-object v7
+    check-cast v7, Lzi2pkN;
+    const-string v8, "Newton"
+    sget-wide v10, LBS1bVLk;->l5z18uwsb:J
+    const/16 v13, 0xc00
+    const/4 v14, 0x4
+    const/4 v9, 0x0
+    invoke-static/range {v7 .. v14}, LJYQBwTC0;->fzZ6OQ2f(Lzi2pkN;Ljava/lang/String;LPmaJrp;JLy2ZsNFm;II)V
+    goto :goto_newton_icon_done
+    :cond_newton_icon_done
+    invoke-virtual {v12}, Ly2ZsNFm;->JOgzFNle()V
+    :goto_newton_icon_done
+    return-object v3
+
+    nop
+
+    :pswitch_data_0
+"""
           if icon.count(icon_anchor) != 1:
-              raise SystemExit("Could not locate the exact end of the icon composable")
+              raise SystemExit("Could not locate the end of the existing icon cases")
           icon = icon.replace(icon_anchor, icon_case, 1)
-          switch_anchor = """
-                  :pswitch_1
-                  :pswitch_0
-              .end packed-switch
-          """.lstrip("\n")
-          switch_replacement = """
-                  :pswitch_1
-                  :pswitch_0
-                  :pswitch_1d
-              .end packed-switch
-          """.lstrip("\n")
+
+          switch_anchor = """        :pswitch_1
+        :pswitch_0
+    .end packed-switch
+"""
+          switch_replacement = """        :pswitch_1
+        :pswitch_0
+        :pswitch_1d
+        :pswitch_1e
+    .end packed-switch
+"""
           if icon.count(switch_anchor) != 1:
-              raise SystemExit("Could not extend the icon composable's packed switch")
+              raise SystemExit("Could not extend the icon switch without changing its old entries")
           icon = icon.replace(switch_anchor, switch_replacement, 1)
           icon_path.write_text(icon, encoding="utf-8")
 
-          # Add the Newton item after the existing Puppet button in the same tool row.
+          # Insert Newton after Puppet, then move the original Blending icon index
+          # to 0x1e so it continues to use the exact old fallback rendering.
           toolbar_path = root / "VpmfFa1.smali"
           toolbar = toolbar_path.read_text(encoding="utf-8")
-          toolbar_anchor = """
-              :goto_13
-              new-instance v1, LjQjup;
+          toolbar_anchor = """    :goto_13
+    new-instance v1, LjQjup;
 
-              const/16 v2, 0x1c
-          """.lstrip("\n")
-          toolbar_insert = """
-              :goto_13
-              # Newton entry follows the existing Puppet item in the bottom tool selector.
-              new-instance v1, LjQjup;
-              const/16 v2, 0x1d
-              invoke-direct {v1, v12, v2}, LjQjup;-><init>(Lyia4sM;I)V
-              const v2, 0x4e57544e
-              invoke-static {v2, v1, v7}, Lwp0;->oCIJB(ILmnibJM6p;Ly2ZsNFm;)LONcN9Ba;
-              move-result-object v1
-              const-string v2, "Newton"
-              new-instance v3, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;
-              invoke-direct {v3}, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;-><init>()V
-              const/4 v4, 0x0
-              const-wide/16 v5, 0x0
-              const/4 v8, 0x6
-              const/16 v9, 0x18
-              invoke-static/range {v1 .. v9}, LVhIZPM1;->CndAFIXdM(LONcN9Ba;Ljava/lang/String;LAkmZSXMh;LPmaJrp;JLy2ZsNFm;II)V
+    const/16 v2, 0x1c
+"""
+          toolbar_insert = """    :goto_13
+    # Newton follows Puppet in the always-visible bottom tool selector.
+    new-instance v1, LjQjup;
+    const/16 v2, 0x1d
+    invoke-direct {v1, v12, v2}, LjQjup;-><init>(Lyia4sM;I)V
+    const v2, 0x4e57544e
+    invoke-static {v2, v1, v7}, Lwp0;->oCIJB(ILmnibJM6p;Ly2ZsNFm;)LONcN9Ba;
+    move-result-object v1
+    const-string v2, "Newton"
+    new-instance v3, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;
+    invoke-direct {v3}, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;-><init>()V
+    const/4 v4, 0x0
+    const-wide/16 v5, 0x0
+    const/4 v8, 0x6
+    const/16 v9, 0x18
+    invoke-static/range {v1 .. v9}, LVhIZPM1;->CndAFIXdM(LONcN9Ba;Ljava/lang/String;LAkmZSXMh;LPmaJrp;JLy2ZsNFm;II)V
 
-              new-instance v1, LjQjup;
+    new-instance v1, LjQjup;
 
-              const/16 v2, 0x1c
-          """.lstrip("\n")
-          if toolbar.count("Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;") != 0:
-              raise SystemExit("Newton toolbar callback already exists; refusing duplicate insertion")
+    const/16 v2, 0x1c
+"""
           if toolbar.count(toolbar_anchor) != 1:
-              raise SystemExit("Could not locate the Puppet-to-next-tool boundary")
-          if toolbar.count("invoke-interface {v12}, Lyia4sM;->ym2ZptJa()Ljava/lang/String;") != 1:
-              raise SystemExit("The preceding Puppet label check did not match")
+              raise SystemExit("Could not locate the Puppet-to-Effect boundary")
+          if "NewtonToolbarClick;" in toolbar:
+              raise SystemExit("Newton callback already exists; refusing duplicate insertion")
           toolbar = toolbar.replace(toolbar_anchor, toolbar_insert, 1)
-          toolbar_path.write_text(toolbar, encoding="utf-8")
 
-          # Assert the label/callback are inside the same Compose tool-row body.
-          if toolbar.index('invoke-interface {v12}, Lyia4sM;->ym2ZptJa()Ljava/lang/String;') > toolbar.index('Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;'):
-              raise SystemExit("Newton entry was not placed after Puppet")
-          if toolbar.count('Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;') != 2:
-              raise SystemExit("Newton click callback must occur exactly once")
-          if icon.count(':pswitch_1d') != 2 or icon.count(':pswitch_data_0') != 1:
-              raise SystemExit("Newton icon switch case is invalid")
+          # The original Blending entry is the only remaining 0x1d use.
+          old_blending = "    const/16 v2, 0x1d\n"
+          if toolbar.count(old_blending) != 2:
+              raise SystemExit("Expected the new Newton index and original Blending index")
+          pos = toolbar.rfind(old_blending)
+          toolbar = toolbar[:pos] + toolbar[pos:].replace(old_blending, "    const/16 v2, 0x1e\n", 1)
+          if toolbar.count("const/16 v2, 0x1d") != 1 or toolbar.count("const/16 v2, 0x1e") != 1:
+              raise SystemExit("Newton and Blending must have distinct icon indexes")
+
+          # Assertions ensure this remains the same selector body and launcher path.
+          puppet = toolbar.find("invoke-interface {v12}, Lyia4sM;->ym2ZptJa()Ljava/lang/String;")
+          newton = toolbar.find("Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;")
+          effect = toolbar.find("invoke-interface {v12}, Lyia4sM;->st1hL3krD()Ljava/lang/String;")
+          blending = toolbar.find("invoke-interface {v12}, Lyia4sM;->Tr69j()Ljava/lang/String;")
+          if min(puppet, newton, effect, blending) < 0 or not puppet < newton < effect < blending:
+              raise SystemExit("Newton is not positioned after Puppet and before Effect/Blending")
+          if toolbar.count("NewtonToolbarClick;") != 2:
+              raise SystemExit("Newton callback must have one constructor reference")
+          if icon.count(":pswitch_1d") != 2 or icon.count(":pswitch_1e") != 2:
+              raise SystemExit("Newton and Blending switch targets are not unique")
           click = Path("work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton/NewtonToolbarClick.smali").read_text(encoding="utf-8")
           if "NewtonPanelLauncher;->open()V" not in click:
               raise SystemExit("Newton click callback does not launch the workspace")
-          print("Newton bottom-toolbar item + Plugin icon + launch callback: PASS")
+          print("Newton bottom-toolbar placement, distinct Plugin glyph, preserved Blending item and launcher: PASS")
           PY
 
                     java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
