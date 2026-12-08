@@ -52,12 +52,12 @@ public final class NewtonEditorBridge {
             if(!finite(x,y,sx,sy,rot,ax,ay)||Math.abs(sx)<1e-5f||Math.abs(sy)<1e-5f){
                 result.failed++;result.detail="Invalid evaluated transform: "+id;continue;
             }
-            double a=Math.toRadians(-rot);float c=(float)Math.cos(a),s=(float)Math.sin(a);
+            // Keep local contour vertices in the body's unrotated local space.
+            // Newton applies the evaluated layer rotation once via BodyDesc.angleDegrees.
             float[] local=new float[contour.length];
             for(int i=0;i<contour.length;i+=2){
-                float lx=(contour[i]-bounds.left-ax*bounds.width())*sx;
-                float ly=-(contour[i+1]-bounds.top-ay*bounds.height())*sy;
-                local[i]=lx*c-ly*s;local[i+1]=lx*s+ly*c;
+                local[i]=(contour[i]-bounds.left-ax*bounds.width())*sx;
+                local[i+1]=-(contour[i+1]-bounds.top-ay*bounds.height())*sy;
             }
             long body=world.createBody(NewtonNative.BODY_DYNAMIC,x,compositionHeight-y,-rot,
                     1,.3f,.05f,.02f,.02f,1,false,false,true,0,0x001f,0);
