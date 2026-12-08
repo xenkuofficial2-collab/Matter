@@ -55,6 +55,18 @@ public final class NewtonPanelActivity extends Activity {
     private float bodyDensity = 1f;
     private float bodyFriction = 0.3f;
     private float bodyRestitution = 0.12f;
+    private float wallFriction = 0.3f;
+    private float wallRestitution = 0.0f;
+    private float wallWidthPixels = 1920f;
+    private float wallHeightPixels = 1080f;
+    private long wallBody;
+    private EditText compositionWidthInput;
+    private EditText compositionHeightInput;
+    private CheckBox wallLeftInput;
+    private CheckBox wallTopInput;
+    private CheckBox wallRightInput;
+    private CheckBox wallBottomInput;
+    private CheckBox wallOneSidedInput;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -108,18 +120,24 @@ public final class NewtonPanelActivity extends Activity {
         preview = new NewtonPreview();
         preview.setBackgroundColor(0xff0a1019);
         root.addView(preview, new LinearLayout.LayoutParams(-1, dp(215)));
-        EditText compositionHeightInput = new EditText(this);
+        LinearLayout compositionSize = row();
+        compositionWidthInput = new EditText(this);
+        compositionWidthInput.setSingleLine(true);
+        compositionWidthInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        compositionWidthInput.setText("1920");
+        compositionWidthInput.setHint("Width px");
+        compositionSize.addView(compositionWidthInput,
+                new LinearLayout.LayoutParams(0, dp(42), 1f));
+        compositionHeightInput = new EditText(this);
         compositionHeightInput.setSingleLine(true);
         compositionHeightInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         compositionHeightInput.setText("1080");
-        compositionHeightInput.setHint("Composition height (px)");
-        root.addView(compositionHeightInput,new LinearLayout.LayoutParams(-1,dp(42)));
+        compositionHeightInput.setHint("Height px");
+        compositionSize.addView(compositionHeightInput,
+                new LinearLayout.LayoutParams(0, dp(42), 1f));
+        root.addView(compositionSize);
         Button importLayers=button("Import Keyflow Shape/Vector Layers");
-        importLayers.setOnClickListener(v->{
-            float height=1080f;
-            try{height=Float.parseFloat(compositionHeightInput.getText().toString());}catch(Throwable ignored){}
-            importKeyflowLayers(height);
-        });
+        importLayers.setOnClickListener(v->importKeyflowLayers(readCompositionHeight()));
         root.addView(importLayers,new LinearLayout.LayoutParams(-1,dp(42)));
 
         LinearLayout transport = row();
@@ -147,6 +165,8 @@ public final class NewtonPanelActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.addView(section("COMPOSITION WALLS"));
+        content.addView(wallsPanel());
         content.addView(section("GLOBAL PROPERTIES"));
         content.addView(solverPanel());
         content.addView(section("BODY INSPECTOR"));
@@ -168,6 +188,106 @@ public final class NewtonPanelActivity extends Activity {
         addBody(NewtonNative.BODY_DYNAMIC);
         addBody(NewtonNative.BODY_DYNAMIC);
         updateBodyList();
+    }
+
+    private View wallsPanel() {
+        LinearLayout panel = card();
+        panel.addView(text("Static boundaries around the composition frame", 11, MUTED, false));
+
+        LinearLayout firstRow = row();
+        wallLeftInput = wallCheckBox("Left", false);
+        wallTopInput = wallCheckBox("Top", false);
+        firstRow.addView(wallLeftInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        firstRow.addView(wallTopInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        panel.addView(firstRow);
+
+        LinearLayout secondRow = row();
+        wallRightInput = wallCheckBox("Right", false);
+        wallBottomInput = wallCheckBox("Bottom", false);
+        secondRow.addView(wallRightInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        secondRow.addView(wallBottomInput, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        panel.addView(secondRow);
+
+        wallOneSidedInput = wallCheckBox("One-sided (enter from outside)", true);
+        panel.addView(wallOneSidedInput);
+        addValueRow(panel, "Wall friction", wallFriction, 0f, 2f,
+                value -> wallFriction = value);
+        addValueRow(panel, "Wall bounciness", wallRestitution, 0f, 1f,
+                value -> wallRestitution = value);
+
+        LinearLayout actions = row();
+        Button apply = button("Apply Walls");
+        apply.setOnClickListener(v -> applyCompositionWalls());
+        Button clear = button("Clear Walls");
+        clear.setOnClickListener(v -> clearCompositionWalls());
+        actions.addView(apply, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        actions.addView(clear, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        panel.addView(actions);
+        return panel;
+    }
+
+    private CheckBox wallCheckBox(String label, boolean checked) {
+        CheckBox box = new CheckBox(this);
+        box.setText(label);
+        box.setTextSize(11f);
+        box.setTextColor(FG);
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        box.setChecked(checked);
+        return box;
+    }
+
+    private float readCompositionWidth() {
+        try {
+            return Math.max(1f, Float.parseFloat(compositionWidthInput.getText().toString()));
+        } catch (Throwable ignored) {
+            return 1920f;
+        }
+    }
+
+    private float readCompositionHeight() {
+        try {
+            return Math.max(1f, Float.parseFloat(compositionHeightInput.getText().toString()));
+        } catch (Throwable ignored) {
+            return 1080f;
+        }
+    }
+
+    private void applyCompositionWalls() {
+        if (world == null || wallLeftInput == null || wallTopInput == null ||
+                wallRightInput == null || wallBottomInput == null || wallOneSidedInput == null)
+            return;
+        final boolean left = wallLeftInput.isChecked();
+        final boolean top = wallTopInput.isChecked();
+        final boolean right = wallRightInput.isChecked();
+        final boolean bottom = wallBottomInput.isChecked();
+        if (!left && !top && !right && !bottom) {
+            status.setText("Select at least one composition wall");
+            return;
+        }
+        final float width = readCompositionWidth();
+        final float height = readCompositionHeight();
+        final long next = world.createBoundaryWalls(width, height, left, top, right, bottom,
+                wallOneSidedInput.isChecked(), wallFriction, wallRestitution);
+        if (next == 0L) {
+            status.setText("Composition wall creation failed");
+            return;
+        }
+        if (wallBody != 0L) world.destroyBody(wallBody);
+        wallBody = next;
+        wallWidthPixels = width;
+        wallHeightPixels = height;
+        preview.invalidate();
+        status.setText(String.format(Locale.US,
+                "%s walls applied · %.0f × %.0f px · friction %.2f · bounce %.2f",
+                wallOneSidedInput.isChecked() ? "One-sided" : "Two-sided",
+                width, height, wallFriction, wallRestitution));
+    }
+
+    private void clearCompositionWalls() {
+        if (world != null && wallBody != 0L) world.destroyBody(wallBody);
+        wallBody = 0L;
+        preview.invalidate();
+        status.setText("Composition walls cleared");
     }
 
     private View solverPanel() {
@@ -337,6 +457,7 @@ public final class NewtonPanelActivity extends Activity {
         bodyTypes.clear();
         bodyNames.clear();
         selectedBody = 0L;
+        wallBody = 0L;
         addBody(NewtonNative.BODY_STATIC);
         addBody(NewtonNative.BODY_DYNAMIC);
         updateBodyList();
@@ -486,8 +607,20 @@ public final class NewtonPanelActivity extends Activity {
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             if (world == null) return;
-            float sx = getWidth() / 1920f;
-            float sy = getHeight() / 1080f;
+            float sx = getWidth() / Math.max(wallWidthPixels, 1f);
+            float sy = getHeight() / Math.max(wallHeightPixels, 1f);
+            paint.setStrokeWidth(dp(2));
+            if (wallBody != 0L) {
+                paint.setColor(0xfff0c977);
+                if (wallLeftInput != null && wallLeftInput.isChecked())
+                    canvas.drawLine(0, 0, 0, getHeight(), paint);
+                if (wallTopInput != null && wallTopInput.isChecked())
+                    canvas.drawLine(0, 0, getWidth(), 0, paint);
+                if (wallRightInput != null && wallRightInput.isChecked())
+                    canvas.drawLine(getWidth(), 0, getWidth(), getHeight(), paint);
+                if (wallBottomInput != null && wallBottomInput.isChecked())
+                    canvas.drawLine(0, getHeight(), getWidth(), getHeight(), paint);
+            }
             paint.setColor(0xff314156);
             paint.setStrokeWidth(dp(1));
             canvas.drawLine(0, getHeight() * 0.88f, getWidth(), getHeight() * 0.88f, paint);
