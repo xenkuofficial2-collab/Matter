@@ -61,6 +61,13 @@ public final class PuppetGroupMeshBridge {
         availableLayers = Collections.unmodifiableList(new ArrayList<Object>(layers));
     }
 
+    /** Use renderer layers only until the Puppet session publishes the full editor list. */
+    @SuppressWarnings("rawtypes")
+    static void captureFallbackLayers(List layers) {
+        if (layers == null || availableLayers != null) return;
+        availableLayers = Collections.unmodifiableList(new ArrayList<Object>(layers));
+    }
+
     /** Copy only the collection containers; Keyflow layer and transform values remain shared. */
     static FrameSnapshot snapshotFrame(List<?> layers, Map<?,?> transforms) {
         if (layers == null || transforms == null) return null;
@@ -156,7 +163,7 @@ public final class PuppetGroupMeshBridge {
         if (layer == null) return null;
         // This overload is called by the native Group renderer with the live root
         // layer collection. Keep it as the complete membership source for the mesh.
-        if (rootLayers != null) captureLayers(rootLayers);
+        captureFallbackLayers(rootLayers);
         synchronized (layer) {
             try {
                 // Recheck once per render using the live composition bounds. The mesh is
