@@ -162,12 +162,14 @@ public final class PuppetGroupMeshBridgeSelfTest {
                 "outer-puppet-group", java.util.Collections.singletonList("inner-puppet-group"));
         java.util.List<GroupLayerStub> puppetTargets = java.util.Arrays.asList(
                 puppetChild, innerPuppetGroup, outerPuppetGroup);
-        check("Puppet child resolves to its containing Group",
-                PuppetGroupMeshBridge.resolvePuppetTarget(puppetChild, puppetTargets) == outerPuppetGroup);
-        check("nested Puppet Group resolves to outer composite Group",
-                PuppetGroupMeshBridge.resolvePuppetTarget(innerPuppetGroup, puppetTargets) == outerPuppetGroup);
+        check("Puppet child resolves to its nearest containing Group",
+                PuppetGroupMeshBridge.resolvePuppetTarget(puppetChild, puppetTargets) == innerPuppetGroup);
+        check("explicitly selected nested Group remains the keyframe target",
+                PuppetGroupMeshBridge.resolvePuppetTarget(innerPuppetGroup, puppetTargets) == innerPuppetGroup);
+        check("explicitly selected outer Group remains the keyframe target",
+                PuppetGroupMeshBridge.resolvePuppetTarget(outerPuppetGroup, puppetTargets) == outerPuppetGroup);
         check("Puppet keyframe persistence key resolves to Group ID",
-                "outer-puppet-group".equals(PuppetGroupMeshBridge.resolvePuppetTargetId(
+                "inner-puppet-group".equals(PuppetGroupMeshBridge.resolvePuppetTargetId(
                         "puppet-child", puppetTargets)));
         check("ordinary Puppet layer remains its own target",
                 PuppetGroupMeshBridge.resolvePuppetTarget(groupLayers.get(0), groupLayers)
