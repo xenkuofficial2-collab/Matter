@@ -66,16 +66,14 @@ public final class PuppetGroupMeshBridge {
      */
     public static Object resolvePuppetTarget(Object layer, List<?> layers) {
         if (layer == null || layers == null || layers.isEmpty()) return layer;
-        Object current = layer;
-        Set<String> visited = new java.util.HashSet<String>();
-        for (int depth = 0; depth < MAX_GROUP_RENDER_DEPTH; depth++) {
-            String currentId = layerId(current);
-            if (currentId == null || !visited.add(currentId)) return current;
-            Object parent = containingGroup(currentId, layers);
-            if (parent == null || parent == current) return current;
-            current = parent;
-        }
-        return current;
+        // A deliberately selected Group remains the target. For a child selection,
+        // resolve only the nearest containing Group so nested Group selection stays
+        // predictable and does not silently jump to an unrelated outer container.
+        if (PuppetLayerLinkBridge.isGroupSource(layer)) return layer;
+        String selectedId = layerId(layer);
+        if (selectedId == null) return layer;
+        Object parent = containingGroup(selectedId, layers);
+        return parent == null ? layer : parent;
     }
 
     /** Resolve the persistence key to the same Group used by the Puppet editor. */
