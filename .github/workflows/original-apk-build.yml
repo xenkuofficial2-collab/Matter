@@ -922,6 +922,15 @@ jobs:
           blending = toolbar.find("invoke-interface {v12}, Lyia4sM;->Tr69j()Ljava/lang/String;")
           if min(puppet, newton, effect, blending) < 0 or not puppet < newton < effect < blending:
               raise SystemExit("Newton is not positioned after Puppet and before Effect/Blending")
+          # Persist the editor toolbar edit; the icon file was written above.
+          toolbar_path.write_text(toolbar, encoding="utf-8")
+          written_toolbar = toolbar_path.read_text(encoding="utf-8")
+          if written_toolbar.count("NewtonToolbarClick;") != 2:
+              raise SystemExit("Newton callback was not persisted to the editor toolbar Smali")
+          if written_toolbar.count('const-string v2, "Newton"') != 1:
+              raise SystemExit("Newton label was not persisted to the editor toolbar Smali")
+          if written_toolbar.count("const/16 v2, 0x1d") != 1 or written_toolbar.count("const/16 v2, 0x1e") != 1:
+              raise SystemExit("Newton and Blending indexes were not persisted distinctly")
           if toolbar.count("NewtonToolbarClick;") != 2:
               raise SystemExit("Newton callback must have one constructor reference")
           if icon.count(":pswitch_1d") != 2 or icon.count(":pswitch_1e") != 2:
