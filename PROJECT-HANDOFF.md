@@ -32,23 +32,24 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 - The renderer bridge now resolves linked source layers as a composite child list and creates a composite-sized mesh while preserving/remapping source pins. The intended result is that linked artwork shares the source's Puppet mesh and Sway/bounce while keeping independent composition transforms.
 - **Verification boundary:** APK wiring and runtime behavior are not yet verified. Do not call Link usable until CI passes and linked artwork deforms together inside Keyflow.
 
-### Group composite raster correction — implementation added, CI pending
-- Root cause: the recovered off-screen GL layer renderer explicitly skipped `CWUidU` Group sources. The Group's generated Puppet mesh therefore existed, but the rendered source texture was not the flattened contents of the Group.
-- The build patch now recursively renders the Group's ordered child layers into the same active off-screen target. Nested Groups are supported with a per-thread recursion guard and a depth limit.
-- The bridge resolves child IDs in Group order, removes duplicate/missing references, and exposes deterministic tests for the resolver and recursion guard.
-- **Verification boundary:** this source change is awaiting the Android rebuild and artifact checks. Do not treat overlapping Group deformation as verified until the user tests the APK.
+### Group Puppet composite rendering — CI/APK build verified, device check pending
+- Replaced the off-screen renderer's Group-source skip with rendering of the Group's ordered children into the same active Puppet render target.
+- Added nested Group recursion protection, ordered child resolution, bounds consistency and regression checks.
+- **Verified:** the recovered Keyflow APK rebuilt, assembled, aligned and signed successfully in GitHub Actions on 2026-12-08.
+- **Not yet verified:** physical/emulator behavior for overlapping Group members, nested Groups and repeated deformation. User test is still required.
 
-### Group Puppet frame-snapshot lifetime hardening
-- Updated `PuppetGroupMeshBridge.captureFrame` to keep defensive copies of the current layer and transform collection containers strongly until the next frame is captured. The renderer instance remains weakly referenced.
-- This removes a GC-sensitive failure mode where weak references to short-lived frame collections could be cleared between preview rendering and a later pin-placement gesture.
-- Added JVM regression checks proving the captured collections do not change when the caller later mutates its original containers.
-- **Verification boundary:** source/test changes are committed on the work branch; CI/APK and runtime checks are still required before calling Group Puppet fixed. This is one reliability fix, not proof that every Group pin-placement failure is resolved.
+### Whole-layer Puppet Link — integrated into the build, device check pending
+- Added a **Link layer** action inside the existing Puppet inspector, a native source/target layer picker and persistent target-to-source relationships.
+- Linked target layers are routed through the source's composite Puppet mesh and Sway/bounce render path; source and target keep their own composition transforms.
+- Self-links and cycles are rejected, and existing source pins are remapped to the composite mesh while the original source mesh file is kept intact.
+- **Verified:** Java compilation, DEX generation, inspector injection checks, Smali assembly, APK rebuild, alignment and signing passed in GitHub Actions on 2026-12-08.
+- **Not yet verified:** interactive picker behavior and actual linked-layer deformation/local-offset preservation on an Android device. User test is still required.
 
 ### Remaining implementation
-1. Build and verify the Group composite raster correction on the real overlapping-layer Puppet workflow, including nested Groups and mesh creation failures.
-2. Build and verify the whole-layer Puppet Link setting, including persistent target selection, composite deformation/Sway and preserved local offsets.
-3. Connect Newton's native runtime to real Keyflow layer contours, timeline/property controls, preview and export; then add it to the existing native Plugins toolbar section.
-4. Run CI/APK, emulator and physical-device verification separately.
+1. User/device verification of overlapping Group members and nested Groups; fix any issues found.
+2. User/device verification of whole-layer Link selection, shared deformation/Sway and independent local transforms; fix any issues found.
+3. Only after Puppet behavior is accepted, continue Newton integration with real Keyflow layer contours, timeline/property controls, preview and export.
+4. Complete emulator and physical-device verification separately.
 
 ## UI requirements
 

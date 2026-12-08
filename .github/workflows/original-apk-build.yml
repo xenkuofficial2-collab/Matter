@@ -1171,3 +1171,57 @@ jobs:
           compression-level: 0
           retention-days: 30
           include-hidden-files: true
+
+      - name: Package Group Puppet and whole-layer Link incremental patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH="dist/keyflow-group-puppet-layer-link-patch"
+          mkdir -p "$PATCH"
+          for path in \
+            .github/workflows/original-apk-build.yml \
+            PROJECT-HANDOFF.md \
+            README.md \
+            keyflow-original/android/PuppetGroupMeshBridge.java \
+            keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java \
+            keyflow-original/android/PuppetLayerLinkBridge.java \
+            keyflow-original/android/PuppetLayerLinkActivity.java \
+            keyflow-original/android/PuppetLayerLinkClick.smali; do
+            test -s "$path"
+            mkdir -p "$PATCH/$(dirname "$path")"
+            cp "$path" "$PATCH/$path"
+          done
+          cat > "$PATCH/PATCH-INSTRUCTIONS.md" <<'EOF'
+          # Keyflow Group Puppet + whole-layer Puppet Link patch
+
+          This is an incremental patch containing only the changed/new files. Extract it at the repository root and allow the existing paths to be replaced. Do not extract it over a different branch or unrelated project.
+
+          Branch: `work/newton-clean-restart`
+          Verified source commit before patch packaging: `c464fb71068598d0f873e4239f9f38e18b553043`
+
+          Included:
+          - Group Puppet composite off-screen rendering of ordered Group children, including nested Groups with recursion protection.
+          - Whole-layer Puppet Link row inside the existing Puppet inspector, native layer picker, persistent target-to-source mapping, and shared composite Puppet/Sway render path.
+          - JVM regression tests and the workflow changes needed to rebuild the recovered Keyflow APK.
+          - Updated project handoff and README.
+
+          Build/test:
+          - From the repository root, run GitHub Actions workflow **Build parallel-install Keyflaw APK from recovered original** on `work/newton-clean-restart`.
+          - The successful CI build validates Java compilation, DEX generation, Smali assembly, APK rebuild, alignment and signing.
+          - CI does not prove device runtime. Test Group overlapping layers and whole-layer Link behavior on the installed APK before treating either as complete.
+
+          Do not merge to `main` until the user has tested and approved the behavior.
+          EOF
+          (cd "$PATCH" && zip -q -9 -r ../Keyflow-Group-Puppet-and-Layer-Link-Patch.zip .)
+          unzip -tq dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
+          sha256sum dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
+
+      - name: Upload Group Puppet and whole-layer Link patch
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflow-group-puppet-layer-link-patch
+          path: dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+          include-hidden-files: true

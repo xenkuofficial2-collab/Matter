@@ -1,6 +1,6 @@
 # Keyflow — Newton clean restart
 
-Last progress update: 2026-12-08 — Group Puppet now retains defensive render-frame layer/transform snapshots so GC cannot clear collection references between preview and pin placement. Regression checks added; APK/device verification remains pending.
+Last progress update: 2026-12-08 — Group Puppet composite rendering and whole-layer Puppet Link are integrated in the recovered APK build. GitHub Actions compilation, DEX, Smali assembly, APK rebuild, alignment and signing passed; overlapping-layer and Link runtime behavior still needs device testing.
 
 This branch preserves the recovered Keyflow application while correcting the existing Puppet parent-child deformation path. The previous experimental Newton/Matter Motion plugin implementation and the later floating placeholder Plugins UI have been removed.
 
@@ -36,11 +36,9 @@ Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Linked 
 - `recovery/`: historical reverse-engineering evidence, not current product requirements.
 
 
-## Latest Group Puppet correction
+## Group Puppet + whole-layer Puppet Link — build verified, device test pending
 
-The recovered GL layer renderer now has a Group raster path that renders ordered child layers into the same off-screen Puppet target, including nested Groups with recursion protection. CI and real overlapping-layer behavior must pass before this is considered complete.
-
-
-## Whole-layer Puppet Link (in progress)
-
-A native layer picker and persistent source-to-target link store have been added inside the existing Puppet inspector. Linked targets are routed through the source's composite Puppet mesh and Sway render. CI and on-device behavior are pending; this is not yet considered complete.
+- Group children are rendered into one shared Puppet target, with nested Group cycle protection.
+- Whole-layer Link adds a layer picker inside the existing Puppet inspector and routes linked targets through the source's composite mesh and Sway/bounce render.
+- GitHub Actions passed Java/DEX checks, Smali assembly, APK rebuild, alignment and signing.
+- Actual overlapping Group deformation, Link interaction and local-offset behavior still require emulator/physical-device verification.
