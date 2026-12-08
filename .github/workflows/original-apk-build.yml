@@ -1082,8 +1082,9 @@ jobs:
                   raise SystemExit("Puppet selected-layer resolution point changed")
               resolve = chr(10).join([
                   selected,
-                  "    move-object/from16 v37, p0",
-                  "    invoke-static {v1, v37}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
+                  "    move-object/from16 v37, v1",
+                  "    move-object/from16 v38, p0",
+                  "    invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
                   "    move-result-object v1",
                   "    check-cast v1, LKR2XxHdAY;",
                   "    iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
@@ -1121,7 +1122,9 @@ jobs:
           end = verify.index(".end method", start)
           method = verify[start:end]
           required = [
-              "PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
+              "move-object/from16 v37, v1",
+              "move-object/from16 v38, p0",
+              "invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
               "iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
               "PuppetLayerLinkClick;-><init>()V",
               "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
