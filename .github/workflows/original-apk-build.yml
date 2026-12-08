@@ -1085,32 +1085,18 @@ jobs:
               method = method.replace("    .locals 28", "    .locals 36", 1)
               row = chr(10).join([
                   marker,
-                  "    move/from16 v28, v8",
-                  "    move-object/from16 v29, v9",
-                  "    move-object/from16 v30, v10",
-                  "    move-object/from16 v31, v11",
-                  "    move/from16 v32, v12",
-                  "    move-object/from16 v33, v13",
-                  "    move-object/from16 v34, v14",
-                  "    move/from16 v35, v15",
-                  "    const-string v8, " + chr(34) + "Link layer" + chr(34),
-                  "    const/4 v9, 0x0",
-                  "    const/4 v10, 0x0",
-                  "    const/4 v11, 0x0",
-                  "    new-instance v12, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
-                  "    invoke-direct {v12}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
-                  "    move-object/from16 v13, v30",
-                  "    const/4 v14, 0x6",
-                  "    const/4 v15, 0x0",
-                  "    invoke-static/range {v8 .. v15}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
-                  "    move/from16 v8, v28",
-                  "    move-object/from16 v9, v29",
-                  "    move-object/from16 v10, v30",
-                  "    move-object/from16 v11, v31",
-                  "    move/from16 v12, v32",
-                  "    move-object/from16 v13, v33",
-                  "    move-object/from16 v14, v34",
-                  "    move/from16 v15, v35",
+                  # .locals grows to 36, so v28..v35 are fresh locals. Keep the
+                  # live Compose state in v8..v15 untouched to avoid ART type merges.
+                  "    const-string v28, " + chr(34) + "Link layer" + chr(34),
+                  "    const/4 v29, 0x0",
+                  "    const/4 v30, 0x0",
+                  "    const/4 v31, 0x0",
+                  "    new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                  "    invoke-direct {v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
+                  "    move-object/from16 v33, v10",
+                  "    const/4 v34, 0x6",
+                  "    const/4 v35, 0x0",
+                  "    invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
               ])
               method = method.replace(marker, row, 1)
               source = source[:start] + method + source[end:]
@@ -1122,14 +1108,10 @@ jobs:
           for required in ("Link layer", "PuppetLayerLinkClick;-><init>()V",
                            "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
                            ".locals 36",
-                           "move/from16 v28, v8", "move-object/from16 v29, v9",
-                           "move-object/from16 v30, v10", "move-object/from16 v31, v11",
-                           "move/from16 v32, v12", "move-object/from16 v33, v13",
-                           "move-object/from16 v34, v14", "move/from16 v35, v15",
-                           "move/from16 v8, v28", "move-object/from16 v9, v29",
-                           "move-object/from16 v10, v30", "move-object/from16 v11, v31",
-                           "move/from16 v12, v32", "move-object/from16 v13, v33",
-                           "move-object/from16 v14, v34", "move/from16 v15, v35"):
+                           "const-string v28, \"Link layer\"",
+                           "new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                           "move-object/from16 v33, v10",
+                           "invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
               if required not in body:
                   raise SystemExit("Puppet Link row/register-preservation check failed: " + required)
           if body.index("Link layer") < body.index(marker):
