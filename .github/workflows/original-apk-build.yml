@@ -1061,63 +1061,81 @@ jobs:
           cp keyflow-original/android/PuppetLayerLinkClick.smali \
             work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/PuppetLayerLinkClick.smali
 
-          # Add the whole-layer Link action inside Keyflow's existing Puppet inspector.
+          # Resolve selected child layers to the Group object before creating the Puppet
+          # controller and QjdSO9 state model. That makes the Group ID the actual
+          # keyframe-track owner, not merely a mesh-rendering fallback.
           python3 - <<'PY'
           from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/rKVRNJNi.smali")
+
+          target = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           source = target.read_text(encoding="utf-8")
-          signature = ".method public static final td5dR1AD(LVRrRBEDz;LoNNW4;ZLpMq06i;LAkmZSXMh;LAkmZSXMh;Ly2ZsNFm;I)V"
+          signature = ".method public static final iPqmM(Lv61bO;Landroid/content/Context;LVUGjXn;Lpmv4xplQ;JLyia4sM;LvabRw;LWtiKph9jo;LSeCtoygf;LZ3bXcPcx;Ln2Z3qv;LEVUO1;LEVUO1;LU7YTqA;LoCgoyQK;LU7YTqA;LU7YTqA;LU7YTqA;LU7YTqA;LU7YTqA;LU7YTqA;Lv61bO;LvGpy1C;LU7YTqA;LTYKnWntsM;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LbJE1KT;LWtiKph9jo;LHJAVs;LWtiKph9jo;LcobK0;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LWtiKph9jo;LLlRy4;Ljava/lang/String;Ly2ZsNFm;)V"
           if source.count(signature) != 1:
-              raise SystemExit("Existing Puppet inspector content method changed")
+              raise SystemExit("Existing Puppet session composer signature changed")
           start = source.index(signature)
           end = source.index(".end method", start)
           method = source[start:end]
-          marker = "    invoke-static {v2, v13, v10, v7}, LrKVRNJNi;->dZoFh(LoNNW4;LpMq06i;Ly2ZsNFm;I)V"
-          if method.count(marker) != 1:
-              raise SystemExit("Puppet detail title row insertion point changed")
-          if "PuppetLayerLinkClick;-><init>()V" not in method:
-              if "    .locals 28" not in method:
-                  raise SystemExit("Puppet inspector local register layout changed")
-              # The inserted Compose call uses v8..v15, all of which remain live
-              # in the original inspector after this row. Reserve eight new locals
-              # and preserve every live value around the call; otherwise the new
-              # row corrupts the following inspector composition.
-              method = method.replace("    .locals 28", "    .locals 36", 1)
-              row = chr(10).join([
-                  marker,
-                  # .locals grows to 36, so v28..v35 are fresh locals. Keep the
-                  # live Compose state in v8..v15 untouched to avoid ART type merges.
-                  "    const-string v28, " + chr(34) + "Link layer" + chr(34),
-                  "    const/16 v29, 0x0",
-                  "    const/16 v30, 0x0",
-                  "    const/16 v31, 0x0",
-                  "    new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
-                  "    invoke-direct/range {v32 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
-                  "    move-object/from16 v33, v10",
-                  "    const/16 v34, 0x6",
-                  "    const/16 v35, 0x0",
-                  "    invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+
+          selected = "    check-cast v1, LKR2XxHdAY;"
+          if "PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;" not in method:
+              if method.count(selected) != 1 or "    .locals 39" not in method:
+                  raise SystemExit("Puppet selected-layer resolution point changed")
+              resolve = chr(10).join([
+                  selected,
+                  "    move-object/from16 v37, p0",
+                  "    invoke-static {v1, v37}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
+                  "    move-result-object v1",
+                  "    check-cast v1, LKR2XxHdAY;",
+                  "    iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
               ])
-              method = method.replace(marker, row, 1)
-              source = source[:start] + method + source[end:]
-              target.write_text(source, encoding="utf-8")
-          check = target.read_text(encoding="utf-8")
-          a = check.index(signature)
-          b = check.index(".end method", a)
-          body = check[a:b]
-          for required in ("Link layer", "PuppetLayerLinkClick;-><init>()V",
-                           "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
-                           ".locals 36",
-                           "const-string v28, \"Link layer\"",
-                           "new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
-                           "invoke-direct/range {v32 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
-                           "move-object/from16 v33, v10",
-                           "invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
-              if required not in body:
-                  raise SystemExit("Puppet Link row/register-preservation check failed: " + required)
-          if body.index("Link layer") < body.index(marker):
-              raise SystemExit("Puppet Link setting is not placed below the inspector title")
-          print("Whole-layer Link setting placed at top of existing Puppet inspector: PASS")
+              method = method.replace(selected, resolve, 1)
+
+          # This is the actual Puppet settings composer: it owns the QjdSO9
+          # model, pin list, selected pin, and Puppet state controls. Add Link here,
+          # not to the unrelated generic layer/effect inspector.
+          row_marker = "    invoke-static {v7, v5, v1}, LrKVRNJNi;->cXGPd(Ljava/lang/Object;LpMq06i;Ly2ZsNFm;)V"
+          if "PuppetLayerLinkClick;-><init>()V" not in method:
+              if method.count(row_marker) != 1:
+                  raise SystemExit("Actual Puppet settings row insertion point changed")
+              method = method.replace("    .locals 39", "    .locals 47", 1)
+              row = chr(10).join([
+                  row_marker,
+                  "    const-string v39, " + chr(34) + "Link layer" + chr(34),
+                  "    const/16 v40, 0x0",
+                  "    const/16 v41, 0x0",
+                  "    const/16 v42, 0x0",
+                  "    new-instance v43, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                  "    invoke-direct/range {v43 .. v43}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
+                  "    move-object/from16 v44, v1",
+                  "    const/16 v45, 0x6",
+                  "    const/16 v46, 0x0",
+                  "    invoke-static/range {v39 .. v46}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+              ])
+              method = method.replace(row_marker, row, 1)
+
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          verify = target.read_text(encoding="utf-8")
+          start = verify.index(signature)
+          end = verify.index(".end method", start)
+          method = verify[start:end]
+          required = [
+              "PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
+              "iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
+              "PuppetLayerLinkClick;-><init>()V",
+              "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+              ".locals 47",
+              "invoke-static/range {v39 .. v46}, LrKVRNJNi;->rdC00KvZj",
+          ]
+          for item in required:
+              if item not in method:
+                  raise SystemExit("Puppet Group/Link integration missing: " + item)
+          if method.index("resolvePuppetTarget") > method.index("PuppetLayerLinkBridge;->captureTarget"):
+              raise SystemExit("Puppet Link source is captured before Group target resolution")
+          if method.index("Link layer") < method.index(row_marker):
+              raise SystemExit("Link row not inserted after Puppet controls title")
+          print("Actual Puppet session resolves Group keyframe owner and contains Link row: PASS")
           PY
 
           # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
