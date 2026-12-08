@@ -189,6 +189,15 @@ public final class PuppetGroupMeshBridgeSelfTest {
         check("frame snapshot retains the captured transform map",
                 snapshot != null && "transform-at-capture".equals(
                         snapshot.transforms.get("group-child")));
+        java.util.List<GroupLayerStub> pickerLayers = new java.util.ArrayList<GroupLayerStub>();
+        pickerLayers.add(new GroupLayerStub("body"));
+        pickerLayers.add(new GroupLayerStub("eye"));
+        PuppetGroupMeshBridge.captureLayers(pickerLayers);
+        check("Puppet Link receives the full composition layer list",
+                PuppetGroupMeshBridge.frameLayers().size() == 2);
+        pickerLayers.clear();
+        check("Puppet Link layer list is defensively copied",
+                PuppetGroupMeshBridge.frameLayers().size() == 2);
         check("null frame collections are rejected",
                 PuppetGroupMeshBridge.snapshotFrame(null, capturedTransforms) == null);
 
