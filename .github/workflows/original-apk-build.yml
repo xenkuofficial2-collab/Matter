@@ -1008,7 +1008,7 @@ jobs:
                   "    move-object/from16 v31, v11",
                   "    move/from16 v32, v12",
                   "    move-object/from16 v33, v13",
-                  "    move/from16 v34, v14",
+                  "    move-object/from16 v34, v14",
                   "    move/from16 v35, v15",
                   "    const-string v8, " + chr(34) + "Link layer" + chr(34),
                   "    const/4 v9, 0x0",
@@ -1026,7 +1026,7 @@ jobs:
                   "    move-object/from16 v11, v31",
                   "    move/from16 v12, v32",
                   "    move-object/from16 v13, v33",
-                  "    move/from16 v14, v34",
+                  "    move-object/from16 v14, v34",
                   "    move/from16 v15, v35",
               ])
               method = method.replace(marker, row, 1)
@@ -1042,11 +1042,11 @@ jobs:
                            "move/from16 v28, v8", "move-object/from16 v29, v9",
                            "move-object/from16 v30, v10", "move-object/from16 v31, v11",
                            "move/from16 v32, v12", "move-object/from16 v33, v13",
-                           "move/from16 v34, v14", "move/from16 v35, v15",
+                           "move-object/from16 v34, v14", "move/from16 v35, v15",
                            "move/from16 v8, v28", "move-object/from16 v9, v29",
                            "move-object/from16 v10, v30", "move-object/from16 v11, v31",
                            "move/from16 v12, v32", "move-object/from16 v13, v33",
-                           "move/from16 v14, v34", "move/from16 v15, v35"):
+                           "move-object/from16 v14, v34", "move/from16 v15, v35"):
               if required not in body:
                   raise SystemExit("Puppet Link row/register-preservation check failed: " + required)
           if body.index("Link layer") < body.index(marker):
