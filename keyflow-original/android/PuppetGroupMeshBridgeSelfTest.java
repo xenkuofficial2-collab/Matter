@@ -56,6 +56,25 @@ public final class PuppetGroupMeshBridgeSelfTest {
         near("valid child maximum X",20f,valid[2]);
         near("valid child maximum Y",30f,valid[3]);
 
+        long localPoint = PuppetGroupMeshBridge.packPoint(40f, 20f);
+        long displayPoint = PuppetGroupMeshBridge.shiftPackedPoint(localPoint, 320f, 180f, true);
+        near("Group local X moves to composition origin", 360f,
+                Float.intBitsToFloat((int)(displayPoint >>> 32)));
+        near("Group local Y moves to composition origin", 200f,
+                Float.intBitsToFloat((int)displayPoint));
+        long restoredPoint = PuppetGroupMeshBridge.shiftPackedPoint(displayPoint, 320f, 180f, false);
+        near("composition pointer X returns to Group-local space", 40f,
+                Float.intBitsToFloat((int)(restoredPoint >>> 32)));
+        near("composition pointer Y returns to Group-local space", 20f,
+                Float.intBitsToFloat((int)restoredPoint));
+
+        long negativeOriginPoint = PuppetGroupMeshBridge.shiftPackedPoint(
+                PuppetGroupMeshBridge.packPoint(100f, 50f), -200f, -100f, true);
+        near("negative Group origin is applied to projected X", -100f,
+                Float.intBitsToFloat((int)(negativeOriginPoint >>> 32)));
+        near("negative Group origin is applied to projected Y", -50f,
+                Float.intBitsToFloat((int)negativeOriginPoint));
+
         float[] drawOffsets = PuppetGroupMeshBridge.calculateDrawOffsets(120f, 80f, .5f, .25f, 32);
         near("Group FBO X origin includes scaled composite minimum", -28f, drawOffsets[0]);
         near("Group FBO Y origin includes scaled composite minimum", 12f, drawOffsets[1]);
