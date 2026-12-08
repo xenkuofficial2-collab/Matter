@@ -149,7 +149,12 @@ public:
     bool addCircleFixture(BodyHandle body, float radiusPixels, Vec2 localCenterPixels = {},
                           const FixtureDesc& desc = {});
     bool addEdgeFixture(BodyHandle body, Vec2 firstLocalPixels, Vec2 secondLocalPixels,
-                        const FixtureDesc& desc = {});
+                        const FixtureDesc& desc = {}, bool oneSided = false);
+    // Creates selected composition-boundary walls on a static body. In one-sided mode
+    // the collision front faces the composition interior, so outside bodies may enter.
+    BodyHandle createBoundaryWalls(float widthPixels, float heightPixels,
+                                   bool left, bool top, bool right, bool bottom,
+                                   bool oneSided, float friction, float restitution);
 
     JointHandle createJoint(const JointDesc& desc);
     JointHandle createBlobJoint(const std::vector<BodyHandle>& orderedBodies,
