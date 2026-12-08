@@ -155,6 +155,24 @@ public final class PuppetGroupMeshBridgeSelfTest {
                 PuppetGroupMeshBridge.beginGroupRender(outerGroup));
         PuppetGroupMeshBridge.endGroupRender(outerGroup);
 
+        GroupLayerStub puppetChild = new GroupLayerStub("puppet-child");
+        GroupLayerStub innerPuppetGroup = new GroupLayerStub(
+                "inner-puppet-group", java.util.Collections.singletonList("puppet-child"));
+        GroupLayerStub outerPuppetGroup = new GroupLayerStub(
+                "outer-puppet-group", java.util.Collections.singletonList("inner-puppet-group"));
+        java.util.List<GroupLayerStub> puppetTargets = java.util.Arrays.asList(
+                puppetChild, innerPuppetGroup, outerPuppetGroup);
+        check("Puppet child resolves to its containing Group",
+                PuppetGroupMeshBridge.resolvePuppetTarget(puppetChild, puppetTargets) == outerPuppetGroup);
+        check("nested Puppet Group resolves to outer composite Group",
+                PuppetGroupMeshBridge.resolvePuppetTarget(innerPuppetGroup, puppetTargets) == outerPuppetGroup);
+        check("Puppet keyframe persistence key resolves to Group ID",
+                "outer-puppet-group".equals(PuppetGroupMeshBridge.resolvePuppetTargetId(
+                        "puppet-child", puppetTargets)));
+        check("ordinary Puppet layer remains its own target",
+                PuppetGroupMeshBridge.resolvePuppetTarget(groupLayers.get(0), groupLayers)
+                        == groupLayers.get(0));
+
         java.util.List<String> capturedLayers = new java.util.ArrayList<String>();
         capturedLayers.add("group-child");
         java.util.Map<String,String> capturedTransforms = new java.util.HashMap<String,String>();
@@ -177,7 +195,18 @@ public final class PuppetGroupMeshBridgeSelfTest {
 
     public static final class GroupLayerStub {
         public final String fzZ6OQ2f;
-        GroupLayerStub(String id) { this.fzZ6OQ2f = id; }
+        public final Object JRlVn4f;
+        GroupLayerStub(String id) { this(id, null); }
+        GroupLayerStub(String id, java.util.List<?> children) {
+            this.fzZ6OQ2f = id;
+            this.JRlVn4f = children == null ? null : new CWUidU(children);
+        }
+    }
+
+    /** Stub matching Keyflow's Group source class name for reflection-based tests. */
+    public static final class CWUidU {
+        public final java.util.List<?> fzZ6OQ2f;
+        CWUidU(java.util.List<?> children) { this.fzZ6OQ2f = children; }
     }
 
     private static boolean allZero(int[] values) {
