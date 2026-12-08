@@ -985,12 +985,19 @@ jobs:
           method_start = verify.index(".method public final invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
           method_end = verify.index(".end method", method_start)
           toolbar_method = verify[method_start:method_end]
-          if "iget-object v16, v0, LVpmfFa1;->VcEHm:Lyia4sM;" not in toolbar_method:
+          hook_start = toolbar_method.find("    iget-object v16, v0, LVpmfFa1;->VcEHm:Lyia4sM;")
+          if hook_start < 0:
               raise SystemExit("Newton toolbar context receiver is not loaded from the editor")
-          if "invoke-direct {v1, v16, v5}, LjQjup;-><init>(Lyia4sM;I)V" not in toolbar_method:
+          hook_end = toolbar_method.find("    iget-object v2, v0, LVpmfFa1;->VcEHm:Lyia4sM;", hook_start + 1)
+          if hook_end < 0:
+              raise SystemExit("Newton toolbar hook does not restore the original editor context")
+          toolbar_hook = toolbar_method[hook_start:hook_end]
+          if "invoke-direct {v1, v16, v5}, LjQjup;-><init>(Lyia4sM;I)V" not in toolbar_hook:
               raise SystemExit("Newton toolbar lambda uses the wrong constructor receiver")
-          if "invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V" in toolbar_method:
-              raise SystemExit("Newton toolbar lambda still passes the Boolean register as a context")
+          if "invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V" in toolbar_hook:
+              raise SystemExit("Newton toolbar hook passes the Boolean register as a context")
+          if toolbar_hook.count("NewtonToolbarClick;-><init>()V") != 1:
+              raise SystemExit("Newton toolbar callback construction missing or duplicated")
           print("Newton toolbar Compose context register-type guard: PASS")
           print("Real editor Plugins tool-strip entry and callback: PASS")
           PY
