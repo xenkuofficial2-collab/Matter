@@ -123,6 +123,22 @@ public final class PuppetLayerLinkBridge {
         return false;
     }
 
+    /** Launch the selector for the exact Puppet model that owns the Sway panel. */
+    public static void openFor(String sourceId) {
+        if (sourceId == null || sourceId.trim().isEmpty()) return;
+        activeSourceId = sourceId;
+        activeSourceName = sourceId;
+        try {
+            for (Object layer : PuppetGroupMeshBridge.frameLayers()) {
+                if (sourceId.equals(PuppetGroupMeshBridge.layerId(layer))) {
+                    activeSourceName = PuppetGroupMeshBridge.layerName(layer);
+                    break;
+                }
+            }
+        } catch (Throwable ignored) { }
+        open();
+    }
+
     public static void open() {
         try {
             String sourceId = activeSourceId;
