@@ -226,7 +226,7 @@ public final class PuppetGroupMeshBridge {
             Class<?> rendererType = Class.forName("sDnRi");
             Method boundsMethod = rendererType.getMethod("eUCyQ", rendererType,
                     List.class, Map.class, List.class, Map.class);
-            Object nativeEmptyMap = Class.forName("LLlvmIZX").getField("KUafst").get(null);
+            Object nativeEmptyMap = Class.forName("LlvmIZX").getField("KUafst").get(null);
             Object result = boundsMethod.invoke(null, renderer, children, transforms, all, nativeEmptyMap);
             return result instanceof float[] && ((float[])result).length >= 4 ? (float[])result : null;
         } catch (Throwable ignored) {

@@ -721,6 +721,18 @@ jobs:
           cp keyflow-original/newton-native/third_party/BOX2D-LICENSE.txt \
             work/keyflaw-decoded/assets/newton/BOX2D-LICENSE.txt
 
+          # Validate reflection class-name mapping for the Group bounds helper before packaging.
+          python3 - <<'PY'
+          from pathlib import Path
+          bridge = Path("keyflow-original/android/PuppetGroupMeshBridge.java").read_text(encoding="utf-8")
+          singleton = Path("work/keyflaw-decoded/smali_classes2/LlvmIZX.smali")
+          if 'Class.forName("LlvmIZX").getField("KUafst")' not in bridge:
+              raise SystemExit("Group bounds helper singleton reflection class name is wrong")
+          if not singleton.is_file() or ".class public final LLlvmIZX;" not in singleton.read_text(encoding="utf-8"):
+              raise SystemExit("Recovered Keyflow empty-map singleton descriptor changed")
+          print("Group Puppet bounds singleton reflection target: PASS")
+          PY
+
           # Compile the Newton JNI Java facade with the preserved Group Puppet bridge.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
