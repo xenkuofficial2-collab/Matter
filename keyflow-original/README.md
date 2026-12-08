@@ -10,11 +10,12 @@ See the root `PROJECT-HANDOFF.md` for the authoritative scope, including the req
 
 ## Current implementation notes — 2026-12-08
 
-### User priority for the next repair pass
+### User priority (confirmed 2026-12-08)
 
-1. Make Group Puppet deform the complete Group composite, with pins belonging to the Group rather than one child image.
-2. Add a Newton icon/action to the actual Keyflow editor toolbar, using the app's existing toolbar item construction pattern.
-3. Defer the whole-layer Puppet Link UI and broader Newton parity work until the user explicitly returns to them.
+1. Fix Group Puppet so pin editing, Puppet state and keyframes target the selected Group itself, not a child image.
+2. Fix the whole-layer Puppet Link control inside the existing Puppet Tool, without Compose/ART verifier crashes.
+3. Add a Newton icon/action to the actual Keyflow editor toolbar. Do this before further Newton engine parity work.
+4. After the toolbar entry works, continue with Newton's actual engine and feature/settings integration.
 
 ### Verified reverse-engineering findings
 
@@ -24,7 +25,11 @@ See the root `PROJECT-HANDOFF.md` for the authoritative scope, including the req
 - Group pin setup is patched in `QjdSO9.v1mQyGQ4`; the Boolean result from `ensureGroupMesh` must be checked and a failed Group mesh preparation must exit before reading the Puppet state.
 - The Java regression tests cover Group bounds, transforms, grid topology, pin remapping, child order, nested Groups and recursion protection. These tests do **not** prove GPU rendering, pin hit-testing or Group deformation on a physical Android device.
 - The old Newton Plugins insertion in `VpmfFa1.invoke` was in a layer-settings detail composer, not the editor toolbar. Do not reuse that insertion point. Generic row helpers such as `VhIZPM1.CndAFIXdM` are not themselves proof of a toolbar call site.
-- The previous whole-layer Link inspector patch has caused an ART VerifyError in `rKVRNJNi.td5dR1AD`. Leave that inspector method untouched while Group Puppet and the Newton toolbar are prioritized.
+- Group Puppet's actual state path is `LIgRnol01.v1mQyGQ4()` (selected layer getter) plus `LIgRnol01.cXGPd(LXe0mZuJH;)` (Puppet state persistence). Before the Group resolver was added, both used the selected child image ID, even when Group mesh setup attached a mesh to the Group object. The new workflow hook calls `PuppetGroupMeshBridge.resolvePuppetTarget` for reads and `resolvePuppetTargetId` for writes.
+- The current target resolver preserves an explicitly selected Group and maps a child image to its nearest containing Group. Regression tests now cover child-to-parent resolution, nested Groups, explicit Group selection, persistence ID and ordinary layers. This is JVM-level verification only; the live UI/Android behavior still needs testing.
+- Group bitmap rendering uses `JcUBBk.fzZ6OQ2f` and `groupDrawOffsets`; the current safe instruction sequence uses `const/16 v25` for indexing while keeping X/Y offsets in v0/v3. The Group recursive renderer must keep `invoke-virtual/range {p0 .. p12}`.
+- The previous Link inspector patch caused an ART VerifyError in `rKVRNJNi.td5dR1AD`. The current workflow no longer spills/restores live Compose registers; it allocates v28..v35 as fresh locals and uses `const/16` for high local registers (because `const/4` only supports v0–v15). This is not yet considered crash-free until the Android 12 app launches and the Link action opens.
+- The Link bridge/picker already provides persistence, layer selection, link/unlink actions and cycle checks. Shared mesh deformation and inherited motion must still be verified.
 
 ### Crash-safety requirements
 
