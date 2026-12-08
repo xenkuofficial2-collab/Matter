@@ -111,11 +111,11 @@ public final class PuppetGroupMeshBridgeSelfTest {
         catch(IllegalArgumentException expected) { badPinBounds=true; }
         check("invalid old mesh dimensions reject pin remap",badPinBounds);
 
-        java.util.List<PuppetGroupMeshBridge.GroupLayerStub> groupLayers =
+        java.util.List<GroupLayerStub> groupLayers =
                 java.util.Arrays.asList(
-                        new PuppetGroupMeshBridge.GroupLayerStub("photo"),
-                        new PuppetGroupMeshBridge.GroupLayerStub("eye"),
-                        new PuppetGroupMeshBridge.GroupLayerStub("mouth"));
+                        new GroupLayerStub("photo"),
+                        new GroupLayerStub("eye"),
+                        new GroupLayerStub("mouth"));
         java.util.List<Object> groupRefs = new java.util.ArrayList<Object>();
         groupRefs.add("eye");
         groupRefs.add("missing");
@@ -124,8 +124,8 @@ public final class PuppetGroupMeshBridgeSelfTest {
         java.util.List<Object> resolved =
                 PuppetGroupMeshBridge.resolveGroupChildren(groupRefs, groupLayers);
         check("group children resolve in Group order", resolved.size() == 2
-                && "eye".equals(((PuppetGroupMeshBridge.GroupLayerStub) resolved.get(0)).fzZ6OQ2f)
-                && "photo".equals(((PuppetGroupMeshBridge.GroupLayerStub) resolved.get(1)).fzZ6OQ2f));
+                && "eye".equals(((GroupLayerStub) resolved.get(0)).fzZ6OQ2f)
+                && "photo".equals(((GroupLayerStub) resolved.get(1)).fzZ6OQ2f));
         check("nested Group references remain layer objects",
                 PuppetGroupMeshBridge.resolveGroupChildren(
                         java.util.Collections.singletonList(groupLayers.get(2)), groupLayers)
@@ -134,8 +134,8 @@ public final class PuppetGroupMeshBridgeSelfTest {
                 PuppetGroupMeshBridge.resolveGroupChildren(
                         java.util.Collections.emptyList(), groupLayers).isEmpty());
 
-        PuppetGroupMeshBridge.GroupLayerStub outerGroup =
-                new PuppetGroupMeshBridge.GroupLayerStub("outer-group");
+        GroupLayerStub outerGroup =
+                new GroupLayerStub("outer-group");
         check("first Group render enters recursion guard",
                 PuppetGroupMeshBridge.beginGroupRender(outerGroup));
         check("cyclic Group render is rejected",
