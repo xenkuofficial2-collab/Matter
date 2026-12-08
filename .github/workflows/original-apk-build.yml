@@ -773,14 +773,16 @@ jobs:
           # Extend the existing icon composable with Keyflow's own Plugin vector glyph.
           icon_path = root / "jQjup.smali"
           icon = icon_path.read_text(encoding="utf-8")
-          icon_anchor = """              :goto_1d
+          icon_anchor = """
+              :goto_1d
               return-object v3
 
               nop
 
               :pswitch_data_0
-          """
-          icon_case = """              :goto_1d
+          """.lstrip("\n")
+          icon_case = """
+              :goto_1d
               return-object v3
 
               # Newton: render Keyflow's built-in Plugin vector glyph.
@@ -820,21 +822,23 @@ jobs:
               nop
 
               :pswitch_data_0
-          """
+          """.lstrip("\n")
           if icon.count(":pswitch_1d") != 0:
               raise SystemExit("Newton icon switch case already exists; refusing duplicate insertion")
           if icon.count(icon_anchor) != 1:
               raise SystemExit("Could not locate the exact end of the icon composable")
           icon = icon.replace(icon_anchor, icon_case, 1)
-          switch_anchor = """                  :pswitch_1
+          switch_anchor = """
+                  :pswitch_1
                   :pswitch_0
               .end packed-switch
-          """
-          switch_replacement = """                  :pswitch_1
+          """.lstrip("\n")
+          switch_replacement = """
+                  :pswitch_1
                   :pswitch_0
                   :pswitch_1d
               .end packed-switch
-          """
+          """.lstrip("\n")
           if icon.count(switch_anchor) != 1:
               raise SystemExit("Could not extend the icon composable's packed switch")
           icon = icon.replace(switch_anchor, switch_replacement, 1)
@@ -843,12 +847,14 @@ jobs:
           # Add the Newton item after the existing Puppet button in the same tool row.
           toolbar_path = root / "VpmfFa1.smali"
           toolbar = toolbar_path.read_text(encoding="utf-8")
-          toolbar_anchor = """              :goto_13
+          toolbar_anchor = """
+              :goto_13
               new-instance v1, LjQjup;
 
               const/16 v2, 0x1c
-          """
-          toolbar_insert = """              :goto_13
+          """.lstrip("\n")
+          toolbar_insert = """
+              :goto_13
               # Newton entry follows the existing Puppet item in the bottom tool selector.
               new-instance v1, LjQjup;
               const/16 v2, 0x1d
@@ -868,7 +874,7 @@ jobs:
               new-instance v1, LjQjup;
 
               const/16 v2, 0x1c
-          """
+          """.lstrip("\n")
           if toolbar.count("Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;") != 0:
               raise SystemExit("Newton toolbar callback already exists; refusing duplicate insertion")
           if toolbar.count(toolbar_anchor) != 1:
