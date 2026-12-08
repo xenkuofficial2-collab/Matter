@@ -860,83 +860,30 @@ jobs:
           print("Group Puppet pin handler guards composite initialization and preserves ordinary layer path: PASS")
           PY
 
-          # Route Puppet reads and keyframe writes through the Group composite target.
-          # Keyflow's selection ID may still point at a Group child image; the existing
-          # Puppet controller otherwise reads and persists that child's Puppet state.
+          # Preserve Keyflow's native layer selection semantics:
+          # a selected/collapsed Group owns composite Puppet, while an individually
+          # selected child inside an expanded Group owns its own ordinary Puppet state.
           python3 - <<'PY'
           from pathlib import Path
-
           target = Path("work/keyflaw-decoded/smali/IgRnol01.smali")
           source = target.read_text(encoding="utf-8")
-
-          # Resolve the selected layer to its containing (outermost) Group before
-          # QjdSO9 reads the Puppet state. Ordinary layers remain unchanged.
           getter_sig = ".method public final v1mQyGQ4()LKR2XxHdAY;"
-          if source.count(getter_sig) != 1:
-              raise SystemExit("Puppet selected-layer getter not found exactly once")
-          a = source.index(getter_sig)
-          b = source.index(".end method", a)
-          getter = source[a:b]
-          if "PuppetGroupMeshBridge;->resolvePuppetTarget" not in getter:
-              if "    .locals 4" not in getter:
-                  raise SystemExit("Puppet selected-layer getter register layout changed")
-              marker = "    :goto_0\n    check-cast v1, LKR2XxHdAY;"
-              if getter.count(marker) != 1:
-                  raise SystemExit("Puppet selected-layer getter return boundary changed")
-              getter = getter.replace("    .locals 4", "    .locals 5", 1)
-              replacement = """    :goto_0
-              iget-object v4, p0, LIgRnol01;->KUafst:Lv61bO;
-              invoke-static {v1, v4}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;
-              move-result-object v1
-              check-cast v1, LKR2XxHdAY;"""
-              getter = getter.replace(marker, replacement, 1)
-              source = source[:a] + getter + source[b:]
-
-          # Resolve the exact ID used by the existing model update before replacing
-          # its layer object. This makes the generated Puppet state/keyframes persist
-          # to the Group object, not merely render from the Group mesh temporarily.
           save_sig = ".method public final cXGPd(LXe0mZuJH;)V"
-          if source.count(save_sig) != 1:
-              raise SystemExit("Puppet state persistence method not found exactly once")
-          a = source.index(save_sig)
-          b = source.index(".end method", a)
-          save_method = source[a:b]
-          if "PuppetGroupMeshBridge;->resolvePuppetTargetId" not in save_method:
-              marker = "    iget-object v1, v0, LIgRnol01;->KUafst:Lv61bO;"
-              if save_method.count(marker) != 1:
-                  raise SystemExit("Puppet state persistence layer-list lookup changed")
-              if save_method.count("    iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;") != 1:
-                  raise SystemExit("Puppet state persistence selected-ID lookup changed")
-              save_method = save_method.replace(
-                  marker,
-                  marker + chr(10)
-                  + "    iget-object v7, v0, LIgRnol01;->VcEHm:Ljava/lang/String;" + chr(10)
-                  + "    invoke-static {v7, v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTargetId(Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;" + chr(10)
-                  + "    move-result-object v7",
-                  1
-              )
-              save_method = save_method.replace(
-                  "    iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;",
-                  "    move-object v5, v7",
-                  1
-              )
-              source = source[:a] + save_method + source[b:]
-
-          target.write_text(source, encoding="utf-8")
-          verify = target.read_text(encoding="utf-8")
-          a = verify.index(getter_sig)
-          b = verify.index(".end method", a)
-          getter = verify[a:b]
-          a = verify.index(save_sig)
-          b = verify.index(".end method", a)
-          save_method = verify[a:b]
-          if "resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;" not in getter:
-              raise SystemExit("Puppet Group target is not used by the selected-layer getter")
-          if "resolvePuppetTargetId(Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;" not in save_method:
-              raise SystemExit("Puppet keyframe write does not resolve to the Group ID")
-          if ".locals 5" not in getter or ".locals 25" not in save_method:
-              raise SystemExit("Puppet Group target routing changed an unsafe register layout")
-          print("Group Puppet reads and keyframe writes resolve to the same composite Group target: PASS")
+          if source.count(getter_sig) != 1 or source.count(save_sig) != 1:
+              raise SystemExit("Native Puppet selected-layer getter/save method changed")
+          ga = source.index(getter_sig)
+          gb = source.index(".end method", ga)
+          getter = source[ga:gb]
+          sa = source.index(save_sig)
+          sb = source.index(".end method", sa)
+          save_method = source[sa:sb]
+          if "resolvePuppetTarget" in getter or "resolvePuppetTargetId" in save_method:
+              raise SystemExit("Child Puppet is still being redirected to its containing Group")
+          if "iget-object v3, p0, LIgRnol01;->VcEHm:Ljava/lang/String;" not in getter:
+              raise SystemExit("Native Puppet getter no longer resolves the exact selected layer ID")
+          if "iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;" not in save_method:
+              raise SystemExit("Native Puppet save path no longer uses the selected layer ID")
+          print("Collapsed Group and expanded child Puppet selection ownership: PASS")
           PY
 
           # No floating plugin button or placeholder Plugins screen is installed.
@@ -1028,97 +975,6 @@ jobs:
           PY
 
                     # Compile the Group Puppet regression suite and Newton's native Java/UI layer.
-          # Keep Group pin hit-testing in the same local coordinate space as its off-screen mesh.
-          # The Group bitmap is rasterized from the union bounds with its origin shifted to (0,0).
-          # Patch the pure mapping helper into the bridge source before compiling and test both
-          # local coordinates (unchanged) and absolute composition coordinates (translated).
-          python3 - <<'PY'
-          from pathlib import Path
-
-          bridge_path = Path("keyflow-original/android/PuppetGroupMeshBridge.java")
-          bridge = bridge_path.read_text(encoding="utf-8")
-          bridge_marker = "    static float[] calculateDrawOffsets(float minX, float minY,"
-          bridge_method = """    /** Keep Puppet pin coordinates consistent with the Group's union-bounds mesh origin. */
-              static float[] normalizeGroupPinCoordinates(float[] bounds, float width, float height,
-                                                           float x, float y) {
-                  float[] unchanged = new float[]{x, y};
-                  if (!Float.isFinite(width) || !Float.isFinite(height)
-                          || width < MIN_SIZE || height < MIN_SIZE
-                          || !Float.isFinite(x) || !Float.isFinite(y)) return unchanged;
-
-                  // The normal Keyflow pointer transform already produces mesh-local coordinates.
-                  // Preserve those exactly; only translate when the incoming point is outside
-                  // the Group's (0,0,width,height) mesh but inside after applying the FBO origin.
-                  if (insideGroupMesh(x, y, width, height)) return unchanged;
-                  if (bounds == null || bounds.length < 4
-                          || !Float.isFinite(bounds[0]) || !Float.isFinite(bounds[1])
-                          || !Float.isFinite(bounds[2]) || !Float.isFinite(bounds[3])) return unchanged;
-
-                  float minX = Math.min(bounds[0], bounds[2]);
-                  float minY = Math.min(bounds[1], bounds[3]);
-                  float localX = x - minX;
-                  float localY = y - minY;
-                  if (!insideGroupMesh(localX, localY, width, height)) return unchanged;
-                  if (localX < 0f) localX = 0f; else if (localX > width) localX = width;\n                  if (localY < 0f) localY = 0f; else if (localY > height) localY = height;\n                  return new float[]{localX, localY};
-              }
-
-              private static boolean insideGroupMesh(float x, float y, float width, float height) {
-                  return x >= -0.5f && y >= -0.5f
-                          && x <= width + 0.5f && y <= height + 0.5f;
-              }
-
-              /** Called only from the Group Puppet pin gesture; normal layer coordinates are untouched. */
-              public static float[] normalizeGroupPinPosition(Object group, Object mesh, float x, float y) {
-                  if (group == null || mesh == null || !PuppetLayerLinkBridge.isGroupSource(group))
-                      return new float[]{x, y};
-              try {
-                  float width = floatField(mesh, "URJ8dKDdJ", Float.NaN);
-                  float height = floatField(mesh, "CndAFIXdM", Float.NaN);
-                  return normalizeGroupPinCoordinates(currentGroupBounds(group), width, height, x, y);
-              } catch (Throwable ignored) {
-                  return new float[]{x, y};
-              }
-              }
-
-          """
-          if "normalizeGroupPinCoordinates(float[] bounds" not in bridge:
-              if bridge.count(bridge_marker) != 1:
-                  raise SystemExit("Group pin coordinate helper insertion point changed")
-              bridge = bridge.replace(bridge_marker, bridge_method + bridge_marker, 1)
-              bridge_path.write_text(bridge, encoding="utf-8")
-
-          test_path = Path("keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java")
-          tests = test_path.read_text(encoding="utf-8")
-          test_marker = "        float[] drawOffsets = PuppetGroupMeshBridge.calculateDrawOffsets("
-          test_block = """        float[] localGroupPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
-                  new float[]{320f, 180f, 720f, 480f}, 400f, 300f, 120f, 80f);
-          near("already-local Group pin X remains unchanged", 120f, localGroupPin[0]);
-          near("already-local Group pin Y remains unchanged", 80f, localGroupPin[1]);
-
-          float[] translatedGroupPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
-                  new float[]{320f, 180f, 720f, 480f}, 400f, 300f, 420f, 260f);
-          near("absolute Group pin X translated to mesh-local space", 100f, translatedGroupPin[0]);
-          near("absolute Group pin Y translated to mesh-local space", 80f, translatedGroupPin[1]);
-
-          float[] negativeOriginPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
-                  new float[]{-200f, -100f, 200f, 200f}, 400f, 300f, -100f, -50f);
-          near("negative Group origin pin X translated", 100f, negativeOriginPin[0]);
-          near("negative Group origin pin Y translated", 50f, negativeOriginPin[1]);
-
-          float[] missingBoundsPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
-                  null, 400f, 300f, 420f, 260f);
-          near("missing bounds preserve original Group pin X", 420f, missingBoundsPin[0]);
-          near("missing bounds preserve original Group pin Y", 260f, missingBoundsPin[1]);
-
-          """
-          if "absolute Group pin X translated to mesh-local space" not in tests:
-              if tests.count(test_marker) != 1:
-                  raise SystemExit("Group pin coordinate regression-test insertion point changed")
-              tests = tests.replace(test_marker, test_block + test_marker, 1)
-              test_path.write_text(tests, encoding="utf-8")
-          print("Group pin coordinate normalization + regression cases: PASS")
-          PY
-
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/android/PuppetLayerLinkBridge.java \
@@ -1168,21 +1024,10 @@ jobs:
           method = source[start:end]
 
           selected = "    check-cast v1, LKR2XxHdAY;"
-          if "PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;" not in method:
-              if method.count(selected) != 1 or "    .locals 39" not in method:
-                  raise SystemExit("Puppet selected-layer resolution point changed")
-              resolve = chr(10).join([
-                  selected,
-                  "    move-object/from16 v37, v1",
-                  "    move-object/from16 v38, p0",
-                  "    invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
-                  "    move-result-object v1",
-                  "    check-cast v1, LKR2XxHdAY;",
-                  "    if-eqz v1, :puppet_group_target_id_ready",
-                  "    iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
-                  "    :puppet_group_target_id_ready",
-              ])
-              method = method.replace(selected, resolve, 1)
+          if method.count(selected) != 1:
+              raise SystemExit("Native selected-layer object check changed")
+          # Do not remap a visible child to its parent Group. Selecting the Group row
+          # gives composite Puppet; selecting a child while expanded gives child Puppet.
 
           # This is the actual Puppet settings composer: it owns the QjdSO9
           # model, pin list, selected pin, and Puppet state controls. Add Link here,
@@ -1215,12 +1060,6 @@ jobs:
           end = verify.index(".end method", start)
           method = verify[start:end]
           required = [
-              "move-object/from16 v37, v1",
-              "move-object/from16 v38, p0",
-              "invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
-              "if-eqz v1, :puppet_group_target_id_ready",
-              "iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
-              ":puppet_group_target_id_ready",
               "PuppetLayerLinkClick;-><init>()V",
               "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
               ".locals 47",
@@ -1229,11 +1068,9 @@ jobs:
           for item in required:
               if item not in method:
                   raise SystemExit("Puppet Group/Link integration missing: " + item)
-          if method.index("resolvePuppetTarget") > method.index("PuppetLayerLinkBridge;->captureTarget"):
-              raise SystemExit("Puppet Link source is captured before Group target resolution")
           if method.index("Link layer") < method.index(row_marker):
               raise SystemExit("Link row not inserted after Puppet controls title")
-          print("Actual Puppet session resolves Group keyframe owner and contains Link row: PASS")
+          print("Actual Puppet session preserves selected Group/child owner and contains Link row: PASS")
           PY
 
           # Refresh the complete composition list from the real Puppet session and
@@ -1445,6 +1282,53 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
+          # Apply the Group union-bounds origin in the shared Puppet viewport transform.
+          # This is upstream of the barycentric triangle hit-test: mesh points are projected
+          # with +GroupOrigin, while screen pointers are inverse-projected with -GroupOrigin.
+          target = Path("work/keyflaw-decoded/smali/X657P.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public final fzZ6OQ2f(J)LeP56CvtBY;"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet local-to-canvas transform not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          call = "PuppetGroupMeshBridge;->toDisplayPoint(J)J"
+          if call not in method:
+              marker = "    iget-wide v0, p0, LX657P;->l5z18uwsb:J"
+              if method.count(marker) != 1:
+                  raise SystemExit("Puppet mesh-to-canvas transform input changed")
+              method = method.replace(marker, chr(10).join([
+                  "    invoke-static {p1, p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->toDisplayPoint(J)J",
+                  "    move-result-wide p1",
+                  marker,
+              ]), 1)
+          if call not in method:
+              raise SystemExit("Group origin is not added before Puppet mesh projection")
+          source = source[:start] + method + source[end:]
+
+          signature = ".method public final v1mQyGQ4(FF)LeP56CvtBY;"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet canvas-to-local transform not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          call = "PuppetGroupMeshBridge;->fromDisplayPoint(J)J"
+          if call not in method:
+              marker = "    new-instance p2, LeP56CvtBY;"
+              if method.count(marker) != 1:
+                  raise SystemExit("Puppet pointer inverse-transform result changed")
+              method = method.replace(marker, chr(10).join([
+                  "    invoke-static {p0, p1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->fromDisplayPoint(J)J",
+                  "    move-result-wide p0",
+                  marker,
+              ]), 1)
+          if call not in method:
+              raise SystemExit("Group origin is not removed after Puppet pointer inverse projection")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+          print("Group Puppet mesh projection and pointer inverse-projection share union-bounds origin: PASS")
+
           # Puppet panel reads and pin placement must see the same Group mesh state,
           # including the fallback overlay when the Android runtime rejects a write
           # to Keyflow's final immutable layer field.
@@ -1461,6 +1345,7 @@ jobs:
               "    iget-object p0, p0, LQjdSO9;->v1mQyGQ4:LIgRnol01;",
               "    invoke-virtual {p0}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
               "    move-result-object p0",
+              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->setActivePuppetTarget(Ljava/lang/Object;)V",
               "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
               "    move-result-object p0",
               "    check-cast p0, LXe0mZuJH;",
@@ -1486,28 +1371,6 @@ jobs:
                   raise SystemExit("Puppet pin state read point changed")
               method = method.replace(old_state, new_state, 1)
 
-          # QjdSO9 receives both the screen pointer and a mesh-local point. For a Group,
-          # the latter can still carry the composition-space origin while the off-screen
-          # mesh is zero-based. Translate only out-of-range points that become valid after
-          # subtracting the current Group union-bounds minimum.
-          pin_hit_test = "    invoke-static {v5, v8, v9}, LcQxpm9K;->cXGPd(LlribxuVa;FF)I"
-          pin_normalizer = chr(10).join([
-              "    invoke-virtual {v6}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
-              "    move-result-object v10",
-              "    invoke-static {v10, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F",
-              "    move-result-object v10",
-              "    const/4 v11, 0x0",
-              "    aget v8, v10, v11",
-              "    const/4 v11, 0x1",
-              "    aget v9, v10, v11",
-              "",
-          ])
-          if "normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F" not in method:
-              if method.count(pin_hit_test) != 1:
-                  raise SystemExit("Group pin hit-test insertion point changed")
-              method = method.replace(pin_hit_test, pin_normalizer + pin_hit_test, 1)
-          if "normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F" not in method:
-              raise SystemExit("Group pin coordinate normalization hook missing")
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
