@@ -230,9 +230,12 @@ public final class PuppetGroupMeshBridge {
             if (PuppetLayerLinkBridge.isGroupSource(group)) {
                 Object source = field(group, "JRlVn4f");
                 Object childRefs = field(source, "fzZ6OQ2f");
-                if (!(childRefs instanceof List)) return Collections.emptyList();
-                refs.addAll(includeLinkedTargets((List<?>) childRefs,
-                        PuppetLayerLinkBridge.linkedTargetIds(layerId(group))));
+                if (childRefs instanceof List) refs.addAll((List<?>) childRefs);
+                // Keyflow's native Group compositor treats VcEHm (the child's
+                // parent ID) as authoritative. Supplement the serialized child ID
+                // list so Group mesh bounds match the actual editor hierarchy.
+                refs.addAll(includeParentChildren(layerId(group), allLayers));
+                refs.addAll(PuppetLayerLinkBridge.linkedTargetIds(layerId(group)));
             } else if (PuppetLayerLinkBridge.isCompositeSource(group)) {
                 String sourceId = stringField(group, "fzZ6OQ2f");
                 if (sourceId != null && !sourceId.isEmpty()) refs.add(sourceId);
@@ -244,6 +247,19 @@ public final class PuppetGroupMeshBridge {
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
+    }
+
+    /** Finds children using Keyflow's authoritative layer-parent relationship. */
+    static List<Object> includeParentChildren(String groupId, List<?> layers) {
+        List<Object> result = new ArrayList<Object>();
+        if (groupId == null || groupId.trim().isEmpty() || layers == null) return result;
+        for (Object layer : layers) {
+            if (layer == null) continue;
+            try {
+                if (groupId.equals(stringField(layer, "VcEHm"))) result.add(layer);
+            } catch (Throwable ignored) { }
+        }
+        return result;
     }
 
     /** Adds whole-layer Puppet Link targets after the Group's declared children. */
