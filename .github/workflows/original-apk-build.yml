@@ -1270,6 +1270,7 @@ jobs:
                   "    invoke-static {p1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;",
                   "    move-result-object v0",
                   "    if-eqz v0, :puppet_link_state_local",
+                  "    check-cast v0, LKR2XxHdAY;",
                   "    move-object v1, p1",
                   "    move-object p1, v0",
                   "    invoke-virtual/range {p0 .. p3}, LsDnRi;->yY3OkS(LKR2XxHdAY;J)LXe0mZuJH;",
@@ -1285,6 +1286,8 @@ jobs:
               method = method.replace(old_state, inject, 1)
           if "PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;" not in method:
               raise SystemExit("Puppet renderer state routing was not installed")
+          if "check-cast v0, LKR2XxHdAY;" not in method:
+              raise SystemExit("Puppet linked source layer is not verifier-typed before recursive mesh lookup")
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
