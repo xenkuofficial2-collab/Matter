@@ -934,7 +934,7 @@ jobs:
           retention-days: 30
 
 
-      - name: Package 2D parent-link fix patch
+      - name: Package Newton native engine incremental patch
         shell: bash
         run: |
           set -euo pipefail
@@ -959,7 +959,7 @@ jobs:
           (cd dist && zip -q -9 -r Keyflow-Newton-Native-Engine-Patch.zip newton-native-incremental-patch)
           sha256sum dist/Keyflow-Newton-Native-Engine-Patch.zip
 
-      - name: Upload Puppet parent-link fix patch
+      - name: Upload Newton native engine patch
         uses: actions/upload-artifact@v4
         with:
           name: keyflow-newton-native-engine-patch
