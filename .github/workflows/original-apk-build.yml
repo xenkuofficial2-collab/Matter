@@ -860,6 +860,85 @@ jobs:
           print("Group Puppet pin handler guards composite initialization and preserves ordinary layer path: PASS")
           PY
 
+          # Route Puppet reads and keyframe writes through the Group composite target.
+          # Keyflow's selection ID may still point at a Group child image; the existing
+          # Puppet controller otherwise reads and persists that child's Puppet state.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          target = Path("work/keyflaw-decoded/smali/IgRnol01.smali")
+          source = target.read_text(encoding="utf-8")
+
+          # Resolve the selected layer to its containing (outermost) Group before
+          # QjdSO9 reads the Puppet state. Ordinary layers remain unchanged.
+          getter_sig = ".method public final v1mQyGQ4()LKR2XxHdAY;"
+          if source.count(getter_sig) != 1:
+              raise SystemExit("Puppet selected-layer getter not found exactly once")
+          a = source.index(getter_sig)
+          b = source.index(".end method", a)
+          getter = source[a:b]
+          if "PuppetGroupMeshBridge;->resolvePuppetTarget" not in getter:
+              if "    .locals 4" not in getter:
+                  raise SystemExit("Puppet selected-layer getter register layout changed")
+              marker = "    :goto_0\n    check-cast v1, LKR2XxHdAY;"
+              if getter.count(marker) != 1:
+                  raise SystemExit("Puppet selected-layer getter return boundary changed")
+              getter = getter.replace("    .locals 4", "    .locals 5", 1)
+              replacement = """    :goto_0
+              iget-object v4, p0, LIgRnol01;->KUafst:Lv61bO;
+              invoke-static {v1, v4}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;
+              move-result-object v1
+              check-cast v1, LKR2XxHdAY;"""
+              getter = getter.replace(marker, replacement, 1)
+              source = source[:a] + getter + source[b:]
+
+          # Resolve the exact ID used by the existing model update before replacing
+          # its layer object. This makes the generated Puppet state/keyframes persist
+          # to the Group object, not merely render from the Group mesh temporarily.
+          save_sig = ".method public final cXGPd(LXe0mZuJH;)V"
+          if source.count(save_sig) != 1:
+              raise SystemExit("Puppet state persistence method not found exactly once")
+          a = source.index(save_sig)
+          b = source.index(".end method", a)
+          save_method = source[a:b]
+          if "PuppetGroupMeshBridge;->resolvePuppetTargetId" not in save_method:
+              marker = "    iget-object v1, v0, LIgRnol01;->KUafst:Lv61bO;"
+              if save_method.count(marker) != 1:
+                  raise SystemExit("Puppet state persistence layer-list lookup changed")
+              if save_method.count("    iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;") != 1:
+                  raise SystemExit("Puppet state persistence selected-ID lookup changed")
+              save_method = save_method.replace(
+                  marker,
+                  marker + chr(10)
+                  + "    iget-object v7, v0, LIgRnol01;->VcEHm:Ljava/lang/String;" + chr(10)
+                  + "    invoke-static {v7, v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTargetId(Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;" + chr(10)
+                  + "    move-result-object v7",
+                  1
+              )
+              save_method = save_method.replace(
+                  "    iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;",
+                  "    move-object v5, v7",
+                  1
+              )
+              source = source[:a] + save_method + source[b:]
+
+          target.write_text(source, encoding="utf-8")
+          verify = target.read_text(encoding="utf-8")
+          a = verify.index(getter_sig)
+          b = verify.index(".end method", a)
+          getter = verify[a:b]
+          a = verify.index(save_sig)
+          b = verify.index(".end method", a)
+          save_method = verify[a:b]
+          if "resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;" not in getter:
+              raise SystemExit("Puppet Group target is not used by the selected-layer getter")
+          if "resolvePuppetTargetId(Ljava/lang/String;Ljava/util/List;)Ljava/lang/String;" not in save_method:
+              raise SystemExit("Puppet keyframe write does not resolve to the Group ID")
+          if ".locals 5" not in getter or ".locals 25" not in save_method:
+              raise SystemExit("Puppet Group target routing changed an unsafe register layout")
+          print("Group Puppet reads and keyframe writes resolve to the same composite Group target: PASS")
+          PY
+
           # No floating plugin button or placeholder Plugins screen is installed.
           # Newton's real Plugins toolbar section is the next editor integration stage.
 
