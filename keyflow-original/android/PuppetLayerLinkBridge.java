@@ -1,10 +1,8 @@
 package com.ryn.keyflaw.plugins;
 
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
-
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -14,9 +12,8 @@ import java.util.Set;
 
 /**
  * Whole-layer Puppet Link storage and composite-source routing.
- * The target layer is rendered in the source layer's existing Puppet mesh so
- * its pins and Sway/bounce affect the combined artwork without changing either
- * layer's independent composition transform.
+ * Android services are accessed reflectively so the same class can be used by
+ * host-side JVM regression tests without loading the Android framework.
  */
 public final class PuppetLayerLinkBridge {
     private static final String PREFS = "keyflaw_puppet_layer_links";
@@ -52,43 +49,68 @@ public final class PuppetLayerLinkBridge {
 
     public static List<String> linkedTargetIds(String sourceId) {
         if (sourceId == null || sourceId.trim().isEmpty()) return Collections.emptyList();
-        SharedPreferences prefs = preferences();
-        if (prefs == null) return Collections.emptyList();
-        Map<String, ?> values = prefs.getAll();
-        ArrayList<String> ids = new ArrayList<String>();
-        for (Map.Entry<String, ?> entry : values.entrySet()) {
-            if (!entry.getKey().startsWith(TARGET_PREFIX)) continue;
-            if (sourceId.equals(entry.getValue())) {
-                String targetId = entry.getKey().substring(TARGET_PREFIX.length());
-                if (!targetId.isEmpty()) ids.add(targetId);
+        try {
+            Object prefs = preferences();
+            if (prefs == null) return Collections.emptyList();
+            Object raw = prefs.getClass().getMethod("getAll").invoke(prefs);
+            if (!(raw instanceof Map)) return Collections.emptyList();
+            ArrayList<String> ids = new ArrayList<String>();
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) raw).entrySet()) {
+                if (!(entry.getKey() instanceof String)
+                        || !((String) entry.getKey()).startsWith(TARGET_PREFIX)) continue;
+                if (sourceId.equals(entry.getValue())) {
+                    String targetId = ((String) entry.getKey()).substring(TARGET_PREFIX.length());
+                    if (!targetId.isEmpty()) ids.add(targetId);
+                }
             }
+            Collections.sort(ids);
+            return ids;
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
         }
-        Collections.sort(ids);
-        return ids;
     }
 
     public static String sourceForTarget(String targetId) {
         if (targetId == null || targetId.trim().isEmpty()) return null;
-        SharedPreferences prefs = preferences();
-        return prefs == null ? null : prefs.getString(TARGET_PREFIX + targetId, null);
+        try {
+            Object prefs = preferences();
+            if (prefs == null) return null;
+            return (String) prefs.getClass().getMethod("getString", String.class, String.class)
+                    .invoke(prefs, TARGET_PREFIX + targetId, null);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     public static boolean linkTarget(String sourceId, String targetId) {
         if (sourceId == null || targetId == null || sourceId.trim().isEmpty()
                 || targetId.trim().isEmpty() || sourceId.equals(targetId)) return false;
         if (wouldCreateCycle(sourceId, targetId)) return false;
-        SharedPreferences prefs = preferences();
-        if (prefs == null) return false;
-        return prefs.edit().putString(TARGET_PREFIX + targetId, sourceId).commit();
+        try {
+            Object prefs = preferences();
+            if (prefs == null) return false;
+            Object editor = prefs.getClass().getMethod("edit").invoke(prefs);
+            editor.getClass().getMethod("putString", String.class, String.class)
+                    .invoke(editor, TARGET_PREFIX + targetId, sourceId);
+            return ((Boolean) editor.getClass().getMethod("commit").invoke(editor)).booleanValue();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     public static boolean unlinkTarget(String targetId, String sourceId) {
         if (targetId == null || targetId.trim().isEmpty()) return false;
-        SharedPreferences prefs = preferences();
-        if (prefs == null) return false;
-        String existing = prefs.getString(TARGET_PREFIX + targetId, null);
-        if (existing == null || (sourceId != null && !sourceId.equals(existing))) return false;
-        return prefs.edit().remove(TARGET_PREFIX + targetId).commit();
+        try {
+            Object prefs = preferences();
+            if (prefs == null) return false;
+            String existing = sourceForTarget(targetId);
+            if (existing == null || (sourceId != null && !sourceId.equals(existing))) return false;
+            Object editor = prefs.getClass().getMethod("edit").invoke(prefs);
+            editor.getClass().getMethod("remove", String.class).invoke(editor, TARGET_PREFIX + targetId);
+            return ((Boolean) editor.getClass().getMethod("commit").invoke(editor)).booleanValue();
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean wouldCreateCycle(String sourceId, String targetId) {
@@ -105,37 +127,45 @@ public final class PuppetLayerLinkBridge {
         try {
             String sourceId = activeSourceId;
             if (sourceId == null || sourceId.isEmpty()) return;
-            Context context = context();
+            Object context = context();
             if (context == null) return;
-            Intent intent = new Intent(context, PuppetLayerLinkActivity.class);
-            intent.putExtra("puppet_source_id", sourceId);
-            intent.putExtra("puppet_source_name",
-                    activeSourceName == null ? "Puppet source" : activeSourceName);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            Class<?> contextType = Class.forName("android.content.Context");
+            Class<?> intentType = Class.forName("android.content.Intent");
+            Class<?> activityType = Class.forName("com.ryn.keyflaw.plugins.PuppetLayerLinkActivity");
+            Constructor<?> constructor = intentType.getConstructor(contextType, Class.class);
+            Object intent = constructor.newInstance(context, activityType);
+            intentType.getMethod("putExtra", String.class, String.class)
+                    .invoke(intent, "puppet_source_id", sourceId);
+            intentType.getMethod("putExtra", String.class, String.class)
+                    .invoke(intent, "puppet_source_name",
+                            activeSourceName == null ? "Puppet source" : activeSourceName);
+            intentType.getMethod("addFlags", Integer.TYPE).invoke(intent, Integer.valueOf(0x10000000));
+            contextType.getMethod("startActivity", intentType).invoke(context, intent);
         } catch (Throwable error) {
             System.err.println("Puppet Link launch failed: " + error.getClass().getSimpleName());
         }
     }
 
-    static Context context() {
+    private static Object context() {
         try {
             Object value = Class.forName("com.ryn.keyflaw.firebase.UserScreenHelper")
                     .getMethod("getContext").invoke(null);
-            if (value instanceof Context) return (Context) value;
+            if (value != null) return value;
         } catch (Throwable ignored) { }
         try {
-            Object value = Class.forName("android.app.ActivityThread")
+            return Class.forName("android.app.ActivityThread")
                     .getMethod("currentApplication").invoke(null);
-            return value instanceof Context ? (Context) value : null;
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static SharedPreferences preferences() {
-        Context context = context();
-        return context == null ? null : context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    private static Object preferences() throws Exception {
+        Object context = context();
+        if (context == null) return null;
+        Class<?> contextType = Class.forName("android.content.Context");
+        return contextType.getMethod("getSharedPreferences", String.class, Integer.TYPE)
+                .invoke(context, PREFS, Integer.valueOf(0));
     }
 
     private static Object field(Object target, String name) throws Exception {

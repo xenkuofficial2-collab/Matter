@@ -844,6 +844,7 @@ jobs:
                     # Compile the Group Puppet regression suite and Newton's native Java/UI layer.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
+            keyflow-original/android/PuppetLayerLinkBridge.java \
             keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
@@ -894,7 +895,7 @@ jobs:
               method = method.replace("    .locals 28", "    .locals 36", 1)
               row = chr(10).join([
                   marker,
-                  "    const-string v28, \\"Link layer\\"",
+                  "    const-string v28, " + chr(34) + "Link layer" + chr(34),
                   "    const/4 v29, 0x0",
                   "    const/4 v30, 0x0",
                   "    const/4 v31, 0x0",
