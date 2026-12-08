@@ -343,6 +343,35 @@ public final class PuppetGroupMeshBridge {
         }
     }
 
+    /**
+     * Calculates the bitmap translation needed to rasterize composition-space Group
+     * children into a local off-screen bitmap whose origin is the combined bounds.
+     * Keyflow's GL transform scales from composition origin, so padding alone is not
+     * enough when the Group children are offset from (0, 0).
+     */
+    static float[] calculateDrawOffsets(float minX, float minY,
+                                        float scaleX, float scaleY, int padding) {
+        if (!Float.isFinite(minX) || !Float.isFinite(minY)
+                || !Float.isFinite(scaleX) || !Float.isFinite(scaleY)) {
+            return new float[]{padding, padding};
+        }
+        return new float[]{
+                padding - minX * scaleX,
+                padding - minY * scaleY
+        };
+    }
+
+    /** Offset for Keyflow's Group Puppet off-screen compositor. */
+    public static float[] groupDrawOffsets(Object group, float scaleX,
+                                           float scaleY, int padding) {
+        if (group == null || !PuppetLayerLinkBridge.isCompositeSource(group)) {
+            return new float[]{padding, padding};
+        }
+        float[] bounds = currentGroupBounds(group);
+        if (bounds == null || bounds.length < 4) return new float[]{padding, padding};
+        return calculateDrawOffsets(bounds[0], bounds[1], scaleX, scaleY, padding);
+    }
+
     static Grid gridForBounds(float width, float height) {
         int columns = clamp((int)Math.ceil(width / 80f), 8, 24);
         int rows = clamp((int)Math.ceil(height / 80f), 8, 24);
