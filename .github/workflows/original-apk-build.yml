@@ -380,12 +380,20 @@ jobs:
                   "    move-object/from16 v34, p6",
                   "    move-wide/from16 v35, p1",
                   "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
-                  "    invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
               ])
               at = method.index(marker) + len(marker)
               method = method[:at] + chr(10) + hook + method[at:]
           source = source[:start] + method + source[end:]
           renderer.write_text(source, encoding="utf-8")
+
+          # ART register-layout guard for the Newton frame capture: v32 is the
+          # Object receiver/source, v33 List, v34 Map, and v35/v36 the wide long.
+          if '    "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",' not in hook:
+              raise SystemExit("Newton captureFrame register range is invalid")
+          if '    "    invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",' in hook:
+              raise SystemExit("Newton captureFrame omits its leading Object register")
+
           print("Existing Group Puppet frame capture retained; no return hooks: PASS")
 
           # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
