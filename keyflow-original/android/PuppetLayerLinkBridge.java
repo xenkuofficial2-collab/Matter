@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Whole-layer Puppet Link storage and composite-source routing.
+ * Whole-layer Puppet Link storage and shared-source routing.
  * Android services are accessed reflectively so the same class can be used by
  * host-side JVM regression tests without loading the Android framework.
  */
