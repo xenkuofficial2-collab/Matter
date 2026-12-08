@@ -108,6 +108,19 @@ public final class NewtonPanelActivity extends Activity {
         preview = new NewtonPreview();
         preview.setBackgroundColor(0xff0a1019);
         root.addView(preview, new LinearLayout.LayoutParams(-1, dp(215)));
+        EditText compositionHeightInput = new EditText(this);
+        compositionHeightInput.setSingleLine(true);
+        compositionHeightInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        compositionHeightInput.setText("1080");
+        compositionHeightInput.setHint("Composition height (px)");
+        root.addView(compositionHeightInput,new LinearLayout.LayoutParams(-1,dp(42)));
+        Button importLayers=button("Import Keyflow Shape/Vector Layers");
+        importLayers.setOnClickListener(v->{
+            float height=1080f;
+            try{height=Float.parseFloat(compositionHeightInput.getText().toString());}catch(Throwable ignored){}
+            importKeyflowLayers(height);
+        });
+        root.addView(importLayers,new LinearLayout.LayoutParams(-1,dp(42)));
 
         LinearLayout transport = row();
         Button addDynamic = button("＋ Dynamic");
@@ -250,6 +263,19 @@ public final class NewtonPanelActivity extends Activity {
         selectedBody = id;
         preview.invalidate();
         updateBodyList();
+    }
+
+    private void importKeyflowLayers(float compositionHeight) {
+        if(world==null)return;
+        NewtonEditorBridge.Result result=NewtonEditorBridge.importCurrentFrame(world,compositionHeight);
+        for(NewtonEditorBridge.Item item:result.items){
+            bodies.add(item.body);bodyTypes.add(NewtonNative.BODY_DYNAMIC);
+            bodyNames.add(item.name);selectedBody=item.body;
+        }
+        updateBodyList();if(preview!=null)preview.invalidate();
+        status.setText("Frame "+result.frameTimeMs+" ms · imported "+result.items.size()+
+            " shape/vector · unsupported "+result.unsupported+" · failed "+result.failed+
+            (result.detail.isEmpty()?"":" · "+result.detail));
     }
 
     private void createDistanceJoint() {

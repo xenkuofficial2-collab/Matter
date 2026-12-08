@@ -378,6 +378,7 @@ jobs:
                   "    move-object/from16 v34, p6",
                   "    move-wide/from16 v35, p1",
                   "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+                  "    invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
               ])
               at = method.index(marker) + len(marker)
               method = method[:at] + chr(10) + hook + method[at:]
@@ -742,6 +743,7 @@ jobs:
             keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonPanelLauncher.java \
+            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonEditorBridge.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonPanelActivity.java
           CLASS_FILES="$(find work/plugin-classes -name '*.class' -print)"
           test -n "$CLASS_FILES"
@@ -749,6 +751,7 @@ jobs:
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex $CLASS_FILES
           cp dist/plugin-dex/classes.dex dist/classes5.dex
           strings dist/classes5.dex | grep -F 'NewtonNative'
+          strings dist/classes5.dex | grep -F 'NewtonEditorBridge'
           strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           echo "Newton JNI facade, interactive workspace and Group Puppet bridge DEX: PASS"
@@ -977,6 +980,9 @@ jobs:
           mkdir -p "$PATCH/keyflow-original/newton-native" "$PATCH/.github/workflows"
           cp -R keyflow-original/newton-native/. "$PATCH/keyflow-original/newton-native/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
+          mkdir -p "$PATCH/keyflow-original/android"
+          cp keyflow-original/android/PuppetGroupMeshBridge.java "$PATCH/keyflow-original/android/"
+          cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/keyflow-original/android/"
           cat > "$PATCH/README.md" <<'EOF'
           # Newton native engine foundation — incremental patch
 
@@ -986,7 +992,7 @@ jobs:
 
           The engine is pinned to upstream Box2D v2.4.2 commit 411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230 as a classic Box2D 2.x compatibility baseline. The exact Box2D revision inside Newton 4.0.76 cannot be verified from the supplied archive.
 
-          Included foundation: native C++ world API and solver loop, JNI facade, Java lifecycle wrapper, body/fixture/joint data contracts, and host-side regression tests. It covers the seven documented body categories and seven joint categories, including a first Blob approximation. It is not full feature parity yet: preview rendering, layer contour extraction/convex decomposition, property graphs/keyframes, scene snapshots/settings, complete specialized effect parity, actual Keyflow layer/timeline import-export, and the native Plugins toolbar integration remain follow-up work.
+          Included: native C++ world, JNI, Newton editor workspace, actual editor Plugins tool-strip entry, Group Puppet initialization fix and a Keyflow frame adapter. Import supports Keyflow preset Shape and Vector path sources that resolve to one filled contour. Multi-contour fills/holes, unsupported source types, timeline keyframe baking, property graphs and remaining Newton parity features are still follow-up work.
 
           Do not add this engine to MainActivity startup. Load it lazily from the Newton plugin UI once the real toolbar entry and lifecycle integration are implemented.
           EOF
