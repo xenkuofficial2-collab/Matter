@@ -57,13 +57,13 @@ public final class PuppetLayerLinkActivity extends Activity {
 
         targetSpinner = new Spinner(this);
         ArrayList<String> labels = new ArrayList<String>();
-        List<?> layers = PuppetGroupMeshBridge.frameLayers();
+        List<?> layers = PuppetLayerLinkBridge.frameLayers();
         for (Object layer : layers) {
-            String id = PuppetGroupMeshBridge.layerId(layer);
+            String id = PuppetLayerLinkBridge.layerId(layer);
             if (id == null || id.equals(sourceId)) continue;
             targetIds.add(id);
             String currentSource = PuppetLayerLinkBridge.sourceForTarget(id);
-            String label = PuppetGroupMeshBridge.layerName(layer);
+            String label = PuppetLayerLinkBridge.layerName(layer);
             if (sourceId.equals(currentSource)) label += "  · linked";
             else if (currentSource != null) label += "  · linked elsewhere";
             labels.add(label);
