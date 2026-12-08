@@ -64,6 +64,64 @@ void gravityAndStaticBody() {
     const auto contacts = world.drainContactEvents();
     require(!contacts.empty(), "begin/end contact events are captured");
 }
+void compositionBoundaryWalls() {
+    SolverSettings settings;
+    settings.gravityMetersPerSecond = {0.0f, 0.0f};
+    settings.pixelsPerMeter = 100.0f;
+    settings.substeps = 4;
+
+    NewtonWorld insideWorld(settings);
+    const BodyHandle insideWalls = insideWorld.createBoundaryWalls(
+        400.0f, 300.0f, false, false, false, true, true, 0.2f, 0.0f);
+    require(insideWalls != 0, "one-sided composition bottom wall is created");
+    BodyDesc insideDesc;
+    insideDesc.positionPixels = {200.0f, 35.0f};
+    const BodyHandle insideBall = insideWorld.createBody(insideDesc);
+    require(insideBall != 0 && insideWorld.addCircleFixture(insideBall, 10.0f),
+            "inside test body fixture is created");
+    require(insideWorld.setBodyVelocityPixels(insideBall, {0.0f, -300.0f}, 0.0f),
+            "inside test body velocity is set");
+    for (int i = 0; i < 120; ++i)
+        require(insideWorld.step(1.0f / 120.0f), "inside wall test steps");
+    const auto insideState = insideWorld.bodyState(insideBall);
+    require(insideState && insideState->positionPixels.y >= 8.0f,
+            "one-sided wall blocks a body leaving the composition");
+
+    NewtonWorld entryWorld(settings);
+    const BodyHandle entryWalls = entryWorld.createBoundaryWalls(
+        400.0f, 300.0f, false, false, false, true, true, 0.2f, 0.0f);
+    require(entryWalls != 0, "outside-entry wall is created");
+    BodyDesc outsideDesc;
+    outsideDesc.positionPixels = {200.0f, -35.0f};
+    const BodyHandle enteringBall = entryWorld.createBody(outsideDesc);
+    require(enteringBall != 0 && entryWorld.addCircleFixture(enteringBall, 10.0f),
+            "outside-entry test fixture is created");
+    require(entryWorld.setBodyVelocityPixels(enteringBall, {0.0f, 300.0f}, 0.0f),
+            "outside-entry velocity is set");
+    for (int i = 0; i < 60; ++i)
+        require(entryWorld.step(1.0f / 120.0f), "outside-entry wall test steps");
+    const auto enteringState = entryWorld.bodyState(enteringBall);
+    require(enteringState && enteringState->positionPixels.y > 10.0f,
+            "one-sided wall allows a body to enter from outside");
+
+    NewtonWorld twoSidedWorld(settings);
+    const BodyHandle twoSidedWalls = twoSidedWorld.createBoundaryWalls(
+        400.0f, 300.0f, false, false, false, true, false, 0.2f, 0.0f);
+    require(twoSidedWalls != 0, "two-sided composition bottom wall is created");
+    BodyDesc reverseDesc;
+    reverseDesc.positionPixels = {200.0f, -35.0f};
+    const BodyHandle reverseBall = twoSidedWorld.createBody(reverseDesc);
+    require(reverseBall != 0 && twoSidedWorld.addCircleFixture(reverseBall, 10.0f),
+            "two-sided comparison fixture is created");
+    require(twoSidedWorld.setBodyVelocityPixels(reverseBall, {0.0f, 300.0f}, 0.0f),
+            "two-sided comparison velocity is set");
+    for (int i = 0; i < 60; ++i)
+        require(twoSidedWorld.step(1.0f / 120.0f), "two-sided comparison steps");
+    const auto reverseState = twoSidedWorld.bodyState(reverseBall);
+    require(reverseState && reverseState->positionPixels.y < 0.0f,
+            "two-sided wall blocks entry from outside");
+}
+
 void concaveContourTriangulation() {
     SolverSettings settings; settings.gravityMetersPerSecond = {0.0f,-9.81f};
     NewtonWorld world(settings);
@@ -166,6 +224,7 @@ void blobAndFiltering() {
 
 int main() {
     gravityAndStaticBody();
+    compositionBoundaryWalls();
     concaveContourTriangulation();
     jointConstraint();
     aEmaticAndDormant();
