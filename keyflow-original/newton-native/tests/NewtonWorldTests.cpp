@@ -70,39 +70,66 @@ void compositionBoundaryWalls() {
     settings.pixelsPerMeter = 100.0f;
     settings.substeps = 4;
 
-    NewtonWorld insideWorld(settings);
-    const BodyHandle insideWalls = insideWorld.createBoundaryWalls(
-        400.0f, 300.0f, false, false, false, true, true, 0.2f, 0.0f);
-    require(insideWalls != 0, "one-sided composition bottom wall is created");
-    BodyDesc insideDesc;
-    insideDesc.positionPixels = {200.0f, 35.0f};
-    const BodyHandle insideBall = insideWorld.createBody(insideDesc);
-    require(insideBall != 0 && insideWorld.addCircleFixture(insideBall, 10.0f),
-            "inside test body fixture is created");
-    require(insideWorld.setBodyVelocityPixels(insideBall, {0.0f, -300.0f}, 0.0f),
-            "inside test body velocity is set");
-    for (int i = 0; i < 120; ++i)
-        require(insideWorld.step(1.0f / 120.0f), "inside wall test steps");
-    const auto insideState = insideWorld.bodyState(insideBall);
-    require(insideState && insideState->positionPixels.y >= 8.0f,
-            "one-sided wall blocks a body leaving the composition");
+    // Verify every independently selectable edge has the correct one-sided
+    // normal: bodies cannot leave through it, but may enter from outside.
+    const auto verifyOneSided = [&](const std::string& name,
+                                    bool left, bool top, bool right, bool bottom,
+                                    Vec2 insidePosition, Vec2 outwardVelocity,
+                                    Vec2 outsidePosition, Vec2 inwardVelocity,
+                                    bool useX, bool lowSide, float extent) {
+        NewtonWorld insideWorld(settings);
+        const BodyHandle insideWalls = insideWorld.createBoundaryWalls(
+            400.0f, 300.0f, left, top, right, bottom, true, 0.2f, 0.0f);
+        require(insideWalls != 0, name + " one-sided wall is created");
+        BodyDesc insideDesc;
+        insideDesc.positionPixels = insidePosition;
+        const BodyHandle insideBall = insideWorld.createBody(insideDesc);
+        require(insideBall != 0 && insideWorld.addCircleFixture(insideBall, 10.0f),
+                name + " inside test fixture is created");
+        require(insideWorld.setBodyVelocityPixels(insideBall, outwardVelocity, 0.0f),
+                name + " outward velocity is set");
+        for (int i = 0; i < 120; ++i)
+            require(insideWorld.step(1.0f / 120.0f), name + " inside test steps");
+        const auto insideState = insideWorld.bodyState(insideBall);
+        require(insideState.has_value(), name + " inside body state is readable");
+        const float insideCoordinate = useX ? insideState->positionPixels.x
+                                            : insideState->positionPixels.y;
+        require(lowSide ? insideCoordinate >= 8.0f : insideCoordinate <= extent - 8.0f,
+                name + " one-sided wall blocks exit from the composition");
 
-    NewtonWorld entryWorld(settings);
-    const BodyHandle entryWalls = entryWorld.createBoundaryWalls(
-        400.0f, 300.0f, false, false, false, true, true, 0.2f, 0.0f);
-    require(entryWalls != 0, "outside-entry wall is created");
-    BodyDesc outsideDesc;
-    outsideDesc.positionPixels = {200.0f, -35.0f};
-    const BodyHandle enteringBall = entryWorld.createBody(outsideDesc);
-    require(enteringBall != 0 && entryWorld.addCircleFixture(enteringBall, 10.0f),
-            "outside-entry test fixture is created");
-    require(entryWorld.setBodyVelocityPixels(enteringBall, {0.0f, 300.0f}, 0.0f),
-            "outside-entry velocity is set");
-    for (int i = 0; i < 60; ++i)
-        require(entryWorld.step(1.0f / 120.0f), "outside-entry wall test steps");
-    const auto enteringState = entryWorld.bodyState(enteringBall);
-    require(enteringState && enteringState->positionPixels.y > 10.0f,
-            "one-sided wall allows a body to enter from outside");
+        NewtonWorld entryWorld(settings);
+        const BodyHandle entryWalls = entryWorld.createBoundaryWalls(
+            400.0f, 300.0f, left, top, right, bottom, true, 0.2f, 0.0f);
+        require(entryWalls != 0, name + " outside-entry wall is created");
+        BodyDesc outsideDesc;
+        outsideDesc.positionPixels = outsidePosition;
+        const BodyHandle enteringBall = entryWorld.createBody(outsideDesc);
+        require(enteringBall != 0 && entryWorld.addCircleFixture(enteringBall, 10.0f),
+                name + " outside-entry fixture is created");
+        require(entryWorld.setBodyVelocityPixels(enteringBall, inwardVelocity, 0.0f),
+                name + " inward velocity is set");
+        for (int i = 0; i < 60; ++i)
+            require(entryWorld.step(1.0f / 120.0f), name + " outside-entry steps");
+        const auto enteringState = entryWorld.bodyState(enteringBall);
+        require(enteringState.has_value(), name + " entering body state is readable");
+        const float entryCoordinate = useX ? enteringState->positionPixels.x
+                                           : enteringState->positionPixels.y;
+        require(lowSide ? entryCoordinate > 10.0f : entryCoordinate < extent - 10.0f,
+                name + " one-sided wall allows entry from outside");
+    };
+
+    verifyOneSided("left", true, false, false, false,
+                   {35.0f, 150.0f}, {-300.0f, 0.0f},
+                   {-35.0f, 150.0f}, {300.0f, 0.0f}, true, true, 400.0f);
+    verifyOneSided("right", false, false, true, false,
+                   {365.0f, 150.0f}, {300.0f, 0.0f},
+                   {435.0f, 150.0f}, {-300.0f, 0.0f}, true, false, 400.0f);
+    verifyOneSided("top", false, true, false, false,
+                   {200.0f, 265.0f}, {0.0f, 300.0f},
+                   {200.0f, 335.0f}, {0.0f, -300.0f}, false, false, 300.0f);
+    verifyOneSided("bottom", false, false, false, true,
+                   {200.0f, 35.0f}, {0.0f, -300.0f},
+                   {200.0f, -35.0f}, {0.0f, 300.0f}, false, true, 300.0f);
 
     NewtonWorld twoSidedWorld(settings);
     const BodyHandle twoSidedWalls = twoSidedWorld.createBoundaryWalls(
