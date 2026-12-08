@@ -70,6 +70,53 @@ public final class PuppetLayerLinkBridge {
         }
     }
 
+    /**
+     * Resolve a target's whole-layer link to the terminal source layer in the
+     * composition. The renderer uses this to obtain the source's real Puppet
+     * state (mesh, pins and Sway tracks), not merely to draw the source as a child.
+     */
+    public static Object sharedSourceLayer(Object targetLayer) {
+        if (targetLayer == null) return null;
+        String targetId = PuppetGroupMeshBridge.layerId(targetLayer);
+        if (targetId == null || targetId.trim().isEmpty()) return null;
+        try {
+            Object prefs = preferences();
+            if (prefs == null) return null;
+            Object raw = prefs.getClass().getMethod("getAll").invoke(prefs);
+            if (!(raw instanceof Map)) return null;
+            Map<String, String> mappings = new java.util.HashMap<String, String>();
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) raw).entrySet()) {
+                if (!(entry.getKey() instanceof String)
+                        || !((String) entry.getKey()).startsWith(TARGET_PREFIX)
+                        || !(entry.getValue() instanceof String)) continue;
+                String id = ((String) entry.getKey()).substring(TARGET_PREFIX.length());
+                if (!id.isEmpty()) mappings.put(id, (String) entry.getValue());
+            }
+            String sourceId = resolveSourceId(targetId, mappings);
+            if (sourceId == null) return null;
+            for (Object candidate : PuppetGroupMeshBridge.frameLayers()) {
+                if (sourceId.equals(PuppetGroupMeshBridge.layerId(candidate))) return candidate;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    /** Pure chain resolver, also used by the JVM regression tests. */
+    static String resolveSourceId(String targetId, Map<String, String> mappings) {
+        if (targetId == null || mappings == null) return null;
+        Set<String> seen = new HashSet<String>();
+        String cursor = targetId;
+        String source = null;
+        while (cursor != null) {
+            if (!seen.add(cursor)) return null;
+            String next = mappings.get(cursor);
+            if (next == null || next.trim().isEmpty()) return source;
+            source = next;
+            cursor = next;
+        }
+        return source;
+    }
+
     public static String sourceForTarget(String targetId) {
         if (targetId == null || targetId.trim().isEmpty()) return null;
         try {
