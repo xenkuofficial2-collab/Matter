@@ -222,6 +222,14 @@ public final class PuppetGroupMeshBridgeSelfTest {
         pickerLayers.clear();
         check("Puppet Link layer list is defensively copied",
                 PuppetGroupMeshBridge.frameLayers().size() == 2);
+        java.util.Map<String, String> linkChain = new java.util.HashMap<String, String>();
+        linkChain.put("hand", "body");
+        linkChain.put("body", "character");
+        check("whole-layer Link resolves through chained source layers",
+                "character".equals(PuppetLayerLinkBridge.resolveSourceId("hand", linkChain)));
+        linkChain.put("character", "hand");
+        check("whole-layer Link rejects cyclic source chains",
+                PuppetLayerLinkBridge.resolveSourceId("hand", linkChain) == null);
         check("null frame collections are rejected",
                 PuppetGroupMeshBridge.snapshotFrame(null, capturedTransforms) == null);
 
