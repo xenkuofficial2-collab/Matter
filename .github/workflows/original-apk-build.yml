@@ -1087,7 +1087,9 @@ jobs:
                   "    invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
                   "    move-result-object v1",
                   "    check-cast v1, LKR2XxHdAY;",
+                  "    if-eqz v1, :puppet_group_target_id_ready",
                   "    iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
+                  "    :puppet_group_target_id_ready",
               ])
               method = method.replace(selected, resolve, 1)
 
@@ -1125,7 +1127,9 @@ jobs:
               "move-object/from16 v37, v1",
               "move-object/from16 v38, p0",
               "invoke-static/range {v37 .. v38}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->resolvePuppetTarget(Ljava/lang/Object;Ljava/util/List;)Ljava/lang/Object;",
+              "if-eqz v1, :puppet_group_target_id_ready",
               "iget-object v11, v1, LKR2XxHdAY;->fzZ6OQ2f:Ljava/lang/String;",
+              ":puppet_group_target_id_ready",
               "PuppetLayerLinkClick;-><init>()V",
               "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
               ".locals 47",
