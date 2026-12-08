@@ -64,6 +64,22 @@ float polygonArea(const std::vector<Vec2>& points) {
     }
     return 0.5f * twiceArea;
 }
+bool onSegment(const Vec2& a, const Vec2& b, const Vec2& p) {
+    constexpr float epsilon = 1.0e-5f;
+    return p.x >= std::min(a.x,b.x)-epsilon && p.x <= std::max(a.x,b.x)+epsilon &&
+           p.y >= std::min(a.y,b.y)-epsilon && p.y <= std::max(a.y,b.y)+epsilon;
+}
+bool segmentsIntersect(const Vec2& a, const Vec2& b, const Vec2& c, const Vec2& d) {
+    constexpr float epsilon = 1.0e-5f;
+    const float abC = cross2(a,b,c), abD = cross2(a,b,d);
+    const float cdA = cross2(c,d,a), cdB = cross2(c,d,b);
+    if (((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
+        ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon))) return true;
+    return (std::fabs(abC) <= epsilon && onSegment(a,b,c)) ||
+           (std::fabs(abD) <= epsilon && onSegment(a,b,d)) ||
+           (std::fabs(cdA) <= epsilon && onSegment(c,d,a)) ||
+           (std::fabs(cdB) <= epsilon && onSegment(c,d,b));
+}
 bool pointInTriangle(const Vec2& p, const Vec2& a, const Vec2& b, const Vec2& c) {
     constexpr float epsilon = 1.0e-5f;
     return cross2(a,b,p) >= -epsilon && cross2(b,c,p) >= -epsilon &&
@@ -343,7 +359,34 @@ bool NewtonWorld::addConcavePolygonFixture(BodyHandle handle,
         const float dy = contour.front().y - contour.back().y;
         if (dx * dx + dy * dy <= duplicateEpsilonSquared) contour.pop_back();
     }
+    if (contour.size() < 3) return false;
+    // Remove redundant collinear vertices before ear clipping.
+    bool removed = true;
+    while (removed && contour.size() > 3) {
+        removed = false;
+        for (std::size_t i = 0; i < contour.size(); ++i) {
+            const Vec2& previous = contour[(i + contour.size() - 1) % contour.size()];
+            const Vec2& current = contour[i];
+            const Vec2& next = contour[(i + 1) % contour.size()];
+            if (std::fabs(cross2(previous,current,next)) <= 1.0e-5f) {
+                contour.erase(contour.begin() + static_cast<std::ptrdiff_t>(i));
+                removed = true;
+                break;
+            }
+        }
+    }
     if (contour.size() < 3 || std::fabs(polygonArea(contour)) < 1.0e-5f) return false;
+    // Newton's guide explicitly excludes self-intersecting contours. Reject
+    // crossing or touching non-adjacent edges before attempting triangulation.
+    for (std::size_t i = 0; i < contour.size(); ++i) {
+        const std::size_t iNext = (i + 1) % contour.size();
+        for (std::size_t j = i + 1; j < contour.size(); ++j) {
+            const std::size_t jNext = (j + 1) % contour.size();
+            if (i == j || iNext == j || jNext == i) continue;
+            if (segmentsIntersect(contour[i],contour[iNext],contour[j],contour[jNext]))
+                return false;
+        }
+    }
     if (polygonArea(contour) < 0.0f) std::reverse(contour.begin(), contour.end());
 
     std::vector<std::size_t> remaining(contour.size());

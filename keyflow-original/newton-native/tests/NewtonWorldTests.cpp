@@ -82,7 +82,7 @@ void concaveContourTriangulation() {
     require(state->positionPixels.y > 35.0f && state->positionPixels.y < 100.0f,
             "concave notch remains empty instead of becoming a convex-hull wall");
     const BodyHandle invalid = world.createBody(outlineDesc);
-    const std::vector<Vec2> bowtie{{0,0},{100,100},{0,100},{100,0}};
+    const std::vector<Vec2> bowtie{{0,0},{100,100},{0,100},{100,0},{60,150}};
     require(!world.addConcavePolygonFixture(invalid,bowtie),
             "self-intersecting contours are rejected rather than silently mis-shaped");
 }
