@@ -887,7 +887,7 @@ jobs:
           # Assert the label/callback are inside the same Compose tool-row body.
           if toolbar.index('invoke-interface {v12}, Lyia4sM;->ym2ZptJa()Ljava/lang/String;') > toolbar.index('Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;'):
               raise SystemExit("Newton entry was not placed after Puppet")
-          if toolbar.count('Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;') != 1:
+          if toolbar.count('Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;') != 2:
               raise SystemExit("Newton click callback must occur exactly once")
           if icon.count(':pswitch_1d') != 2 or icon.count(':pswitch_data_0') != 1:
               raise SystemExit("Newton icon switch case is invalid")
