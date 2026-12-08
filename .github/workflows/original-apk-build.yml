@@ -705,14 +705,20 @@ jobs:
               ".locals 28",
               "PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
               "invoke-static/range {v24 .. v27}",
-              "aget v0, v24, v0",
+              "const/16 v25, 0x0",
+              "aget v0, v24, v25",
+              "const/16 v25, 0x1",
               "aget v3, v24, v25",
               "invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
           ]
           for item in required:
               if item not in body:
                   raise SystemExit("Group composite-origin transform fix missing: " + item)
-          print("Group off-screen render origin follows scaled union-bounds minimum: PASS")
+          if "const/4 v25" in body:
+              raise SystemExit("Invalid narrow const instruction targets high register v25")
+          if body.index("aget v0, v24, v25") > body.index("const/16 v25, 0x1"):
+              raise SystemExit("Group X offset extraction order changed")
+          print("Group off-screen render origin preserves X/Y offsets with valid high-register constants: PASS")
 
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
