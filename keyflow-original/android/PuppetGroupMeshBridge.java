@@ -58,6 +58,57 @@ public final class PuppetGroupMeshBridge {
         return snapshot == null ? Collections.emptyList() : snapshot.layers;
     }
 
+    /**
+     * Puppet treats a Group as one composited layer. If Keyflow's active Puppet
+     * selection still points at one of that Group's child layers, route the
+     * Puppet editor to the containing Group instead. Climb nested Groups so the
+     * outer composited layer owns the mesh, pins and keyframes.
+     */
+    public static Object resolvePuppetTarget(Object layer, List<?> layers) {
+        if (layer == null || layers == null || layers.isEmpty()) return layer;
+        Object current = layer;
+        Set<String> visited = new java.util.HashSet<String>();
+        for (int depth = 0; depth < MAX_GROUP_RENDER_DEPTH; depth++) {
+            String currentId = layerId(current);
+            if (currentId == null || !visited.add(currentId)) return current;
+            Object parent = containingGroup(currentId, layers);
+            if (parent == null || parent == current) return current;
+            current = parent;
+        }
+        return current;
+    }
+
+    /** Resolve the persistence key to the same Group used by the Puppet editor. */
+    public static String resolvePuppetTargetId(String selectedId, List<?> layers) {
+        if (selectedId == null || selectedId.trim().isEmpty() || layers == null)
+            return selectedId;
+        for (Object layer : layers) {
+            if (selectedId.equals(layerId(layer))) {
+                Object target = resolvePuppetTarget(layer, layers);
+                String targetId = layerId(target);
+                return targetId == null ? selectedId : targetId;
+            }
+        }
+        return selectedId;
+    }
+
+    private static Object containingGroup(String childId, List<?> layers) {
+        for (Object candidate : layers) {
+            if (candidate == null || !PuppetLayerLinkBridge.isGroupSource(candidate)) continue;
+            try {
+                Object source = field(candidate, "JRlVn4f");
+                Object childRefs = field(source, "fzZ6OQ2f");
+                if (!(childRefs instanceof List)) continue;
+                for (Object childRef : (List<?>) childRefs) {
+                    String id = childRef instanceof String ? (String) childRef
+                            : layerId(childRef);
+                    if (childId.equals(id)) return candidate;
+                }
+            } catch (Throwable ignored) { }
+        }
+        return null;
+    }
+
     public static String layerId(Object layer) {
         try { return stringField(layer, "fzZ6OQ2f"); }
         catch (Throwable ignored) { return null; }
