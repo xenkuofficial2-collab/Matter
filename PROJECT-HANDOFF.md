@@ -26,6 +26,12 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 
 ## Latest incremental progress — 2026-12-08
 
+### Group composite raster correction — implementation added, CI pending
+- Root cause: the recovered off-screen GL layer renderer explicitly skipped `CWUidU` Group sources. The Group's generated Puppet mesh therefore existed, but the rendered source texture was not the flattened contents of the Group.
+- The build patch now recursively renders the Group's ordered child layers into the same active off-screen target. Nested Groups are supported with a per-thread recursion guard and a depth limit.
+- The bridge resolves child IDs in Group order, removes duplicate/missing references, and exposes deterministic tests for the resolver and recursion guard.
+- **Verification boundary:** this source change is awaiting the Android rebuild and artifact checks. Do not treat overlapping Group deformation as verified until the user tests the APK.
+
 ### Group Puppet frame-snapshot lifetime hardening
 - Updated `PuppetGroupMeshBridge.captureFrame` to keep defensive copies of the current layer and transform collection containers strongly until the next frame is captured. The renderer instance remains weakly referenced.
 - This removes a GC-sensitive failure mode where weak references to short-lived frame collections could be cleared between preview rendering and a later pin-placement gesture.
@@ -33,7 +39,7 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 - **Verification boundary:** source/test changes are committed on the work branch; CI/APK and runtime checks are still required before calling Group Puppet fixed. This is one reliability fix, not proof that every Group pin-placement failure is resolved.
 
 ### Remaining implementation
-1. Finish and verify Group Puppet pin placement on the real gesture path, including mesh creation failures and live Group bounds.
+1. Build and verify the Group composite raster correction on the real overlapping-layer Puppet workflow, including nested Groups and mesh creation failures.
 2. Add whole-layer Puppet Link inside the existing Puppet tool, including deformation/bounce modes and preserved local offsets.
 3. Connect Newton's native runtime to real Keyflow layer contours, timeline/property controls, preview and export; then add it to the existing native Plugins toolbar section.
 4. Run CI/APK, emulator and physical-device verification separately.

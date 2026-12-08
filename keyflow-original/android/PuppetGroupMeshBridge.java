@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.lang.ref.WeakReference;
 
 /** Prepares a native Puppet mesh for Keyflow's already-composited Group render path. */
@@ -26,6 +27,14 @@ public final class PuppetGroupMeshBridge {
             Collections.synchronizedMap(new java.util.HashMap<String, MeshCacheEntry>());
     private static final float MIN_SIZE = 2f;
     private static final float PIN_SPACING = 4f;
+    private static final int MAX_GROUP_RENDER_DEPTH = 32;
+    private static final ThreadLocal<Set<String>> GROUP_RENDER_STACK =
+            new ThreadLocal<Set<String>>() {
+                @Override protected Set<String> initialValue() {
+                    return new java.util.HashSet<String>();
+                }
+            };
+
 
     private PuppetGroupMeshBridge() {}
 
@@ -75,6 +84,76 @@ public final class PuppetGroupMeshBridge {
                 return null;
             }
         }
+    }
+
+
+    /**
+     * Resolves the Group's ordered child IDs against the live composition snapshot.
+     * The returned layer objects are passed back through Keyflow's own GL layer
+     * renderer so every child is rasterized into the caller's active off-screen target.
+     */
+    public static List<?> groupChildren(Object group) {
+        if (group == null) return Collections.emptyList();
+        FrameSnapshot snapshot = frameSnapshot;
+        if (snapshot == null || snapshot.layers == null) return Collections.emptyList();
+        try {
+            Object source = field(group, "JRlVn4f");
+            Object refs = field(source, "fzZ6OQ2f");
+            if (!(refs instanceof List)) return Collections.emptyList();
+            return resolveGroupChildren((List<?>) refs, snapshot.layers);
+        } catch (Throwable ignored) {
+            return Collections.emptyList();
+        }
+    }
+
+    /** Ordered, de-duplicated Group membership resolver; package-visible for tests. */
+    static List<Object> resolveGroupChildren(List<?> childRefs, List<?> layers) {
+        if (childRefs == null || layers == null || childRefs.isEmpty() || layers.isEmpty())
+            return Collections.emptyList();
+        Map<String,Object> byId = new java.util.HashMap<String,Object>();
+        for (Object layer : layers) {
+            if (layer == null) continue;
+            try {
+                String id = stringField(layer, "fzZ6OQ2f");
+                if (id != null && !id.isEmpty()) byId.put(id, layer);
+            } catch (Throwable ignored) { }
+        }
+        List<Object> ordered = new ArrayList<Object>();
+        Set<String> seen = new java.util.HashSet<String>();
+        for (Object ref : childRefs) {
+            if (ref == null) continue;
+            try {
+                String id = ref instanceof String ? (String) ref : stringField(ref, "fzZ6OQ2f");
+                if (id == null || id.isEmpty() || !seen.add(id)) continue;
+                Object child = ref instanceof String ? byId.get(id) : ref;
+                if (child != null) ordered.add(child);
+            } catch (Throwable ignored) { }
+        }
+        return ordered;
+    }
+
+    /** Prevents malformed cyclic Group membership from recursively rendering forever. */
+    public static boolean beginGroupRender(Object group) {
+        if (group == null) return false;
+        try {
+            String id = stringField(group, "fzZ6OQ2f");
+            if (id == null || id.isEmpty()) return false;
+            Set<String> stack = GROUP_RENDER_STACK.get();
+            if (stack.size() >= MAX_GROUP_RENDER_DEPTH || stack.contains(id)) return false;
+            return stack.add(id);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public static void endGroupRender(Object group) {
+        if (group == null) return;
+        try {
+            String id = stringField(group, "fzZ6OQ2f");
+            Set<String> stack = GROUP_RENDER_STACK.get();
+            if (id != null) stack.remove(id);
+            if (stack.isEmpty()) GROUP_RENDER_STACK.remove();
+        } catch (Throwable ignored) { }
     }
 
     /** Returns true only when the Group has a native-readable Puppet mesh attached. */

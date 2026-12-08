@@ -111,6 +111,40 @@ public final class PuppetGroupMeshBridgeSelfTest {
         catch(IllegalArgumentException expected) { badPinBounds=true; }
         check("invalid old mesh dimensions reject pin remap",badPinBounds);
 
+        java.util.List<PuppetGroupMeshBridge.GroupLayerStub> groupLayers =
+                java.util.Arrays.asList(
+                        new PuppetGroupMeshBridge.GroupLayerStub("photo"),
+                        new PuppetGroupMeshBridge.GroupLayerStub("eye"),
+                        new PuppetGroupMeshBridge.GroupLayerStub("mouth"));
+        java.util.List<Object> groupRefs = new java.util.ArrayList<Object>();
+        groupRefs.add("eye");
+        groupRefs.add("missing");
+        groupRefs.add("photo");
+        groupRefs.add("eye");
+        java.util.List<Object> resolved =
+                PuppetGroupMeshBridge.resolveGroupChildren(groupRefs, groupLayers);
+        check("group children resolve in Group order", resolved.size() == 2
+                && "eye".equals(((PuppetGroupMeshBridge.GroupLayerStub) resolved.get(0)).fzZ6OQ2f)
+                && "photo".equals(((PuppetGroupMeshBridge.GroupLayerStub) resolved.get(1)).fzZ6OQ2f));
+        check("nested Group references remain layer objects",
+                PuppetGroupMeshBridge.resolveGroupChildren(
+                        java.util.Collections.singletonList(groupLayers.get(2)), groupLayers)
+                        .get(0) == groupLayers.get(2));
+        check("empty Group has no raster children",
+                PuppetGroupMeshBridge.resolveGroupChildren(
+                        java.util.Collections.emptyList(), groupLayers).isEmpty());
+
+        PuppetGroupMeshBridge.GroupLayerStub outerGroup =
+                new PuppetGroupMeshBridge.GroupLayerStub("outer-group");
+        check("first Group render enters recursion guard",
+                PuppetGroupMeshBridge.beginGroupRender(outerGroup));
+        check("cyclic Group render is rejected",
+                !PuppetGroupMeshBridge.beginGroupRender(outerGroup));
+        PuppetGroupMeshBridge.endGroupRender(outerGroup);
+        check("Group render guard is released after draw",
+                PuppetGroupMeshBridge.beginGroupRender(outerGroup));
+        PuppetGroupMeshBridge.endGroupRender(outerGroup);
+
         java.util.List<String> capturedLayers = new java.util.ArrayList<String>();
         capturedLayers.add("group-child");
         java.util.Map<String,String> capturedTransforms = new java.util.HashMap<String,String>();
@@ -128,6 +162,12 @@ public final class PuppetGroupMeshBridgeSelfTest {
         check("null frame collections are rejected",
                 PuppetGroupMeshBridge.snapshotFrame(null, capturedTransforms) == null);
 
+    }
+
+
+    public static final class GroupLayerStub {
+        public final String fzZ6OQ2f;
+        GroupLayerStub(String id) { this.fzZ6OQ2f = id; }
     }
 
     private static boolean allZero(int[] values) {

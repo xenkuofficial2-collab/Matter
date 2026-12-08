@@ -34,3 +34,8 @@ Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Linked 
 - `reconstructed-project/`: reconstructed Android project workspace.
 - `recovered-apk/`: recovered APK entries used by the build.
 - `recovery/`: historical reverse-engineering evidence, not current product requirements.
+
+
+## Latest Group Puppet correction
+
+The recovered GL layer renderer now has a Group raster path that renders ordered child layers into the same off-screen Puppet target, including nested Groups with recursion protection. CI and real overlapping-layer behavior must pass before this is considered complete.

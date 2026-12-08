@@ -561,6 +561,103 @@ jobs:
               gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
               group_renderer.write_text(gr, encoding="utf-8")
 
+          # Group layers previously hit an unconditional skip in the off-screen GL
+          # renderer. That left the generated Group mesh attached to the Group while
+          # only an individual child/photo supplied the raster content. Render each
+          # ordered child through this same renderer invocation and active target.
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Group GL renderer method changed")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          if "PuppetGroupMeshBridge;->groupChildren" not in method:
+              if "    .locals 69" not in method:
+                  raise SystemExit("Group GL renderer local register layout changed")
+              method = method.replace("    .locals 69", "    .locals 74", 1)
+              lines = method.splitlines(keepends=True)
+              labels = [i for i, line in enumerate(lines) if line.strip() == ":cond_22"]
+              if len(labels) != 1:
+                  raise SystemExit("Group GL renderer Group skip label is ambiguous")
+              at = labels[0]
+              expected = [
+                  ":cond_22",
+                  "instance-of v1, v5, LCWUidU;",
+                  "if-eqz v1, :cond_23",
+                  "goto/16 :goto_39",
+              ]
+              cursor = at
+              found = []
+              while cursor < len(lines) and len(found) < len(expected):
+                  if lines[cursor].strip():
+                      found.append((cursor, lines[cursor].strip()))
+                  cursor += 1
+              if [item[1] for item in found] != expected:
+                  raise SystemExit("Original Group skip sequence changed; refusing patch")
+              replacement = """    :cond_22
+              instance-of v1, v5, LCWUidU;
+              if-eqz v1, :cond_23
+
+              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z
+              move-result v69
+              if-eqz v69, :goto_39
+
+              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;
+              move-result-object v70
+              if-eqz v70, :keyflow_group_render_end
+
+              invoke-interface {v70}, Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;
+              move-result-object v71
+
+              :keyflow_group_render_loop
+              invoke-interface {v71}, Ljava/util/Iterator;->hasNext()Z
+              move-result v69
+              if-eqz v69, :keyflow_group_render_end
+
+              invoke-interface {v71}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+              move-result-object v72
+              check-cast v72, LKR2XxHdAY;
+
+              move-object/from16 v73, p2
+              move-object/from16 p2, v72
+              invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V
+              move-object/from16 p2, v73
+
+              goto :keyflow_group_render_loop
+
+              :keyflow_group_render_end
+              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V
+              goto/16 :goto_39
+
+              :cond_23"""
+              first, last = found[0][0], found[-1][0]
+              lines[first:last+1] = [replacement]
+              method = "".join(lines)
+              source = source[:start] + method + source[end:]
+              target.write_text(source, encoding="utf-8")
+
+          verify = target.read_text(encoding="utf-8")
+          a = verify.index(signature)
+          b = verify.index(".end method", a)
+          body = verify[a:b]
+          required = [
+              "PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z",
+              "PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;",
+              "PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V",
+              "invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD",
+          ]
+          for token in required:
+              if token not in body:
+                  raise SystemExit("Group composite raster path missing: " + token)
+          if "    .locals 74" not in body:
+              raise SystemExit("Group recursive renderer scratch registers missing")
+          print("Group Puppet composite raster rendering with nested Group guard: PASS")
+          PY
+
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
           inspector = Path("work/keyflaw-decoded/smali/m6ot1c7z.smali")
