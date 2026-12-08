@@ -1,6 +1,6 @@
 # Keyflow — Newton clean restart
 
-Last progress update: 2026-12-08 — Group Puppet composite rendering and whole-layer Puppet Link are integrated in the recovered APK build. GitHub Actions compilation, DEX, Smali assembly, APK rebuild, alignment and signing passed; overlapping-layer and Link runtime behavior still needs device testing.
+Last progress update: 2026-12-08 — A startup VerifyError was reported in the Group recursive renderer: the range invoke omitted p12. The workflow now passes all 13 register words and includes a build-time verifier guard. A replacement APK build is pending; do not use the previous crashing APK.
 
 This branch preserves the recovered Keyflow application while correcting the existing Puppet parent-child deformation path. The previous experimental Newton/Matter Motion plugin implementation and the later floating placeholder Plugins UI have been removed.
 
@@ -40,5 +40,5 @@ Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Linked 
 
 - Group children are rendered into one shared Puppet target, with nested Group cycle protection.
 - Whole-layer Link adds a layer picker inside the existing Puppet inspector and routes linked targets through the source's composite mesh and Sway/bounce render.
-- GitHub Actions passed Java/DEX checks, Smali assembly, APK rebuild, alignment and signing.
+- The prior combined APK passed build/sign checks but crashed at startup due to an omitted invocation register. The corrected p0..p12 call is committed and the replacement build is pending.
 - Actual overlapping Group deformation, Link interaction and local-offset behavior still require emulator/physical-device verification.

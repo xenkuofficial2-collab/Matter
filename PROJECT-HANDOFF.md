@@ -32,6 +32,12 @@ A correction is now present in `PuppetParentFollowBridge.java`: it converts chil
 - The renderer bridge now resolves linked source layers as a composite child list and creates a composite-sized mesh while preserving/remapping source pins. The intended result is that linked artwork shares the source's Puppet mesh and Sway/bounce while keeping independent composition transforms.
 - **Verification boundary:** APK wiring and runtime behavior are not yet verified. Do not call Link usable until CI passes and linked artwork deforms together inside Keyflow.
 
+### Android VerifyError correction — recursive Group renderer argument count
+- The first combined test APK failed at app startup with ART `VerifyError` in `Gknxw5QGN.td5dR1AD`.
+- Root cause: the method descriptor has 12 parameter words after the receiver, including the two-word `long`; the recursive instance call passed only `p0..p11` (12 total registers), omitting the final integer parameter in `p12`.
+- Corrected the range call to `{p0 .. p12}` and added a workflow guard that checks the exact method descriptor and argument range before APK assembly.
+- The previous APK is **not safe to use** because Android rejected this class during startup. A replacement APK must pass the new build and startup/device checks before use.
+
 ### Group Puppet composite rendering — CI/APK build verified, device check pending
 - Replaced the off-screen renderer's Group-source skip with rendering of the Group's ordered children into the same active Puppet render target.
 - Added nested Group recursion protection, ordered child resolution, bounds consistency and regression checks.
