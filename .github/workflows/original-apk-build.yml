@@ -1195,9 +1195,9 @@ jobs:
               method = method.replace("    .locals 82", "    .locals 90", 1)
               row = chr(10).join([
                   "    const-string v82, " + chr(34) + "Link layer" + chr(34),
-                  "    const/4 v83, 0x0",
-                  "    const/4 v84, 0x0",
-                  "    const/4 v85, 0x1",
+                  "    const/16 v83, 0x0",
+                  "    const/16 v84, 0x0",
+                  "    const/16 v85, 0x1",
                   "    new-instance v86, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
                   "    move-object/from16 v87, p0",
                   "    invoke-direct/range {v86 .. v87}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>(LQjdSO9;)V",
