@@ -2,64 +2,72 @@
 
 Last updated: 2026-12-08
 
-## User-confirmed priority
+## User's latest direction
 
-1. **Group Puppet:** the selected Group must own its Puppet mesh, pins and keyframes. They must not continue going to one child image.
-2. **Whole-layer Puppet Link:** fix the Link setting inside the existing Puppet Tool and prevent the previous Android 12 ART VerifyError.
-3. **Newton icon:** add a native icon/action to the actual Keyflow editor toolbar. This is in scope now.
-4. **Full Newton:** defer engine parity and the rest of Newton until the icon is correctly placed and opens its screen.
+- Revert all experimental **Group Puppet** work because Group pins still do not work.
+- Keep only the existing whole-layer **Puppet Link** feature.
+- Stop spending time on Group Puppet and start working on the real **Newton** plugin integrated into Keyflow.
+- Do not merge to `main`; work only on `work/newton-clean-restart`.
 
-Do not create a second Puppet Tool, fake Plugins row in a layer inspector, floating More button, generic ZIP installer, or separate Newton application. Do not remove existing project features. Do not merge to `main`.
+## Group Puppet status
 
-## Latest Group Puppet and Link changes
+The Group-specific experiment has been reverted from the active build workflow and source branch. The Group bridge and its regression test source files were deleted. The workflow no longer patches Group mesh creation, recursive child rendering, Group-specific inspector eligibility, Group pin preparation, Group viewport coordinate offsets, or Group Puppet state overlays.
 
-**Current tested CI baseline:** commit `2f705a3a66eea839fabe2de90e8800bf27f798f3`, workflow run #622:
+Do not re-add these features unless the user explicitly changes direction.
 
-https://github.com/xenkuofficial2-collab/Matter/actions/runs/48085308971
+## Whole-layer Puppet Link retained
 
-Verified by that workflow:
-- Java and DEX compilation.
-- Group Puppet bridge regression tests, including Group bounds, grid, pin remapping, ordered child resolution, nested Group resolution and recursion guards.
-- The existing Puppet selected-layer getter now resolves a child image to its nearest containing Group via `LIgRnol01.v1mQyGQ4()`.
-- The existing Puppet state-save method resolves the selected ID to that Group ID via `LIgRnol01.cXGPd(LXe0mZuJH;)`.
-- The Group bitmap origin uses the Group union bounds; high-register array indexing uses `const/16 v25` and the renderer recursion keeps `invoke-virtual/range {p0 .. p12}`.
-- The Link row now uses fresh registers `v28..v35`, wide constants for high registers and a range constructor invoke. The previous save/restore of live Compose registers was removed.
-- Apktool Smali assembly, APK rebuild, zip alignment, signature and artifact packaging.
+- Link appears in the existing Puppet Tool's **Sway** panel, in both empty and populated Sway states.
+- The Link row is bound to the active `QjdSO9` Puppet model.
+- The actual selected Puppet layer is captured by `PuppetLayerLinkBridge.captureTarget`.
+- The complete editor layer list is snapshotted by `PuppetLayerLinkBridge.captureLayers` for the native layer picker.
+- Target-to-source mappings persist in SharedPreferences, support unlinking, resolve chained links, and reject cycles.
+- `sDnRi.yY3OkS` resolves a target to the terminal source layer before reading its Puppet mesh/pins/Sway state; `sDnRi.NKHyr3Q6` uses the same source for the Puppet-presence check.
+- The Link bridge and picker no longer depend on a Group-specific Java helper.
 
-**Not yet verified on-device:** Group keyframes/pins truly remain on the Group after editing; overlapping child deformation; nested Groups; Link picker opens; Link relationships and shared deformation work; Android 12 app launches without a runtime VerifyError. A successful build is not a crash-free device test.
+**Device verification:** User previously confirmed the Link feature worked before the Group cleanup. Re-test the retained Link after this cleanup build. Do not assume the cleanup build works until the user tests it.
 
-### Key code paths
-- Group source/mesh and Puppet target resolution: `keyflow-original/android/PuppetGroupMeshBridge.java`.
-- Group keyframe tests: `keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java`.
-- Existing Puppet selected target and persistence: decoded class `LIgRnol01`, methods `v1mQyGQ4()` and `cXGPd(LXe0mZuJH;)`.
-- Group pin pointer handler: `QjdSO9.v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V`.
-- Group off-screen bitmap renderer: `JcUBBk.fzZ6OQ2f`.
-- Group recursive renderer: `Gknxw5QGN.td5dR1AD`, recursive range must include `p12`.
-- Puppet Link UI host currently patched: `rKVRNJNi.td5dR1AD`; it must be left register-safe.
+## Newton current state
 
-### Prior Link crash
-User reported Android 12 ART:
-`VerifyError: rKVRNJNi.td5dR1AD ... copy-cat1 v34<-v14 type=Reference`.
-Cause: the previous Link row clobbered/restored live Compose values with incorrect verifier types. The replacement row uses fresh locals `v28..v35` and does not touch the live `v8..v15` values. Also use `const/16` and `invoke-direct/range` when targeting high registers. This fix has passed Smali/DEX assembly in run #622; device launch remains unverified.
+A clean-room Android Newton-compatible port exists under `keyflow-original/newton-native/`. The supplied Newton 4.0.76 Windows guide/archive did not include proprietary C++ source/PDB, and the Windows `.aex` cannot be loaded on Android. The current native port uses Box2D v2.4.2 as a solver foundation; it is not an exact rebuild of Newton's proprietary internals.
 
-## Newton toolbar research — do not repeat false integrations
+Present:
+- `NewtonWorld.cpp` native world and Box2D integration.
+- `NewtonJni.cpp` and `NewtonNative.java` JNI bridge.
+- Host regression tests and Android builds for arm64-v8a and armeabi-v7a.
+- `NewtonPanelActivity` first interactive native solver workspace.
+- `NewtonEditorBridge` for limited evaluated-frame Shape/Vector contour import.
 
-- `VpmfFa1.invoke` is a layer-settings detail composer, **not** the editor toolbar. A Plugins row inserted there is wrong.
-- `VhIZPM1.CndAFIXdM` is a generic icon/text row helper, not proof of a toolbar host.
-- `cg1V1.KUafst` is an audio/media permission and selection interface, not the requested Plugins toolbar.
-- `w8.cXGPd` and `Fp5lC.jGzDquGpG` contain Puppet/bone or other contextual Undo/Redo UI; these are not yet proven to be the global editor toolbar.
-- The editor root is composed through `WHNQv.AiWWH8vR`. Its children include `BbQcL`, `B3bkGg`, `B1BE0`, and layer inspector composition. These must be traced to the actual always-visible editor toolbar before inserting the icon.
-- Existing callback source `keyflow-original/newton-native/smali/NewtonToolbarClick.smali` opens `NewtonPanelLauncher`. Reuse it only after identifying the real toolbar item host and the correct Compose context/register contract.
-- **Current status:** no correct Newton toolbar icon has been installed yet. Do not claim otherwise.
+Incomplete:
+- The Newton button is not yet verified in the actual always-visible Keyflow editor toolbar.
+- `NewtonToolbarClick.smali` and `NewtonPanelLauncher` exist, but copying a callback into the APK does not add a working toolbar item.
+- The first workspace is not full Newton parity; multi-contour/hole imports, broad layer types, timeline/keyframe integration, export and many original controls/settings still need work.
+- The supplied Windows plugin binary and guide can inform behavior, but do not claim proprietary source or exact internals that are not present.
 
-## Newton scope after the icon
-Full engine/feature work is paused until the actual toolbar icon is present and opens the Newton workspace. The current Newton native sources are only a preliminary physics foundation; do not describe them as full Newton parity.
+## Newton toolbar investigation notes
 
-## Required verification and delivery
-Distinguish source checks, JVM/native tests, Smali/Dex assembly, APK packaging/signing, emulator runtime and physical-device runtime. Never claim a UI feature works just because CI compiled it.
+- `VpmfFa1.invoke` is a layer-settings detail composer, not the editor toolbar.
+- `VhIZPM1.CndAFIXdM` is a generic icon/text row helper, not by itself proof of a toolbar host.
+- `cg1V1.KUafst` is an audio/media permission and selection interface.
+- `w8.cXGPd` and `Fp5lC.jGzDquGpG` contain contextual Puppet/bone Undo/Redo UI, not verified global toolbar hosts.
+- `WHNQv.B1BE0` enumerates layer inspector sections such as Position, Scale, Rotation, Effects, Puppet and Keyframes; it is not the editor toolbar.
+- `WHNQv.AiWWH8vR` and `WHNQv.v1mQyGQ4` are Compose entry points that still need complete caller/context mapping before patching. Do not infer toolbar status from their names or from generic row helpers.
+- Trace the actual always-visible tool strip's item model, icon resource, click callback and composition context before adding Newton. Reuse `NewtonToolbarClick` only after the real host and register contract are established.
 
-Keep changes incremental, preserve the branch, and report exact GitHub commit/workflow links. The user's preference is concise status updates; avoid long investigations and unnecessary rebuilds.
+## Required next steps
+
+1. Complete the Link-only build and verify Group code is absent from the rebuilt APK.
+2. Keep Puppet Link intact and run its JVM chain/cycle/layer-snapshot tests.
+3. Deep-trace the actual editor toolbar in the decoded APK; identify the exact tool-item host and click callback.
+4. Add a real Newton entry there, launch the existing Newton workspace from it, and verify it on-device.
+5. Once entry and lifecycle are verified, continue implementing the documented Newton controls and feature set.
+
+## Verification and delivery
+
+Keep patches incremental. A green CI run validates only the tests and packaging it executes. Distinguish source checks, JVM/native tests, Smali/Dex assembly, APK packaging/signing, emulator runtime and physical-device runtime. For project updates provide a small ZIP patch with only changed/new files, clear status, remaining tasks, exact Actions/install steps, and tested vs. untested items.
 
 ## Repository
+
 - https://github.com/xenkuofficial2-collab/Matter/tree/work/newton-clean-restart
-- Do not merge to `main` without user review.
+- Branch: `work/newton-clean-restart`
+- Do not merge to `main`.
