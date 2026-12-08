@@ -1092,7 +1092,7 @@ jobs:
                   "    const/16 v30, 0x0",
                   "    const/16 v31, 0x0",
                   "    new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
-                  "    invoke-direct {v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
+                  "    invoke-direct/range {v32 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
                   "    move-object/from16 v33, v10",
                   "    const/16 v34, 0x6",
                   "    const/16 v35, 0x0",
@@ -1110,6 +1110,7 @@ jobs:
                            ".locals 36",
                            "const-string v28, \"Link layer\"",
                            "new-instance v32, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                           "invoke-direct/range {v32 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
                            "move-object/from16 v33, v10",
                            "invoke-static/range {v28 .. v35}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
               if required not in body:
