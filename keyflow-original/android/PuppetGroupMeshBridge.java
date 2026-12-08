@@ -196,7 +196,8 @@ public final class PuppetGroupMeshBridge {
                 Object source = field(group, "JRlVn4f");
                 Object childRefs = field(source, "fzZ6OQ2f");
                 if (!(childRefs instanceof List)) return Collections.emptyList();
-                refs.addAll((List<?>) childRefs);
+                refs.addAll(includeLinkedTargets((List<?>) childRefs,
+                        PuppetLayerLinkBridge.linkedTargetIds(layerId(group))));
             } else if (PuppetLayerLinkBridge.isCompositeSource(group)) {
                 String sourceId = stringField(group, "fzZ6OQ2f");
                 if (sourceId != null && !sourceId.isEmpty()) refs.add(sourceId);
@@ -208,6 +209,14 @@ public final class PuppetGroupMeshBridge {
         } catch (Throwable ignored) {
             return Collections.emptyList();
         }
+    }
+
+    /** Adds whole-layer Puppet Link targets after the Group's declared children. */
+    static List<Object> includeLinkedTargets(List<?> childRefs, List<?> linkedTargetIds) {
+        List<Object> combined = new ArrayList<Object>();
+        if (childRefs != null) combined.addAll(childRefs);
+        if (linkedTargetIds != null) combined.addAll(linkedTargetIds);
+        return combined;
     }
 
     /** Ordered, de-duplicated Group membership resolver; package-visible for tests. */
