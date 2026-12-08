@@ -664,6 +664,58 @@ jobs:
               raise SystemExit("Group recursive renderer scratch registers missing")
           print("Group Puppet composite raster rendering with nested Group guard: PASS")
 
+          # Align Group Puppet off-screen rasterization to the union bounds origin.
+          # Children are drawn in composition coordinates; translating by padding alone
+          # clips/offsets them whenever the Group does not begin at composition (0, 0).
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/JcUBBk.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static fzZ6OQ2f(LKR2XxHdAY;IILUxjaP7;JIFLandroid/graphics/Bitmap;I)Landroid/graphics/Bitmap;"
+          if source.count(signature) != 1:
+              raise SystemExit("Group off-screen bitmap renderer not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          marker = "    invoke-virtual {v9, v0, v0}, Ln40;->Gy1Mj(FF)V"
+          if "PuppetGroupMeshBridge;->groupDrawOffsets" not in method:
+              if method.count(marker) != 1 or "    .locals 24" not in method:
+                  raise SystemExit("Group bitmap transform/register layout changed")
+              method = method.replace("    .locals 24", "    .locals 28", 1)
+              offset_block = chr(10).join([
+                  "    move-object/from16 v24, p0",
+                  "    move/from16 v25, v4",
+                  "    move/from16 v26, v3",
+                  "    move/from16 v27, p6",
+                  "    invoke-static/range {v24 .. v27}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
+                  "    move-result-object v24",
+                  "    const/4 v25, 0x0",
+                  "    aget v0, v24, v25",
+                  "    const/4 v25, 0x1",
+                  "    aget v3, v24, v25",
+                  "    invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
+              ])
+              method = method.replace(marker, offset_block, 1)
+              source = source[:start] + method + source[end:]
+              target.write_text(source, encoding="utf-8")
+          verify = target.read_text(encoding="utf-8")
+          a = verify.index(signature)
+          b = verify.index(".end method", a)
+          body = verify[a:b]
+          required = [
+              ".locals 28",
+              "PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
+              "invoke-static/range {v24 .. v27}",
+              "aget v0, v24, v25",
+              "aget v3, v24, v25",
+              "invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
+          ]
+          for item in required:
+              if item not in body:
+                  raise SystemExit("Group composite-origin transform fix missing: " + item)
+          print("Group off-screen render origin follows scaled union-bounds minimum: PASS")
+          PY
+
           # Only expose the Puppet inspector for a Group when its current children
           # produce valid non-zero composite bounds.
           inspector = Path("work/keyflaw-decoded/smali/m6ot1c7z.smali")
