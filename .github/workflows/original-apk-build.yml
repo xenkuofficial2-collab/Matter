@@ -774,22 +774,28 @@ jobs:
 
           # Blending used the switch's default text-rendering path. Label that same
           # path explicitly at 0x1e after assigning Newton its own index 0x1d.
-          default_anchor = "\n".join([
-              "    packed-switch v1, :pswitch_data_0",
-              "",
-              "    move-object/from16 v12, p1",
-          ]) + "\n"
-          default_replacement = "\n".join([
-              "    packed-switch v1, :pswitch_data_0",
-              "",
-              "    :pswitch_1e",
-              "    move-object/from16 v12, p1",
-          ]) + "\n"
-          if icon.count(default_anchor) != 1:
-              raise SystemExit("Could not locate the original Blending fallback renderer")
+          switch_dispatch = "packed-switch v1, :pswitch_data_0"
+          if icon.count(switch_dispatch) != 1:
+              raise SystemExit("Could not locate one icon packed-switch dispatch")
           if ":pswitch_1e" in icon:
               raise SystemExit("Newton/Blending icon cases already exist; refusing duplicate insertion")
-          icon = icon.replace(default_anchor, default_replacement, 1)
+          dispatch_end = icon.index(switch_dispatch) + len(switch_dispatch)
+          default_line_start = icon.find("\\n", dispatch_end) + 1
+          while default_line_start < len(icon):
+              default_line_end = icon.find("\\n", default_line_start)
+              if default_line_end < 0:
+                  default_line_end = len(icon)
+              if icon[default_line_start:default_line_end].strip():
+                  break
+              default_line_start = default_line_end + 1
+          if default_line_start >= len(icon):
+              raise SystemExit("Icon packed-switch has no default renderer")
+          default_indent = icon[default_line_start:default_line_end]
+          default_indent = default_indent[:len(default_indent) - len(default_indent.lstrip())]
+          default_instruction = icon[default_line_start:default_line_end].strip()
+          if not default_instruction.startswith("move-object"):
+              raise SystemExit("Unexpected first instruction after icon packed-switch: " + default_instruction)
+          icon = icon[:default_line_start] + default_indent + ":pswitch_1e\\n" + icon[default_line_start:]
 
           # The existing Keyflow Plugin vector icon is Zo8HlVINe(0x1a).
           icon_anchor = "\n".join([
