@@ -563,26 +563,6 @@ jobs:
               gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
               group_renderer.write_text(gr, encoding="utf-8")
 
-          # A recursive call to this instance renderer must pass receiver p0 plus
-          # all 12 descriptor words: seven object args, one wide long (two words),
-          # two objects and the final int. Omitting p12 passes only 12 registers
-          # and ART rejects Gknxw5QGN with VerifyError during Firebase startup.
-          python3 - <<'PY'
-          from pathlib import Path
-          source = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali").read_text(encoding="utf-8")
-          signature = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
-          method_start = source.find(signature)
-          if method_start < 0:
-              raise SystemExit("Group GL renderer method signature missing")
-          method_end = source.find(".end method", method_start)
-          body = source[method_start:method_end]
-          correct = "invoke-virtual/range {p0 .. p12}, LGknxw5QGN;->td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
-          wrong = "invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
-          if body.count(correct) != 1 or wrong in body:
-              raise SystemExit("Recursive Group renderer call must pass p0..p12 (13 register words)")
-          print("Group renderer recursive invoke register-count verifier guard: PASS")
-          PY
-
           # Group layers previously hit an unconditional skip in the off-screen GL
           # renderer. That left the generated Group mesh attached to the Group while
           # only an individual child/photo supplied the raster content. Render each
@@ -672,11 +652,15 @@ jobs:
               "PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z",
               "PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;",
               "PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V",
-              "invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD",
+              "invoke-virtual/range {p0 .. p12}, LGknxw5QGN;->td5dR1AD",
           ]
           for token in required:
               if token not in body:
                   raise SystemExit("Group composite raster path missing: " + token)
+          wrong_call = "invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD"
+          if wrong_call in body or body.count(required[3]) != 1:
+              raise SystemExit("Recursive Group renderer call must pass p0..p12 exactly once")
+          print("Group renderer recursive invoke register-count verifier guard: PASS")
           if "    .locals 74" not in body:
               raise SystemExit("Group recursive renderer scratch registers missing")
           print("Group Puppet composite raster rendering with nested Group guard: PASS")
