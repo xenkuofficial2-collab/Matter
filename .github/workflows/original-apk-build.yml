@@ -601,11 +601,13 @@ jobs:
               instance-of v1, v5, LCWUidU;
               if-eqz v1, :cond_23
 
-              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z
+              move-object/from16 v1, p2
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z
               move-result v69
               if-eqz v69, :goto_39
 
-              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;
+              move-object/from16 v1, p2
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;
               move-result-object v70
               if-eqz v70, :keyflow_group_render_end
 
@@ -629,7 +631,8 @@ jobs:
               goto :keyflow_group_render_loop
 
               :keyflow_group_render_end
-              invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V
+              move-object/from16 v1, p2
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V
               goto/16 :goto_39"""
               first, last = found[0][0], found[-1][0]
               lines[first:last+1] = [replacement]
