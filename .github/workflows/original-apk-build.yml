@@ -1333,7 +1333,7 @@ jobs:
 
           print("Linked layers now route through source mesh/pins/Sway state; Group pin tool reads shared mesh state: PASS")
 
-                    print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
+          print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
           PY
 
           # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
