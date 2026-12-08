@@ -1288,6 +1288,41 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
+          # The renderer has a fast Puppet-presence gate before Y83ic7. It must
+          # use the same source resolution, otherwise linked targets are rejected
+          # before the shared mesh/pins/Sway state can ever be loaded.
+          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static NKHyr3Q6(LKR2XxHdAY;)Z"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet renderer presence gate was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start) + len(".end method")
+          method = chr(10).join([
+              signature,
+              "    .locals 1",
+              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;",
+              "    move-result-object v0",
+              "    if-eqz v0, :puppet_presence_local",
+              "    move-object p0, v0",
+              "    :puppet_presence_local",
+              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
+              "    move-result-object p0",
+              "    check-cast p0, LXe0mZuJH;",
+              "    if-eqz p0, :puppet_presence_false",
+              "    invoke-virtual {p0}, LXe0mZuJH;->cXGPd()Z",
+              "    move-result p0",
+              "    const/4 v0, 0x1",
+              "    if-ne p0, v0, :puppet_presence_false",
+              "    return v0",
+              "    :puppet_presence_false",
+              "    const/4 p0, 0x0",
+              "    return p0",
+              ".end method",
+          ])
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
           # Puppet panel reads and pin placement must see the same Group mesh state,
           # including the fallback overlay when the Android runtime rejects a write
           # to Keyflow's final immutable layer field.
