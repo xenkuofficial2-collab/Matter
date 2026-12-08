@@ -143,6 +143,19 @@ public final class PuppetGroupMeshBridgeSelfTest {
         check("empty Group has no raster children",
                 PuppetGroupMeshBridge.resolveGroupChildren(
                         java.util.Collections.emptyList(), groupLayers).isEmpty());
+        GroupLayerStub linkedExtra = new GroupLayerStub("linked-extra");
+        java.util.List<GroupLayerStub> groupWithLinkedLayer =
+                java.util.Arrays.asList(groupLayers.get(0), groupLayers.get(1), linkedExtra);
+        java.util.List<Object> childrenAndLinks =
+                PuppetGroupMeshBridge.includeLinkedTargets(
+                        java.util.Collections.singletonList("photo"),
+                        java.util.Collections.singletonList("linked-extra"));
+        java.util.List<Object> compositeChildren =
+                PuppetGroupMeshBridge.resolveGroupChildren(childrenAndLinks, groupWithLinkedLayer);
+        check("Group Puppet includes any additionally linked layer",
+                compositeChildren.size() == 2
+                        && "photo".equals(((GroupLayerStub) compositeChildren.get(0)).fzZ6OQ2f)
+                        && "linked-extra".equals(((GroupLayerStub) compositeChildren.get(1)).fzZ6OQ2f));
 
         GroupLayerStub outerGroup =
                 new GroupLayerStub("outer-group");
