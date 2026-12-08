@@ -143,6 +143,16 @@ public final class PuppetGroupMeshBridgeSelfTest {
         check("empty Group has no raster children",
                 PuppetGroupMeshBridge.resolveGroupChildren(
                         java.util.Collections.emptyList(), groupLayers).isEmpty());
+        GroupLayerStub parentOnlyChild = new GroupLayerStub("parent-only", null, "actual-group");
+        java.util.List<GroupLayerStub> parentHierarchy =
+                java.util.Arrays.asList(parentOnlyChild, new GroupLayerStub("other"));
+        java.util.List<Object> parentResolved =
+                PuppetGroupMeshBridge.resolveGroupChildren(
+                        PuppetGroupMeshBridge.includeParentChildren("actual-group", parentHierarchy),
+                        parentHierarchy);
+        check("Group children resolve from Keyflow parent IDs when child ID list is incomplete",
+                parentResolved.size() == 1
+                        && parentResolved.get(0) == parentOnlyChild);
         GroupLayerStub linkedExtra = new GroupLayerStub("linked-extra");
         java.util.List<GroupLayerStub> groupWithLinkedLayer =
                 java.util.Arrays.asList(groupLayers.get(0), groupLayers.get(1), linkedExtra);
@@ -238,10 +248,13 @@ public final class PuppetGroupMeshBridgeSelfTest {
 
     public static final class GroupLayerStub {
         public final String fzZ6OQ2f;
+        public final String VcEHm;
         public final Object JRlVn4f;
-        GroupLayerStub(String id) { this(id, null); }
-        GroupLayerStub(String id, java.util.List<?> children) {
+        GroupLayerStub(String id) { this(id, null, null); }
+        GroupLayerStub(String id, java.util.List<?> children) { this(id, children, null); }
+        GroupLayerStub(String id, java.util.List<?> children, String parentId) {
             this.fzZ6OQ2f = id;
+            this.VcEHm = parentId;
             this.JRlVn4f = children == null ? null : new CWUidU(children);
         }
     }
