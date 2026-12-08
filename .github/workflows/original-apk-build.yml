@@ -162,11 +162,11 @@ jobs:
               android + "theme": "@style/Theme.Keyflaw",
               android + "screenOrientation": "unspecified",
           }
-          for class_name in ():
-              if class_name not in existing_classes:
-                  attributes = dict(activity_defaults)
-                  attributes[android + "name"] = class_name
-                  ET.SubElement(app, "activity", attributes)
+          newton_activity = "com.ryn.keyflaw.plugins.newton.NewtonPanelActivity"
+          if newton_activity not in existing_classes:
+              attributes = dict(activity_defaults)
+              attributes[android + "name"] = newton_activity
+              ET.SubElement(app, "activity", attributes)
 
           ET.ElementTree(root).write(p, encoding="utf-8", xml_declaration=True)
           parsed = ET.parse(p).getroot()
@@ -733,31 +733,81 @@ jobs:
           print("Group Puppet bounds singleton reflection target: PASS")
           PY
 
-          # Compile the Newton JNI Java facade with the preserved Group Puppet bridge.
+                    # Compile the Group Puppet regression suite and Newton's native Java/UI layer.
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
           java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
-            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java
+            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java \
+            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonPanelLauncher.java \
+            keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonPanelActivity.java
           CLASS_FILES="$(find work/plugin-classes -name '*.class' -print)"
           test -n "$CLASS_FILES"
           # shellcheck disable=SC2086
           "$BT/d8" --min-api 23 --lib "$ANDROID_JAR" --output dist/plugin-dex $CLASS_FILES
           cp dist/plugin-dex/classes.dex dist/classes5.dex
           strings dist/classes5.dex | grep -F 'NewtonNative'
+          strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
-          echo "Newton JNI Java facade and Group Puppet bridge DEX: PASS"
+          echo "Newton JNI facade, interactive workspace and Group Puppet bridge DEX: PASS"
 
-          
-          java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
+          # Install the Compose click callback into the recovered editor DEX.
+          mkdir -p work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton
+          cp keyflow-original/newton-native/smali/NewtonToolbarClick.smali \
+            work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton/NewtonToolbarClick.smali
+
+          # Add a Plugins tool cell to the shared editor strip, before its layer-type branches.
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/VpmfFa1.smali")
+          source = target.read_text(encoding="utf-8")
+          marker = chr(10).join([
+              "    invoke-static {v7, v1}, LLar9tJ;->cXGPd(Ly2ZsNFm;LPmaJrp;)V",
+              "",
+              "    const-string v1, \"CAMERA\""
+          ])
+          if source.count(marker) != 1:
+              raise SystemExit("Main editor shared tool-strip insertion point changed")
+          hook = chr(10).join([
+              "    new-instance v1, LjQjup;",
+              "    const/16 v5, 0x1c",
+              "    invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V",
+              "    const v5, 0x6ae00001",
+              "    invoke-static {v5, v1, v7}, Lwp0;->oCIJB(ILmnibJM6p;Ly2ZsNFm;)LONcN9Ba;",
+              "    move-result-object v1",
+              "    const-string v2, \"Plugins\"",
+              "    new-instance v3, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;",
+              "    invoke-direct {v3}, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;-><init>()V",
+              "    const/4 v4, 0x0",
+              "    const-wide/16 v5, 0x0",
+              "    const/4 v8, 0x6",
+              "    const/16 v9, 0x18",
+              "    invoke-static/range {v1 .. v9}, LVhIZPM1;->CndAFIXdM(LONcN9Ba;Ljava/lang/String;LAkmZSXMh;LPmaJrp;JLy2ZsNFm;II)V",
+              "    iget-object v2, v0, LVpmfFa1;->VcEHm:Lyia4sM;",
+              "    iget-object v3, v0, LVpmfFa1;->SxeTCYIx:LAkmZSXMh;",
+              "",
+              "    const-string v1, \"CAMERA\""
+          ])
+          source = source.replace(marker, hook, 1)
+          target.write_text(source, encoding="utf-8")
+          verify = target.read_text(encoding="utf-8")
+          if verify.count('const-string v2, "Plugins"') != 1:
+              raise SystemExit("Newton Plugins tool-strip label was not inserted exactly once")
+          if "NewtonToolbarClick;-><init>()V" not in verify:
+              raise SystemExit("Newton Plugins click callback constructor is missing")
+          print("Real editor Plugins tool-strip entry and callback: PASS")
+          PY
+
+                    java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated Puppet bridge DEX.
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           ! strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
           strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           strings dist/classes5.dex | grep -F 'com/ryn/keyflaw/plugins/newton/NewtonNative'
+          strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
           ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
           grep -F 'package="com.ryn.keyflaw.pluginhost"' work/keyflaw-decoded/AndroidManifest.xml
           ! grep -F 'com.ryn.keyflaw.plugins.PluginWebActivity' work/keyflaw-decoded/AndroidManifest.xml
