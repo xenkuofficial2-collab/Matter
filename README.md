@@ -30,11 +30,13 @@ Already present:
 - Body and joint models, simulation settings, contact events, and additional Newton-inspired behaviors in the native world.
 - Host-side native tests and Android ABI build pipeline.
 - A first Newton workspace Activity and a Keyflow frame adapter for limited Shape/Vector contour import.
+- Composition-boundary walls with independent Left/Top/Right/Bottom switches, friction, restitution (bounciness), and inward-facing one-sided mode.
 
 Still missing or incomplete:
 - Verified placement of the Newton button in the real editor toolbar.
 - Reliable editor lifecycle and two-way model integration.
 - Multi-contour paths/holes and broad layer-type support.
+- More guide features remain to be ported, including full wall settings (infinite options), force fields, portals and additional simulation controls; current one-sided composition walls are a first implemented subset.
 - Full Newton controls/settings and documented feature parity.
 - Timeline keyframe baking/animation integration, export and production-grade preview.
 
