@@ -20,54 +20,44 @@ public final class PuppetLayerLinkBridge {
     private static final String TARGET_PREFIX = "target:";
     private static volatile String activeSourceId;
     private static volatile String activeSourceName;
+    private static volatile List<?> availableLayers = Collections.emptyList();
 
     private PuppetLayerLinkBridge() { }
 
+    /** Snapshot the full editor composition for the native Link layer picker. */
+    public static void captureLayers(List<?> layers) {
+        if (layers == null) return;
+        availableLayers = Collections.unmodifiableList(new ArrayList<Object>(layers));
+    }
+
+    public static List<?> frameLayers() {
+        return availableLayers;
+    }
+
+    public static String layerId(Object layer) {
+        return stringField(layer, "fzZ6OQ2f");
+    }
+
+    public static String layerName(Object layer) {
+        String name = stringField(layer, "v1mQyGQ4");
+        String id = layerId(layer);
+        return name == null || name.trim().isEmpty() ? (id == null ? "Layer" : id) : name;
+    }
+
+    private static String stringField(Object target, String name) {
+        try {
+            Object value = field(target, name);
+            return value instanceof String ? (String)value : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public static void captureTarget(Object layer) {
-        String id = PuppetGroupMeshBridge.layerId(layer);
+        String id = layerId(layer);
         if (id == null || id.trim().isEmpty()) return;
         activeSourceId = id;
-        activeSourceName = PuppetGroupMeshBridge.layerName(layer);
-    }
-
-    public static boolean isGroupSource(Object layer) {
-        if (layer == null) return false;
-        try {
-            Object source = field(layer, "JRlVn4f");
-            return source != null && "CWUidU".equals(source.getClass().getSimpleName());
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    public static boolean isCompositeSource(Object layer) {
-        if (layer == null) return false;
-        if (isGroupSource(layer)) return true;
-        String sourceId = PuppetGroupMeshBridge.layerId(layer);
-        return sourceId != null && !linkedTargetIds(sourceId).isEmpty();
-    }
-
-    public static List<String> linkedTargetIds(String sourceId) {
-        if (sourceId == null || sourceId.trim().isEmpty()) return Collections.emptyList();
-        try {
-            Object prefs = preferences();
-            if (prefs == null) return Collections.emptyList();
-            Object raw = prefs.getClass().getMethod("getAll").invoke(prefs);
-            if (!(raw instanceof Map)) return Collections.emptyList();
-            ArrayList<String> ids = new ArrayList<String>();
-            for (Map.Entry<?, ?> entry : ((Map<?, ?>) raw).entrySet()) {
-                if (!(entry.getKey() instanceof String)
-                        || !((String) entry.getKey()).startsWith(TARGET_PREFIX)) continue;
-                if (sourceId.equals(entry.getValue())) {
-                    String targetId = ((String) entry.getKey()).substring(TARGET_PREFIX.length());
-                    if (!targetId.isEmpty()) ids.add(targetId);
-                }
-            }
-            Collections.sort(ids);
-            return ids;
-        } catch (Throwable ignored) {
-            return Collections.emptyList();
-        }
+        activeSourceName = layerName(layer);
     }
 
     /**
@@ -77,7 +67,7 @@ public final class PuppetLayerLinkBridge {
      */
     public static Object sharedSourceLayer(Object targetLayer) {
         if (targetLayer == null) return null;
-        String targetId = PuppetGroupMeshBridge.layerId(targetLayer);
+        String targetId = layerId(targetLayer);
         if (targetId == null || targetId.trim().isEmpty()) return null;
         try {
             Object prefs = preferences();
@@ -94,8 +84,8 @@ public final class PuppetLayerLinkBridge {
             }
             String sourceId = resolveSourceId(targetId, mappings);
             if (sourceId == null) return null;
-            for (Object candidate : PuppetGroupMeshBridge.frameLayers()) {
-                if (sourceId.equals(PuppetGroupMeshBridge.layerId(candidate))) return candidate;
+            for (Object candidate : frameLayers()) {
+                if (sourceId.equals(layerId(candidate))) return candidate;
             }
         } catch (Throwable ignored) { }
         return null;
