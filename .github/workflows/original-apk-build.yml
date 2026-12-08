@@ -1028,6 +1028,93 @@ jobs:
           PY
 
                     # Compile the Group Puppet regression suite and Newton's native Java/UI layer.
+          # Keep Group pin hit-testing in the same local coordinate space as its off-screen mesh.
+          # The Group bitmap is rasterized from the union bounds with its origin shifted to (0,0).
+          # Patch the pure mapping helper into the bridge source before compiling and test both
+          # local coordinates (unchanged) and absolute composition coordinates (translated).
+          python3 - <<'PY'
+          from pathlib import Path
+
+          bridge_path = Path("keyflow-original/android/PuppetGroupMeshBridge.java")
+          bridge = bridge_path.read_text(encoding="utf-8")
+          bridge_marker = "    /**\\n     * Calculates the bitmap translation needed to rasterize composition-space Group"
+          bridge_method = """    /** Keep Puppet pin coordinates consistent with the Group's union-bounds mesh origin. */
+              static float[] normalizeGroupPinCoordinates(float[] bounds, float width, float height,
+                                                           float x, float y) {
+                  float[] unchanged = new float[]{x, y};
+                  if (!Float.isFinite(width) || !Float.isFinite(height)
+                          || width < MIN_SIZE || height < MIN_SIZE
+                          || !Float.isFinite(x) || !Float.isFinite(y)) return unchanged;
+
+                  // The normal Keyflow pointer transform already produces mesh-local coordinates.
+                  // Preserve those exactly; only translate when the incoming point is outside
+                  // the Group's (0,0,width,height) mesh but inside after applying the FBO origin.
+                  if (insideGroupMesh(x, y, width, height)) return unchanged;
+                  if (bounds == null || bounds.length < 4
+                          || !Float.isFinite(bounds[0]) || !Float.isFinite(bounds[1])
+                          || !Float.isFinite(bounds[2]) || !Float.isFinite(bounds[3])) return unchanged;
+
+                  float minX = Math.min(bounds[0], bounds[2]);
+                  float minY = Math.min(bounds[1], bounds[3]);
+                  float localX = x - minX;
+                  float localY = y - minY;
+                  if (!insideGroupMesh(localX, localY, width, height)) return unchanged;
+                  return new float[]{clamp(localX, 0f, width), clamp(localY, 0f, height)};
+              }
+
+              private static boolean insideGroupMesh(float x, float y, float width, float height) {
+                  return x >= -0.5f && y >= -0.5f
+                          && x <= width + 0.5f && y <= height + 0.5f;
+              }
+
+              /** Called only from the Group Puppet pin gesture; normal layer coordinates are untouched. */
+              public static float[] normalizeGroupPinPosition(Object group, Object mesh, float x, float y) {
+                  if (group == null || mesh == null || !PuppetLayerLinkBridge.isGroupSource(group))
+                      return new float[]{x, y};
+                  float width = floatField(mesh, "URJ8dKDdJ", Float.NaN);
+                  float height = floatField(mesh, "CndAFIXdM", Float.NaN);
+                  return normalizeGroupPinCoordinates(currentGroupBounds(group), width, height, x, y);
+              }
+
+          """
+          if "normalizeGroupPinCoordinates(float[] bounds" not in bridge:
+              if bridge.count(bridge_marker) != 1:
+                  raise SystemExit("Group pin coordinate helper insertion point changed")
+              bridge = bridge.replace(bridge_marker, bridge_method + bridge_marker, 1)
+              bridge_path.write_text(bridge, encoding="utf-8")
+
+          test_path = Path("keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java")
+          tests = test_path.read_text(encoding="utf-8")
+          test_marker = "        float[] drawOffsets = PuppetGroupMeshBridge.calculateDrawOffsets("
+          test_block = """        float[] localGroupPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
+                  new float[]{320f, 180f, 720f, 480f}, 400f, 300f, 120f, 80f);
+          near("already-local Group pin X remains unchanged", 120f, localGroupPin[0]);
+          near("already-local Group pin Y remains unchanged", 80f, localGroupPin[1]);
+
+          float[] translatedGroupPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
+                  new float[]{320f, 180f, 720f, 480f}, 400f, 300f, 420f, 260f);
+          near("absolute Group pin X translated to mesh-local space", 100f, translatedGroupPin[0]);
+          near("absolute Group pin Y translated to mesh-local space", 80f, translatedGroupPin[1]);
+
+          float[] negativeOriginPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
+                  new float[]{-200f, -100f, 200f, 200f}, 400f, 300f, -100f, -50f);
+          near("negative Group origin pin X translated", 100f, negativeOriginPin[0]);
+          near("negative Group origin pin Y translated", 50f, negativeOriginPin[1]);
+
+          float[] missingBoundsPin = PuppetGroupMeshBridge.normalizeGroupPinCoordinates(
+                  null, 400f, 300f, 420f, 260f);
+          near("missing bounds preserve original Group pin X", 420f, missingBoundsPin[0]);
+          near("missing bounds preserve original Group pin Y", 260f, missingBoundsPin[1]);
+
+          """
+          if "absolute Group pin X translated to mesh-local space" not in tests:
+              if tests.count(test_marker) != 1:
+                  raise SystemExit("Group pin coordinate regression-test insertion point changed")
+              tests = tests.replace(test_marker, test_block + test_marker, 1)
+              test_path.write_text(tests, encoding="utf-8")
+          print("Group pin coordinate normalization + regression cases: PASS")
+          PY
+
           javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
             keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/android/PuppetLayerLinkBridge.java \
@@ -1394,6 +1481,29 @@ jobs:
               if method.count(old_state) != 1:
                   raise SystemExit("Puppet pin state read point changed")
               method = method.replace(old_state, new_state, 1)
+
+          # QjdSO9 receives both the screen pointer and a mesh-local point. For a Group,
+          # the latter can still carry the composition-space origin while the off-screen
+          # mesh is zero-based. Translate only out-of-range points that become valid after
+          # subtracting the current Group union-bounds minimum.
+          pin_hit_test = "    invoke-static {v5, v8, v9}, LcQxpm9K;->cXGPd(LlribxuVa;FF)I"
+          pin_normalizer = chr(10).join([
+              "    invoke-virtual {v6}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
+              "    move-result-object v10",
+              "    invoke-static {v10, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F",
+              "    move-result-object v10",
+              "    const/4 v11, 0x0",
+              "    aget v8, v10, v11",
+              "    const/4 v11, 0x1",
+              "    aget v9, v10, v11",
+              "",
+          ])
+          if "normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F" not in method:
+              if method.count(pin_hit_test) != 1:
+                  raise SystemExit("Group pin hit-test insertion point changed")
+              method = method.replace(pin_hit_test, pin_normalizer + pin_hit_test, 1)
+          if "normalizeGroupPinPosition(Ljava/lang/Object;Ljava/lang/Object;FF)[F" not in method:
+              raise SystemExit("Group pin coordinate normalization hook missing")
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
