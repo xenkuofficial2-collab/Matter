@@ -953,9 +953,12 @@ jobs:
           if source.count(marker) != 1:
               raise SystemExit("Main editor shared tool-strip insertion point changed")
           hook = chr(10).join([
+              # v2 is a BooleanConstant at this point in the original Compose lambda.
+              # Load the actual owner/context into a free local rather than passing v2.
+              "    iget-object v16, v0, LVpmfFa1;->VcEHm:Lyia4sM;",
               "    new-instance v1, LjQjup;",
               "    const/16 v5, 0x1c",
-              "    invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V",
+              "    invoke-direct {v1, v16, v5}, LjQjup;-><init>(Lyia4sM;I)V",
               "    const v5, 0x6ae00001",
               "    invoke-static {v5, v1, v7}, Lwp0;->oCIJB(ILmnibJM6p;Ly2ZsNFm;)LONcN9Ba;",
               "    move-result-object v1",
@@ -979,6 +982,16 @@ jobs:
               raise SystemExit("Newton Plugins tool-strip label was not inserted exactly once")
           if "NewtonToolbarClick;-><init>()V" not in verify:
               raise SystemExit("Newton Plugins click callback constructor is missing")
+          method_start = verify.index(".method public final invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
+          method_end = verify.index(".end method", method_start)
+          toolbar_method = verify[method_start:method_end]
+          if "iget-object v16, v0, LVpmfFa1;->VcEHm:Lyia4sM;" not in toolbar_method:
+              raise SystemExit("Newton toolbar context receiver is not loaded from the editor")
+          if "invoke-direct {v1, v16, v5}, LjQjup;-><init>(Lyia4sM;I)V" not in toolbar_method:
+              raise SystemExit("Newton toolbar lambda uses the wrong constructor receiver")
+          if "invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V" in toolbar_method:
+              raise SystemExit("Newton toolbar lambda still passes the Boolean register as a context")
+          print("Newton toolbar Compose context register-type guard: PASS")
           print("Real editor Plugins tool-strip entry and callback: PASS")
           PY
 
