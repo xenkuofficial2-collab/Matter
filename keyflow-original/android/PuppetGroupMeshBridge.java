@@ -24,6 +24,10 @@ public final class PuppetGroupMeshBridge {
     // The Puppet inspector receives the complete composition list even when the
     // animation renderer is currently evaluating only a filtered subset.
     private static volatile List<?> availableLayers;
+    // Final Kotlin layer models cannot always be mutated reflectively on ART.
+    // Keep a Puppet state overlay until Keyflow publishes its immutable layer copy.
+    private static final Map<String, Object> PUPPET_STATE_OVERRIDES =
+            Collections.synchronizedMap(new java.util.HashMap<String, Object>());
 
     private static volatile boolean warned;
     private static final Map<String, MeshCacheEntry> MESH_CACHE =
@@ -143,6 +147,30 @@ public final class PuppetGroupMeshBridge {
             String id = stringField(layer, "fzZ6OQ2f");
             return name == null || name.trim().isEmpty() ? (id == null ? "Layer" : id) : name;
         } catch (Throwable ignored) { return "Layer"; }
+    }
+
+    /**
+     * Returns the current Puppet state, including a temporary overlay for Group
+     * meshes when ART refuses reflective writes to Keyflow's final model fields.
+     */
+    public static Object puppetState(Object layer) {
+        if (layer == null) return null;
+        String id = layerId(layer);
+        Object override = id == null ? null : PUPPET_STATE_OVERRIDES.get(id);
+        Object current = null;
+        try { current = field(layer, "uRBL19FxQ"); } catch (Throwable ignored) { }
+        if (override == null) return current;
+        if (current != null) {
+            try {
+                String currentPath = stringField(current, "v1mQyGQ4");
+                String overridePath = stringField(override, "v1mQyGQ4");
+                if (overridePath != null && overridePath.equals(currentPath)) {
+                    PUPPET_STATE_OVERRIDES.remove(id);
+                    return current;
+                }
+            } catch (Throwable ignored) { }
+        }
+        return override;
     }
 
     /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible. */
@@ -296,7 +324,7 @@ public final class PuppetGroupMeshBridge {
             String id = stringField(group, "fzZ6OQ2f");
             if (id == null || id.trim().isEmpty()) return false;
 
-            Object state = field(group, "uRBL19FxQ");
+            Object state = puppetState(group);
             // Fresh Keyflow Groups default to a null Puppet state. Use Keyflow's own
             // default state object as the template, then attach it only after a valid
             // native mesh has been generated and parsed successfully.
@@ -367,9 +395,19 @@ public final class PuppetGroupMeshBridge {
             }
 
             Object next = makePuppetState(state, path, nextPins);
-            if (next == null || !setField(group, "uRBL19FxQ", next)) {
+            if (next == null) {
                 safeDelete(filesDir, target);
                 return false;
+            }
+            boolean attached = false;
+            try { attached = setField(group, "uRBL19FxQ", next); }
+            catch (Throwable ignored) { attached = false; }
+            if (attached) {
+                PUPPET_STATE_OVERRIDES.remove(id);
+            } else {
+                // Keep a readable mesh state even if the final Kotlin model refuses
+                // reflection writes. QjdSO9 and the GL mesh loader read through puppetState().
+                PUPPET_STATE_OVERRIDES.put(id, next);
             }
 
             // Replace only our own old generated file and only after the model references the new one.
