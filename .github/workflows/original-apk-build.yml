@@ -477,52 +477,49 @@ jobs:
               gs = "".join(source_lines)
           group_mesh.write_text(gs, encoding="utf-8")
 
-          # The existing Puppet-selection eligibility check maps GROUP to value 0xC,
-          # but its packed switch has no GROUP case. Route that value through the same
-          # eligibility path used by ordinary raster layers; retain the original
-          # Puppet editor and Group mesh bridge.
+          # The 0xC Group source must use its own composite mesh eligibility.
+          # :pswitch_0 is image-specific and was incorrectly catching Groups.
           puppet_gate = Path("work/keyflaw-decoded/smali/WHNQv.smali")
           wh = puppet_gate.read_text(encoding="utf-8")
           gate_sig = ".method public static final CA3hf12K(Lv61bO;LVUGjXn;LKR2XxHdAY;)Z"
-          gate_lines = wh.splitlines(keepends=True)
-          starts = [i for i, line in enumerate(gate_lines) if line.strip() == gate_sig]
-          if len(starts) != 1:
-              raise SystemExit("Expected one Keyflow Puppet eligibility method")
-          gate_start = starts[0]
-          ends = [i for i in range(gate_start + 1, len(gate_lines))
-                  if gate_lines[i].strip() == ".end method"]
-          if not ends:
-              raise SystemExit("Keyflow Puppet eligibility method end not found")
-          gate_end = ends[0]
-          switch_indexes = [i for i in range(gate_start, gate_end)
-                            if gate_lines[i].strip() == "packed-switch v2, :pswitch_data_0"]
-          if len(switch_indexes) != 1:
-              raise SystemExit("Puppet eligibility switch changed; refusing an unsafe Group patch")
-          method_lines = gate_lines[gate_start:gate_end]
-          if "if-eq v2, v3, :pswitch_0" not in "".join(method_lines):
-              switch_index = switch_indexes[0]
-              # Insert as two independent source lines. This avoids accidental
-              # literal backslash-n text in generated smali.
-              gate_lines[switch_index:switch_index] = [
-                  "    const/16 v3, 0xc" + chr(10),
-                  "    if-eq v2, v3, :pswitch_0" + chr(10),
-              ]
-              wh = "".join(gate_lines)
+          a = wh.index(gate_sig)
+          b = wh.index(".end method", a)
+          body = wh[a:b]
+          native_switch = "    packed-switch v2, :pswitch_data_0"
+          if body.count(native_switch) != 1:
+              raise SystemExit("Puppet eligibility switch changed; cannot safely route Group")
+          group_route = chr(10).join([
+              "    const/16 v3, 0xc",
+              "    if-ne v2, v3, :puppet_group_eligibility_native",
+              "    invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
+              "    move-result v0",
+              "    return v0",
+              "    :puppet_group_eligibility_native",
+              native_switch,
+          ])
+          if ":puppet_group_eligibility_native" not in body:
+              body = body.replace(native_switch, group_route, 1)
+              wh = wh[:a] + body + wh[b:]
               puppet_gate.write_text(wh, encoding="utf-8")
-          verify = puppet_gate.read_text(encoding="utf-8").splitlines()
-          check_start = [i for i, line in enumerate(verify) if line.strip() == gate_sig]
-          if len(check_start) != 1:
-              raise SystemExit("Puppet eligibility method changed during Group patch")
-          check_end = next(i for i in range(check_start[0] + 1, len(verify))
-                           if verify[i].strip() == ".end method")
-          verify_method = verify[check_start[0]:check_end]
-          expected = ["    const/16 v3, 0xc", "    if-eq v2, v3, :pswitch_0"]
-          for instruction in expected:
-              if verify_method.count(instruction) != 1:
-                  raise SystemExit("Group Puppet eligibility branch was not inserted exactly once")
-          if any("\\" in line for line in verify_method if "pswitch_0" in line or "const/16 v3" in line):
-              raise SystemExit("Unexpected escape character in Group Puppet smali instructions")
-          print("Group Puppet selection eligibility: PASS")
+          check = puppet_gate.read_text(encoding="utf-8")
+          a = check.index(gate_sig)
+          b = check.index(".end method", a)
+          body = check[a:b]
+          required = [
+              "    const/16 v3, 0xc",
+              "    if-ne v2, v3, :puppet_group_eligibility_native",
+              "    invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
+              "    move-result v0",
+              "    return v0",
+              "    :puppet_group_eligibility_native",
+              native_switch,
+          ]
+          for instruction in required:
+              if body.count(instruction) != 1:
+                  raise SystemExit("Group Puppet native mesh route missing or duplicated: " + instruction)
+          if "if-eq v2, v3, :pswitch_0" in body:
+              raise SystemExit("Group Puppet still routes into image-specific :pswitch_0")
+          print("Group Puppet routes through its own composite mesh eligibility: PASS")
           
           # Keyflow's GL renderer also rejects native Group layers because their
           # intrinsic dimensions are 0x0. Supply the same computed composite bounds
@@ -719,16 +716,38 @@ jobs:
               ])
               inspector_lines[switch_idx:switch_idx+1] = [group_gate]
               ins = "".join(inspector_lines)
-          # Remember the active layer for the existing Puppet inspector's Link layer action.
-          if "PuppetLayerLinkBridge;->captureTarget" not in ins:
-              capture = "    move-object v5, p1"
-              if ins.count(capture) != 1:
-                  raise SystemExit("Puppet inspector active-layer capture point changed")
-              ins = ins.replace(capture, capture + chr(10) +
-                  "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V", 1)
           inspector.write_text(ins, encoding="utf-8")
 
 
+          PY
+
+          # Capture the exact layer accepted by Keyflow's existing Puppet session gate.
+          # This is the selected Group parent or selected layer, not a property-category probe.
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/WHNQv.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static final iPqmM("
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          marker = "    :cond_3\n\n    const v5, 0x50c92e06"
+          hook = "    :cond_3\n\n    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V\n\n    const v5, 0x50c92e06"
+          if marker not in method and hook not in method:
+              raise SystemExit("Puppet session accepted-layer point changed")
+          if hook not in method:
+              method = method.replace(marker, hook, 1)
+              source = source[:start] + method + source[end:]
+              target.write_text(source, encoding="utf-8")
+          verify = target.read_text(encoding="utf-8")
+          start = verify.index(signature)
+          end = verify.index(".end method", start)
+          method = verify[start:end]
+          if method.count("PuppetLayerLinkBridge;->captureTarget(Ljava/lang/Object;)V") != 1:
+              raise SystemExit("Accepted Puppet target capture missing or duplicated")
+          if method.index("PuppetLayerLinkBridge;->captureTarget") > method.index("    const v5, 0x50c92e06"):
+              raise SystemExit("Puppet target is captured after the inspector is composed")
+          print("Puppet Link captures the actual selected Puppet layer: PASS")
           PY
 
           # Prepare a Group's generated Puppet mesh on the actual pin-placement gesture path.
@@ -902,9 +921,9 @@ jobs:
           start = source.index(signature)
           end = source.index(".end method", start)
           method = source[start:end]
-          marker = "    invoke-static {v15, v2, v0, v10, v4}, LrKVRNJNi;->q78GyKy(LVRrRBEDz;LoNNW4;LpMq06i;Ly2ZsNFm;I)V"
+          marker = "    invoke-static {v2, v13, v10, v7}, LrKVRNJNi;->dZoFh(LoNNW4;LpMq06i;Ly2ZsNFm;I)V"
           if method.count(marker) != 1:
-              raise SystemExit("Puppet Sway controls insertion point changed")
+              raise SystemExit("Puppet detail title row insertion point changed")
           if "PuppetLayerLinkClick;-><init>()V" not in method:
               if "    .locals 28" not in method:
                   raise SystemExit("Puppet inspector local register layout changed")
@@ -937,70 +956,14 @@ jobs:
                            "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
               if required not in body:
                   raise SystemExit("Existing Puppet Link setting missing: " + required)
-          print("Whole-layer Link setting inserted into existing Puppet inspector: PASS")
+          if body.index("Link layer") < body.index(marker):
+              raise SystemExit("Puppet Link setting is not placed below the inspector title")
+          print("Whole-layer Link setting placed at top of existing Puppet inspector: PASS")
           PY
 
-          # Add a Plugins tool cell to the shared editor strip, before its layer-type branches.
-          python3 - <<'PY'
-          from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/VpmfFa1.smali")
-          source = target.read_text(encoding="utf-8")
-          marker = chr(10).join([
-              "    invoke-static {v7, v1}, LLar9tJ;->cXGPd(Ly2ZsNFm;LPmaJrp;)V",
-              "",
-              "    const-string v1, \"CAMERA\""
-          ])
-          if source.count(marker) != 1:
-              raise SystemExit("Main editor shared tool-strip insertion point changed")
-          hook = chr(10).join([
-              # v2 is a BooleanConstant at this point in the original Compose lambda.
-              # Load the actual owner/context into a free local rather than passing v2.
-              "    iget-object v15, v0, LVpmfFa1;->VcEHm:Lyia4sM;",
-              "    new-instance v1, LjQjup;",
-              "    const/16 v5, 0x1c",
-              "    invoke-direct {v1, v15, v5}, LjQjup;-><init>(Lyia4sM;I)V",
-              "    const v5, 0x6ae00001",
-              "    invoke-static {v5, v1, v7}, Lwp0;->oCIJB(ILmnibJM6p;Ly2ZsNFm;)LONcN9Ba;",
-              "    move-result-object v1",
-              "    const-string v2, \"Plugins\"",
-              "    new-instance v3, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;",
-              "    invoke-direct {v3}, Lcom/ryn/keyflaw/plugins/newton/NewtonToolbarClick;-><init>()V",
-              "    const/4 v4, 0x0",
-              "    const-wide/16 v5, 0x0",
-              "    const/4 v8, 0x6",
-              "    const/16 v9, 0x18",
-              "    invoke-static/range {v1 .. v9}, LVhIZPM1;->CndAFIXdM(LONcN9Ba;Ljava/lang/String;LAkmZSXMh;LPmaJrp;JLy2ZsNFm;II)V",
-              "    iget-object v2, v0, LVpmfFa1;->VcEHm:Lyia4sM;",
-              "    iget-object v3, v0, LVpmfFa1;->SxeTCYIx:LAkmZSXMh;",
-              "",
-              "    const-string v1, \"CAMERA\""
-          ])
-          source = source.replace(marker, hook, 1)
-          target.write_text(source, encoding="utf-8")
-          verify = target.read_text(encoding="utf-8")
-          if verify.count('const-string v2, "Plugins"') != 1:
-              raise SystemExit("Newton Plugins tool-strip label was not inserted exactly once")
-          if "NewtonToolbarClick;-><init>()V" not in verify:
-              raise SystemExit("Newton Plugins click callback constructor is missing")
-          method_start = verify.index(".method public final invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-          method_end = verify.index(".end method", method_start)
-          toolbar_method = verify[method_start:method_end]
-          hook_start = toolbar_method.find("    iget-object v15, v0, LVpmfFa1;->VcEHm:Lyia4sM;")
-          if hook_start < 0:
-              raise SystemExit("Newton toolbar context receiver is not loaded from the editor")
-          hook_end = toolbar_method.find("    iget-object v2, v0, LVpmfFa1;->VcEHm:Lyia4sM;", hook_start + 1)
-          if hook_end < 0:
-              raise SystemExit("Newton toolbar hook does not restore the original editor context")
-          toolbar_hook = toolbar_method[hook_start:hook_end]
-          if "invoke-direct {v1, v15, v5}, LjQjup;-><init>(Lyia4sM;I)V" not in toolbar_hook:
-              raise SystemExit("Newton toolbar lambda uses the wrong constructor receiver")
-          if "invoke-direct {v1, v2, v5}, LjQjup;-><init>(Lyia4sM;I)V" in toolbar_hook:
-              raise SystemExit("Newton toolbar hook passes the Boolean register as a context")
-          if toolbar_hook.count("NewtonToolbarClick;-><init>()V") != 1:
-              raise SystemExit("Newton toolbar callback construction missing or duplicated")
-          print("Newton toolbar Compose context register-type guard: PASS")
-          print("Real editor Plugins tool-strip entry and callback: PASS")
-          PY
+          # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
+          # Do not insert a fake Plugins row here; wire Plugins at the real editor-level
+          # composition point after locating and validating that exact toolbar code.
 
                     java -jar "$RUNNER_TEMP/apktool.jar" b work/keyflaw-decoded -o dist/Keyflaw-parallel-unsigned.apk
           # Match the DEX storage rule for the separately generated Puppet bridge DEX.
