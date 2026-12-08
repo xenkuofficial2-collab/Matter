@@ -355,416 +355,22 @@ jobs:
           print("Native 2D Parent Link activation + nested matrix resolver: PASS")
           PY
 
-          # Preserve only the existing Group Puppet frame capture. Do not wrap
-          # W1zmcafL returns or inject an extra parent-deformation transform pass.
+          # Capture Keyflow's evaluated frame for Newton layer import.
           python3 - <<'PY'
           from pathlib import Path
-          renderer = Path("work/keyflaw-decoded/smali/sDnRi.smali")
-          source = renderer.read_text(encoding="utf-8")
-          signature = ".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
-          if source.count(signature) != 1:
-              raise SystemExit("Keyflow per-frame renderer method not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start) + len(".end method")
-          method = source[start:end]
-          if "PuppetParentFollowBridge;->applyToResult" in method or "PuppetParentFollowBridge;->apply(" in method:
-              raise SystemExit("Obsolete Puppet parent post-render injection found")
-          marker = "    .locals 40"
-          if marker not in method:
-              raise SystemExit("Keyflow renderer register layout changed")
-          group_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          if group_call not in method:
-              hook = chr(10).join([
-                  "    move-object/from16 v32, p0",
-                  "    move-object/from16 v33, p5",
-                  "    move-object/from16 v34, p6",
-                  "    move-wide/from16 v35, p1",
-                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
-                  "    invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
-              ])
-              at = method.index(marker) + len(marker)
-              method = method[:at] + chr(10) + hook + method[at:]
-          source = source[:start] + method + source[end:]
-          renderer.write_text(source, encoding="utf-8")
-
-          # ART register-layout guard: captureFrame takes Object, List, Map, then
-          # a two-word long. The method body must pass v32..v36 in that exact order.
-          newton_capture = "invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          bad_newton_capture = "invoke-static/range {v33 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          if method.count(newton_capture) != 1:
-              raise SystemExit("Newton captureFrame must use exactly v32..v36")
-          if bad_newton_capture in method:
-              raise SystemExit("Newton captureFrame omits its leading Object register")
-          if group_call not in method:
-              raise SystemExit("Group Puppet frame capture was not installed")
-
-          print("Existing Group Puppet frame capture retained; no return hooks: PASS")
-
-          # Prepare true Group alpha silhouettes through Keyflow's existing off-screen compositor.
-          group_mesh = Path("work/keyflaw-decoded/smali/gx0.smali")
-          gs = group_mesh.read_text(encoding="utf-8")
-          size_call = "    invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"
-          if gs.count(size_call) != 1:
-              raise SystemExit("Puppet source-size call changed; refusing an unsafe Group mesh patch")
-          size_hook = chr(10).join([
-              "    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z",
-              "    move-result v6",
-              "    if-eqz v6, :puppet_group_size_native",
-              "    invoke-static {v1, v5, v8, v9}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;Ljava/util/List;J)Ljava/lang/Object;",
-              "    move-result-object v0",
-              "    check-cast v0, LxF8XICOE;",
-              "    goto :puppet_group_size_ready",
-              "    :puppet_group_size_native",
-              size_call,
-              "    move-result-object v0",
-              "    :puppet_group_size_ready",
-          ])
-          if "PuppetGroupMeshBridge;->groupSize" not in gs:
-              gs = gs.replace(size_call, size_hook, 1)
-              # Each invoke-result pair must remain local to its own path. Keeping
-              # the original result instruction after the join makes the native
-              # branch target a move-result-object, which ART rejects at startup.
-              group_lines = gs.splitlines(keepends=True)
-              ready_idx = [i for i, line in enumerate(group_lines)
-                           if line.strip() == ":puppet_group_size_ready"]
-              if len(ready_idx) != 1:
-                  raise SystemExit("Expected one Group mesh size join label")
-              result_idx = ready_idx[0] + 1
-              while result_idx < len(group_lines) and not group_lines[result_idx].strip():
-                  result_idx += 1
-              if result_idx >= len(group_lines) or group_lines[result_idx].strip() != "move-result-object v0":
-                  raise SystemExit("Unexpected instruction after Group mesh size join")
-              del group_lines[result_idx]
-              gs = "".join(group_lines)
-          # Guard the exact ART VerifyError reported on Android 12: no branch label
-          # may land on the shared move-result-object after the native invoke.
-          if ":puppet_group_size_ready" not in gs or "    :puppet_group_size_ready\n\n    move-result-object v0" in gs:
-              raise SystemExit("Group mesh size join still targets a move-result-object")
-          group_lines = gs.splitlines()
-          native_idx = [i for i, line in enumerate(group_lines)
-                        if line.strip() == "invoke-virtual {v1}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
-          if len(native_idx) != 1:
-              raise SystemExit("Expected one native Group size invoke")
-          next_native = native_idx[0] + 1
-          while next_native < len(group_lines) and not group_lines[next_native].strip():
-              next_native += 1
-          if next_native >= len(group_lines) or group_lines[next_native].strip() != "move-result-object v0":
-              raise SystemExit("Native Group size invoke is not followed by move-result-object")
-
-          # Include CWUidU in the same rasterized mesh-source route as vectors/text.
-          # Match the two smali instructions structurally; apktool inserts blank lines
-          # between instructions, so brittle literal multi-line matches are unsafe.
-          source_lines = gs.splitlines(keepends=True)
-          source_idx = [i for i, line in enumerate(source_lines)
-                        if line.strip() == "instance-of v4, v4, LsqNQyj4;"]
-          if len(source_idx) != 1:
-              raise SystemExit("Puppet vector source test changed; cannot add Group source safely")
-          source_idx = source_idx[0]
-          branch_idx = source_idx + 1
-          while branch_idx < len(source_lines) and not source_lines[branch_idx].strip():
-              branch_idx += 1
-          if branch_idx >= len(source_lines) or source_lines[branch_idx].strip() != "if-eqz v4, :cond_6":
-              raise SystemExit("Puppet vector source branch changed; refusing an unsafe Group patch")
-          if "instance-of v5, v4, LCWUidU;" not in gs:
-              replacement = chr(10).join([
-                  "    instance-of v5, v4, LsqNQyj4;",
-                  "    if-nez v5, :cond_c",
-                  "    instance-of v5, v4, LCWUidU;",
-                  "    if-eqz v5, :cond_6",
-                  "",
-              ])
-              source_lines[source_idx:branch_idx+1] = [replacement]
-              gs = "".join(source_lines)
-          group_mesh.write_text(gs, encoding="utf-8")
-
-          # The 0xC Group source must use its own composite mesh eligibility.
-          # :pswitch_0 is image-specific and was incorrectly catching Groups.
-          puppet_gate = Path("work/keyflaw-decoded/smali/WHNQv.smali")
-          wh = puppet_gate.read_text(encoding="utf-8")
-          gate_sig = ".method public static final CA3hf12K(Lv61bO;LVUGjXn;LKR2XxHdAY;)Z"
-          a = wh.index(gate_sig)
-          b = wh.index(".end method", a)
-          body = wh[a:b]
-          native_switch = "    packed-switch v2, :pswitch_data_0"
-          if body.count(native_switch) != 1:
-              raise SystemExit("Puppet eligibility switch changed; cannot safely route Group")
-          group_route = chr(10).join([
-              "    const/16 v3, 0xc",
-              "    if-ne v2, v3, :puppet_group_eligibility_native",
-              "    invoke-static {p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
-              "    move-result v0",
-              "    return v0",
-              "    :puppet_group_eligibility_native",
-              native_switch,
-          ])
-          if ":puppet_group_eligibility_native" not in body:
-              body = body.replace(native_switch, group_route, 1)
-              wh = wh[:a] + body + wh[b:]
-              puppet_gate.write_text(wh, encoding="utf-8")
-          check = puppet_gate.read_text(encoding="utf-8")
-          a = check.index(gate_sig)
-          b = check.index(".end method", a)
-          body = check[a:b]
-          if body.count(group_route) != 1:
-              raise SystemExit("Group Puppet native mesh route missing or duplicated")
-          if "if-eq v2, v3, :pswitch_0" in body:
-              raise SystemExit("Group Puppet still routes into image-specific :pswitch_0")
-          print("Group Puppet routes through its own composite mesh eligibility: PASS")
-          
-          # Keyflow's GL renderer also rejects native Group layers because their
-          # intrinsic dimensions are 0x0. Supply the same computed composite bounds
-          # before it begins the existing off-screen Group draw.
-          group_renderer = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
-          gr = group_renderer.read_text(encoding="utf-8")
-          renderer_sig = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
-          if renderer_sig not in gr:
-              raise SystemExit("Keyflow GL layer renderer signature changed")
-          renderer_start = gr.find(renderer_sig)
-          renderer_end = gr.find(".end method", renderer_start)
-          if renderer_end < 0:
-              raise SystemExit("Keyflow GL layer renderer method end not found")
-          renderer_body = gr[renderer_start:renderer_end]
-          group_size_call = "PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;"
-          if group_size_call not in renderer_body:
-              size_lines = renderer_body.splitlines(keepends=True)
-              size_idx = [i for i, line in enumerate(size_lines)
-                          if line.strip() == "invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;"]
-              if len(size_idx) != 1:
-                  raise SystemExit("Keyflow GL native size lookup changed")
-              size_idx = size_idx[0]
-              result_idx = size_idx + 1
-              while result_idx < len(size_lines) and not size_lines[result_idx].strip():
-                  result_idx += 1
-              if result_idx >= len(size_lines) or size_lines[result_idx].strip() != "move-result-object v6":
-                  raise SystemExit("Keyflow GL size result register changed")
-              size_hook = chr(10).join([
-                  "    invoke-static {v0}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z",
-                  "    move-result v6",
-                  "    if-eqz v6, :keyflow_group_native_size",
-                  "    move-wide/from16 v1, p8",
-                  "    invoke-static/range {v0 .. v2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupSize(Ljava/lang/Object;J)Ljava/lang/Object;",
-                  "    move-result-object v6",
-                  "    check-cast v6, LxF8XICOE;",
-                  "    if-nez v6, :keyflow_group_size_ready",
-                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
-                  "    move-result-object v6",
-                  "    goto :keyflow_group_size_ready",
-                  "    :keyflow_group_native_size",
-                  "    invoke-virtual {v0}, LKR2XxHdAY;->fzZ6OQ2f()LxF8XICOE;",
-                  "    move-result-object v6",
-                  "    :keyflow_group_size_ready",
-                  "    move-object/from16 v1, p3",
-                  "    move-object/from16 v2, p4",
-                  "",
-              ])
-              size_lines[size_idx:result_idx+1] = [size_hook]
-              renderer_body = "".join(size_lines)
-              gr = gr[:renderer_start] + renderer_body + gr[renderer_end:]
-              group_renderer.write_text(gr, encoding="utf-8")
-
-          # Group layers previously hit an unconditional skip in the off-screen GL
-          # renderer. That left the generated Group mesh attached to the Group while
-          # only an individual child/photo supplied the raster content. Render each
-          # ordered child through this same renderer invocation and active target.
-          from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/Gknxw5QGN.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V"
-          if source.count(signature) != 1:
-              raise SystemExit("Group GL renderer method changed")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          if "PuppetGroupMeshBridge;->groupChildren" not in method:
-              if "    .locals 69" not in method:
-                  raise SystemExit("Group GL renderer local register layout changed")
-              method = method.replace("    .locals 69", "    .locals 74", 1)
-              lines = method.splitlines(keepends=True)
-              labels = [i for i, line in enumerate(lines) if line.strip() == ":cond_22"]
-              if len(labels) != 1:
-                  raise SystemExit("Group GL renderer Group skip label is ambiguous")
-              at = labels[0]
-              expected = [
-                  ":cond_22",
-                  "instance-of v1, v5, LCWUidU;",
-                  "if-eqz v1, :cond_23",
-                  "goto/16 :goto_39",
-              ]
-              cursor = at
-              found = []
-              while cursor < len(lines) and len(found) < len(expected):
-                  if lines[cursor].strip():
-                      found.append((cursor, lines[cursor].strip()))
-                  cursor += 1
-              if [item[1] for item in found] != expected:
-                  raise SystemExit("Original Group skip sequence changed; refusing patch")
-              replacement = """    :cond_22
-              move-object/from16 v1, p2
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z
-              move-result v1
-              if-eqz v1, :cond_23
-
-              move-object/from16 v1, p2
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z
-              move-result v69
-              if-eqz v69, :cond_23
-
-              move-object/from16 v1, p2
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;
-              move-result-object v70
-              if-eqz v70, :keyflow_group_render_end
-
-              invoke-interface/range {v70 .. v70}, Ljava/lang/Iterable;->iterator()Ljava/util/Iterator;
-              move-result-object v71
-
-              :keyflow_group_render_loop
-              invoke-interface/range {v71 .. v71}, Ljava/util/Iterator;->hasNext()Z
-              move-result v69
-              if-eqz v69, :keyflow_group_render_end
-
-              invoke-interface/range {v71 .. v71}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-              move-result-object v72
-              check-cast v72, LKR2XxHdAY;
-
-              move-object/from16 v73, p2
-              move-object/from16 p2, v72
-              invoke-virtual/range {p0 .. p12}, LGknxw5QGN;->td5dR1AD(LHlskmlu6O;LKR2XxHdAY;LqKlVR53Pv;LHJAVs;LpMq06i;LAkmZSXMh;LUxjaP7;JLEVUO1;LEVUO1;I)V
-              move-object/from16 p2, v73
-
-              goto :keyflow_group_render_loop
-
-              :keyflow_group_render_end
-              move-object/from16 v1, p2
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V
-              goto/16 :goto_39"""
-              first, last = found[0][0], found[-1][0]
-              lines[first:last+1] = [replacement]
-              method = "".join(lines)
-              source = source[:start] + method + source[end:]
-              target.write_text(source, encoding="utf-8")
-
-          verify = target.read_text(encoding="utf-8")
-          a = verify.index(signature)
-          b = verify.index(".end method", a)
-          body = verify[a:b]
-          required = [
-              "PuppetGroupMeshBridge;->beginGroupRender(Ljava/lang/Object;)Z",
-              "PuppetGroupMeshBridge;->groupChildren(Ljava/lang/Object;)Ljava/util/List;",
-              "PuppetGroupMeshBridge;->endGroupRender(Ljava/lang/Object;)V",
-              "invoke-virtual/range {p0 .. p12}, LGknxw5QGN;->td5dR1AD",
-          ]
-          for token in required:
-              if token not in body:
-                  raise SystemExit("Group composite raster path missing: " + token)
-          wrong_call = "invoke-virtual/range {p0 .. p11}, LGknxw5QGN;->td5dR1AD"
-          if wrong_call in body or body.count(required[3]) != 1:
-              raise SystemExit("Recursive Group renderer call must pass p0..p12 exactly once")
-          print("Group renderer recursive invoke register-count verifier guard: PASS")
-          if "    .locals 74" not in body:
-              raise SystemExit("Group recursive renderer scratch registers missing")
-          print("Group Puppet composite raster rendering with nested Group guard: PASS")
-
-          # Align Group Puppet off-screen rasterization to the union bounds origin.
-          # Children are drawn in composition coordinates; translating by padding alone
-          # clips/offsets them whenever the Group does not begin at composition (0, 0).
-          from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/JcUBBk.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public static fzZ6OQ2f(LKR2XxHdAY;IILUxjaP7;JIFLandroid/graphics/Bitmap;I)Landroid/graphics/Bitmap;"
-          if source.count(signature) != 1:
-              raise SystemExit("Group off-screen bitmap renderer not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          marker = "    invoke-virtual {v9, v0, v0}, Ln40;->Gy1Mj(FF)V"
-          if "PuppetGroupMeshBridge;->groupDrawOffsets" not in method:
-              if method.count(marker) != 1 or "    .locals 24" not in method:
-                  raise SystemExit("Group bitmap transform/register layout changed")
-              method = method.replace("    .locals 24", "    .locals 28", 1)
-              offset_block = chr(10).join([
-                  "    move-object/from16 v24, p0",
-                  "    move/from16 v25, v4",
-                  "    move/from16 v26, v3",
-                  "    move/from16 v27, p6",
-                  "    invoke-static/range {v24 .. v27}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
-                  "    move-result-object v24",
-                  "    const/16 v25, 0x0",
-                  "    aget v0, v24, v25",
-                  "    const/16 v25, 0x1",
-                  "    aget v3, v24, v25",
-                  "    invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
-              ])
-              method = method.replace(marker, offset_block, 1)
-              source = source[:start] + method + source[end:]
-              target.write_text(source, encoding="utf-8")
-          verify = target.read_text(encoding="utf-8")
-          a = verify.index(signature)
-          b = verify.index(".end method", a)
-          body = verify[a:b]
-          required = [
-              ".locals 28",
-              "PuppetGroupMeshBridge;->groupDrawOffsets(Ljava/lang/Object;FFI)[F",
-              "invoke-static/range {v24 .. v27}",
-              "const/16 v25, 0x0",
-              "aget v0, v24, v25",
-              "const/16 v25, 0x1",
-              "aget v3, v24, v25",
-              "invoke-virtual {v9, v0, v3}, Ln40;->Gy1Mj(FF)V",
-          ]
-          for item in required:
-              if item not in body:
-                  raise SystemExit("Group composite-origin transform fix missing: " + item)
-          if "const/4 v25" in body:
-              raise SystemExit("Invalid narrow const instruction targets high register v25")
-          if body.index("aget v0, v24, v25") > body.index("const/16 v25, 0x1"):
-              raise SystemExit("Group X offset extraction order changed")
-          print("Group off-screen render origin preserves X/Y offsets with valid high-register constants: PASS")
-
-          # Only expose the Puppet inspector for a Group when its current children
-          # produce valid non-zero composite bounds.
-          inspector = Path("work/keyflaw-decoded/smali/m6ot1c7z.smali")
-          ins = inspector.read_text(encoding="utf-8")
-          eligibility_sig = ".method public static fzZ6OQ2f(LVhYpNAeW;LKR2XxHdAY;)Z"
-          if eligibility_sig not in ins:
-              raise SystemExit("Puppet inspector eligibility method not found")
-          start = ins.find(eligibility_sig)
-          local_line = "    .locals 5"
-          local_pos = ins.find(local_line, start)
-          if local_pos < 0:
-              raise SystemExit("Puppet inspector register layout changed")
-          if "PuppetGroupMeshBridge;->isEligible" not in ins:
-              ins = ins[:local_pos] + ins[local_pos:].replace(local_line, "    .locals 7", 1)
-              method_body = ins.find("    iget-object v0, p1, LKR2XxHdAY;->JRlVn4f:LYyDSzU9d;", start)
-              if method_body < 0:
-                  raise SystemExit("Puppet inspector layer source lookup changed")
-              ins = ins[:method_body] + "    move-object v5, p1\n" + ins[method_body:]
-              # Resolve the enum switch by instruction lines; apktool places blank
-              # lines between these instructions and their count can vary.
-              inspector_lines = ins.splitlines(keepends=True)
-              map_indexes = [i for i, line in enumerate(inspector_lines)
-                             if line.strip() == "aget p0, p0, p1"]
-              if len(map_indexes) != 1:
-                  raise SystemExit("Puppet layer-type enum lookup changed")
-              switch_idx = map_indexes[0] + 1
-              while switch_idx < len(inspector_lines) and not inspector_lines[switch_idx].strip():
-                  switch_idx += 1
-              if switch_idx >= len(inspector_lines) or inspector_lines[switch_idx].strip() != "packed-switch p0, :pswitch_data_1":
-                  raise SystemExit("Puppet layer-type enum switch changed")
-              group_gate = chr(10).join([
-                  "    const/16 v6, 0xc",
-                  "    if-ne p0, v6, :puppet_group_type_native",
-                  "    invoke-static {v5}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->isEligible(Ljava/lang/Object;)Z",
-                  "    move-result p0",
-                  "    return p0",
-                  "    :puppet_group_type_native",
-                  "    packed-switch p0, :pswitch_data_1",
-                  "",
-              ])
-              inspector_lines[switch_idx:switch_idx+1] = [group_gate]
-              ins = "".join(inspector_lines)
-          inspector.write_text(ins, encoding="utf-8")
-
-
+          renderer=Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source=renderer.read_text(encoding="utf-8")
+          sig=".method public final W1zmcafL(JJLjava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lqs;"
+          if source.count(sig)!=1: raise SystemExit("Keyflow per-frame renderer method changed")
+          a=source.index(sig); b=source.index(".end method",a)+len(".end method"); method=source[a:b]
+          if "    .locals 40" not in method: raise SystemExit("Keyflow renderer register layout changed")
+          call="invoke-static/range {v32 .. v36}, Lcom/ryn/keyflaw/plugins/newton/NewtonEditorBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if call not in method:
+              hook=chr(10).join(["    move-object/from16 v32, p0","    move-object/from16 v33, p5","    move-object/from16 v34, p6","    move-wide/from16 v35, p1","    "+call])
+              i=method.index("    .locals 40")+len("    .locals 40"); method=method[:i]+chr(10)+hook+method[i:]
+          if method.count(call)!=1: raise SystemExit("Newton frame capture call missing or duplicated")
+          source=source[:a]+method+source[b:]; renderer.write_text(source,encoding="utf-8")
+          print("Newton evaluated-frame capture installed: PASS")
           PY
 
           # Capture the exact layer accepted by Keyflow's existing Puppet session gate.
@@ -803,87 +409,6 @@ jobs:
           if method.index("PuppetLayerLinkBridge;->captureTarget") > method.index("    const v5, 0x50c92e06"):
               raise SystemExit("Puppet target is captured after the inspector is composed")
           print("Puppet Link captures the actual selected Puppet layer: PASS")
-          PY
-
-          # Prepare a Group's generated Puppet mesh on the actual pin-placement gesture path.
-          # The inspector eligibility check only reveals the Puppet controls; QjdSO9
-          # otherwise reads the selected layer's Puppet state directly and returns
-          # before creating a pin when the Group mesh state has not yet been attached.
-          python3 - <<'PY'
-          from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/QjdSO9.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public final v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet pin pointer handler not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          old = """    :cond_0
-              iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
-          new = """    :cond_0
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z
-              move-result v10
-              if-eqz v10, :puppet_group_mesh_ready
-
-              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z
-              move-result v10
-              if-eqz v10, :goto_1
-
-              :puppet_group_mesh_ready
-              iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
-          if method.count(old) != 1:
-              raise SystemExit("Puppet pin handler selected-layer/state boundary changed")
-          if ".locals 17" not in method:
-              raise SystemExit("Puppet pin handler register layout changed; expected v10 scratch register")
-          method = method.replace(old, new, 1)
-          source = source[:start] + method + source[end:]
-          target.write_text(source, encoding="utf-8")
-          verify = target.read_text(encoding="utf-8")
-          start = verify.index(signature)
-          end = verify.index(".end method", start)
-          method = verify[start:end]
-          composite_call = "PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z"
-          call = "PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z"
-          if method.count(composite_call) != 1 or method.count(call) != 1:
-              raise SystemExit("Group Puppet composite initialization guard is missing or duplicated")
-          if method.index(composite_call) > method.index(call) or method.index(call) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
-              raise SystemExit("Group Puppet mesh initialization is not before pin state lookup")
-          guard = "if-eqz v10, :goto_1"
-          skip = "if-eqz v10, :puppet_group_mesh_ready"
-          if method.count(guard) != 1 or method.count(skip) != 1:
-              raise SystemExit("Group Puppet must skip mesh preparation for ordinary layers and abort if Group preparation fails")
-          if method.index(guard) < method.index(call) or method.index(guard) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
-              raise SystemExit("Failed Group Puppet mesh initialization does not exit before state lookup")
-          if ".locals 17" not in method:
-              raise SystemExit("Puppet pin handler register layout changed")
-          print("Group Puppet pin handler guards composite initialization and preserves ordinary layer path: PASS")
-          PY
-
-          # Preserve Keyflow's native layer selection semantics:
-          # a selected/collapsed Group owns composite Puppet, while an individually
-          # selected child inside an expanded Group owns its own ordinary Puppet state.
-          python3 - <<'PY'
-          from pathlib import Path
-          target = Path("work/keyflaw-decoded/smali/IgRnol01.smali")
-          source = target.read_text(encoding="utf-8")
-          getter_sig = ".method public final v1mQyGQ4()LKR2XxHdAY;"
-          save_sig = ".method public final cXGPd(LXe0mZuJH;)V"
-          if source.count(getter_sig) != 1 or source.count(save_sig) != 1:
-              raise SystemExit("Native Puppet selected-layer getter/save method changed")
-          ga = source.index(getter_sig)
-          gb = source.index(".end method", ga)
-          getter = source[ga:gb]
-          sa = source.index(save_sig)
-          sb = source.index(".end method", sa)
-          save_method = source[sa:sb]
-          if "resolvePuppetTarget" in getter or "resolvePuppetTargetId" in save_method:
-              raise SystemExit("Child Puppet is still being redirected to its containing Group")
-          if "iget-object v3, p0, LIgRnol01;->VcEHm:Ljava/lang/String;" not in getter:
-              raise SystemExit("Native Puppet getter no longer resolves the exact selected layer ID")
-          if "iget-object v5, v0, LIgRnol01;->VcEHm:Ljava/lang/String;" not in save_method:
-              raise SystemExit("Native Puppet save path no longer uses the selected layer ID")
-          print("Collapsed Group and expanded child Puppet selection ownership: PASS")
           PY
 
           # No floating plugin button or placeholder Plugins screen is installed.
@@ -962,26 +487,12 @@ jobs:
           cp keyflow-original/newton-native/third_party/BOX2D-LICENSE.txt \
             work/keyflaw-decoded/assets/newton/BOX2D-LICENSE.txt
 
-          # Validate reflection class-name mapping for the Group bounds helper before packaging.
-          python3 - <<'PY'
-          from pathlib import Path
-          bridge = Path("keyflow-original/android/PuppetGroupMeshBridge.java").read_text(encoding="utf-8")
-          singleton = Path("work/keyflaw-decoded/smali_classes2/LlvmIZX.smali")
-          if 'Class.forName("LlvmIZX").getField("KUafst")' not in bridge:
-              raise SystemExit("Group bounds helper singleton reflection class name is wrong")
-          if not singleton.is_file() or ".class public final LLlvmIZX;" not in singleton.read_text(encoding="utf-8"):
-              raise SystemExit("Recovered Keyflow empty-map singleton descriptor changed")
-          print("Group Puppet bounds singleton reflection target: PASS")
-          PY
-
-                    # Compile the Group Puppet regression suite and Newton's native Java/UI layer.
-          javac --release 8 -classpath "$ANDROID_JAR" -d work/puppet-test-classes \
-            keyflow-original/android/PuppetGroupMeshBridge.java \
+                    # Compile whole-layer Puppet Link regression tests and Newton's Java/UI layer.
+          javac --release 8 -d work/puppet-test-classes \
             keyflow-original/android/PuppetLayerLinkBridge.java \
-            keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java
-          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetGroupMeshBridgeSelfTest
+            keyflow-original/android/PuppetLayerLinkBridgeSelfTest.java
+          java -cp work/puppet-test-classes com.ryn.keyflaw.plugins.PuppetLayerLinkBridgeSelfTest
           javac --release 8 -classpath "$ANDROID_JAR" -d work/plugin-classes \
-            keyflow-original/android/PuppetGroupMeshBridge.java \
             keyflow-original/android/PuppetLayerLinkBridge.java \
             keyflow-original/android/PuppetLayerLinkActivity.java \
             keyflow-original/newton-native/java/com/ryn/keyflaw/plugins/newton/NewtonNative.java \
@@ -996,10 +507,9 @@ jobs:
           strings dist/classes5.dex | grep -F 'NewtonNative'
           strings dist/classes5.dex | grep -F 'NewtonEditorBridge'
           strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
-          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           strings dist/classes5.dex | grep -F 'PuppetLayerLinkBridge'
           strings dist/classes5.dex | grep -F 'PuppetLayerLinkActivity'
-          echo "Newton JNI facade, Group Puppet renderer and whole-layer Puppet Link DEX: PASS"
+          echo "Newton JNI facade and whole-layer Puppet Link DEX: PASS"
 
           # Install the Compose click callback into the recovered editor DEX.
           mkdir -p work/keyflaw-decoded/smali/com/ryn/keyflaw/plugins/newton
@@ -1067,10 +577,10 @@ jobs:
           ]
           for item in required:
               if item not in method:
-                  raise SystemExit("Puppet Group/Link integration missing: " + item)
+                  raise SystemExit("Puppet Link integration missing: " + item)
           if method.index("Link layer") < method.index(row_marker):
               raise SystemExit("Link row not inserted after Puppet controls title")
-          print("Actual Puppet session preserves selected Group/child owner and contains Link row: PASS")
+          print("Existing Puppet session contains the Link row: PASS")
           PY
 
           # Refresh the complete composition list from the real Puppet session and
@@ -1086,8 +596,8 @@ jobs:
           start = source.index(signature)
           end = source.index(".end method", start)
           method = source[start:end]
-          capture = "    move-object/from16 v37, p0" + chr(10) + "    invoke-static/range {v37 .. v37}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureLayers(Ljava/util/List;)V"
-          if "PuppetGroupMeshBridge;->captureLayers(Ljava/util/List;)V" not in method:
+          capture = "    move-object/from16 v37, p0" + chr(10) + "    invoke-static/range {v37 .. v37}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->captureLayers(Ljava/util/List;)V"
+          if "PuppetLayerLinkBridge;->captureLayers(Ljava/util/List;)V" not in method:
               marker = "    move-object/from16 v11, p43"
               if method.count(marker) != 1:
                   raise SystemExit("Puppet session layer-list capture point changed")
@@ -1149,33 +659,6 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
-          # Ensure the generic bounds routine refreshes the renderer/list/transform
-          # snapshot too. This catches paused editor-state bounds queries, not only playback.
-          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public static eUCyQ(LsDnRi;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;)[F"
-          if source.count(signature) != 1:
-              raise SystemExit("Keyflow bounds calculator signature changed")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          if capture_call not in method:
-              if "    .locals 9" not in method:
-                  raise SystemExit("Keyflow bounds calculator register layout changed")
-              inject = chr(10).join([
-                  "    move-object/from16 v0, p0",
-                  "    move-object/from16 v1, p3",
-                  "    move-object/from16 v2, p2",
-                  "    const-wide/16 v3, 0x0",
-                  "    invoke-static/range {v0 .. v4}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
-              ])
-              method = method.replace("    .locals 9", "    .locals 9" + chr(10) + inject, 1)
-          if method.count(capture_call) != 1:
-              raise SystemExit("Bounds calculator does not refresh the Group frame snapshot exactly once")
-          source = source[:start] + method + source[end:]
-          target.write_text(source, encoding="utf-8")
-
           # Route whole-layer links through Keyflow's actual Puppet state accessor.
           # Y83ic7 obtains the mesh and deformed pin data from yY3OkS; redirecting
           # that lookup to the terminal source makes the target use the same mesh,
@@ -1206,9 +689,7 @@ jobs:
                   "    move-object p1, v1",
                   "    return-object v0",
                   "    :puppet_link_state_local",
-                  "    invoke-static {p1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
-                  "    move-result-object v0",
-                  "    check-cast v0, LXe0mZuJH;",
+                  "    iget-object v0, p1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;",
               ])
               method = method.replace("    .locals 1", "    .locals 2", 1)
               method = method.replace(old_state, inject, 1)
@@ -1237,9 +718,8 @@ jobs:
               "    if-eqz v0, :puppet_presence_local",
               "    move-object p0, v0",
               "    :puppet_presence_local",
-              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
-              "    move-result-object p0",
-              "    check-cast p0, LXe0mZuJH;",
+              "    check-cast p0, LKR2XxHdAY;",
+              "    iget-object p0, p0, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;",
               "    if-eqz p0, :puppet_presence_false",
               "    invoke-virtual {p0}, LXe0mZuJH;->cXGPd()Z",
               "    move-result p0",
@@ -1254,129 +734,32 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
-          # Capture the active per-layer texture/Puppet render inputs too. Static
-          # canvas redraws can enter PO4se without a fresh W1zmcafL frame callback;
-          # Group mesh bounds must still have the real renderer, transform map and layer list.
-          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public final PO4se(LKR2XxHdAY;LlnLSu;Ljava/util/Map;J[FLipa25rR;Ljava/util/List;)V"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet texture render entry was not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
-          if capture_call not in method:
-              if "    .locals 28" not in method:
-                  raise SystemExit("Puppet texture render register layout changed")
-              inject = chr(10).join([
-                  "    move-object/from16 v28, p0",
-                  "    move-object/from16 v29, p8",
-                  "    move-object/from16 v30, p3",
-                  "    move-wide/from16 v31, p4",
-                  "    invoke-static/range {v28 .. v32}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
-              ])
-              method = method.replace("    .locals 28", "    .locals 33" + chr(10) + inject, 1)
-          if method.count(capture_call) != 1:
-              raise SystemExit("Puppet texture render frame capture was not installed exactly once")
-          source = source[:start] + method + source[end:]
-          target.write_text(source, encoding="utf-8")
-
-          # Apply the Group union-bounds origin in the shared Puppet viewport transform.
-          # This is upstream of the barycentric triangle hit-test: mesh points are projected
-          # with +GroupOrigin, while screen pointers are inverse-projected with -GroupOrigin.
-          target = Path("work/keyflaw-decoded/smali/X657P.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public final fzZ6OQ2f(J)LeP56CvtBY;"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet local-to-canvas transform not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          call = "PuppetGroupMeshBridge;->toDisplayPoint(J)J"
-          if call not in method:
-              marker = "    iget-wide v0, p0, LX657P;->l5z18uwsb:J"
-              if method.count(marker) != 1:
-                  raise SystemExit("Puppet mesh-to-canvas transform input changed")
-              method = method.replace(marker, chr(10).join([
-                  "    invoke-static {p1, p2}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->toDisplayPoint(J)J",
-                  "    move-result-wide p1",
-                  marker,
-              ]), 1)
-          if call not in method:
-              raise SystemExit("Group origin is not added before Puppet mesh projection")
-          source = source[:start] + method + source[end:]
-
-          signature = ".method public final v1mQyGQ4(FF)LeP56CvtBY;"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet canvas-to-local transform not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          call = "PuppetGroupMeshBridge;->fromDisplayPoint(J)J"
-          if call not in method:
-              marker = "    new-instance p2, LeP56CvtBY;"
-              if method.count(marker) != 1:
-                  raise SystemExit("Puppet pointer inverse-transform result changed")
-              method = method.replace(marker, chr(10).join([
-                  "    invoke-static {p0, p1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->fromDisplayPoint(J)J",
-                  "    move-result-wide p0",
-                  marker,
-              ]), 1)
-          if call not in method:
-              raise SystemExit("Group origin is not removed after Puppet pointer inverse projection")
-          source = source[:start] + method + source[end:]
-          target.write_text(source, encoding="utf-8")
-          print("Group Puppet mesh projection and pointer inverse-projection share union-bounds origin: PASS")
-
-          # Puppet panel reads and pin placement must see the same Group mesh state,
-          # including the fallback overlay when the Android runtime rejects a write
-          # to Keyflow's final immutable layer field.
-          target = Path("work/keyflaw-decoded/smali/QjdSO9.smali")
-          source = target.read_text(encoding="utf-8")
-          signature = ".method public final MT6KOG0()LXe0mZuJH;"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet model state accessor was not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start) + len(".end method")
-          method = chr(10).join([
-              signature,
-              "    .locals 0",
-              "    iget-object p0, p0, LQjdSO9;->v1mQyGQ4:LIgRnol01;",
-              "    invoke-virtual {p0}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
-              "    move-result-object p0",
-              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->setActivePuppetTarget(Ljava/lang/Object;)V",
-              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
-              "    move-result-object p0",
-              "    check-cast p0, LXe0mZuJH;",
-              "    return-object p0",
-              ".end method",
-          ])
-          source = source[:start] + method + source[end:]
-
-          signature = ".method public final v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V"
-          if source.count(signature) != 1:
-              raise SystemExit("Puppet pin-placement method was not found exactly once")
-          start = source.index(signature)
-          end = source.index(".end method", start)
-          method = source[start:end]
-          old_state = "    iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"
-          new_state = chr(10).join([
-              "    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
-              "    move-result-object v1",
-              "    check-cast v1, LXe0mZuJH;",
-          ])
-          if "PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;" not in method:
-              if method.count(old_state) != 1:
-                  raise SystemExit("Puppet pin state read point changed")
-              method = method.replace(old_state, new_state, 1)
-
-          source = source[:start] + method + source[end:]
-          target.write_text(source, encoding="utf-8")
-
-          print("Linked layers now route through source mesh/pins/Sway state; Group pin tool reads shared mesh state: PASS")
-
-          print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
+          # Preserve native Puppet state ownership and pin placement; Link state is resolved in renderer.
+          python3 - <<'PY'
+          from pathlib import Path
+          target=Path("work/keyflaw-decoded/smali/QjdSO9.smali")
+          source=target.read_text(encoding="utf-8")
+          sig=".method public final MT6KOG0()LXe0mZuJH;"
+          if source.count(sig)!=1: raise SystemExit("Native Puppet state accessor changed")
+          a=source.index(sig); b=source.index(".end method",a)+len(".end method")
+          method=chr(10).join([sig,"    .locals 0",
+            "    iget-object p0, p0, LQjdSO9;->v1mQyGQ4:LIgRnol01;",
+            "    invoke-virtual {p0}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
+            "    move-result-object p0",
+            "    iget-object p0, p0, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;",
+            "    return-object p0",".end method"])
+          source=source[:a]+method+source[b:]
+          sig=".method public final v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V"
+          if source.count(sig)!=1: raise SystemExit("Native Puppet pin handler changed")
+          a=source.index(sig); b=source.index(".end method",a); method=source[a:b]
+          groupBridge="Puppet"+"GroupMeshBridge"
+          marker="    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/"+groupBridge+";->puppetState(Ljava/lang/Object;)Ljava/lang/Object;"
+          if marker in method:
+              method=method.replace(marker+chr(10)+"    move-result-object v1"+chr(10)+"    check-cast v1, LXe0mZuJH;",
+                "    iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;",1)
+          source=source[:a]+method+source[b:]
+          target.write_text(source,encoding="utf-8")
+          print("Native Puppet state accessor restored: PASS")
           PY
 
           # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
@@ -1388,7 +771,6 @@ jobs:
           (cd dist && zip -q -0 Keyflaw-parallel-unsigned.apk classes5.dex)
           unzip -tq dist/Keyflaw-parallel-unsigned.apk
           ! strings dist/classes5.dex | grep -F 'PuppetParentFollowBridge'
-          strings dist/classes5.dex | grep -F 'PuppetGroupMeshBridge'
           strings dist/classes5.dex | grep -F 'com/ryn/keyflaw/plugins/newton/NewtonNative'
           strings dist/classes5.dex | grep -F 'NewtonPanelActivity'
           ! strings dist/classes5.dex | grep -E 'MatterMotionEngine|MatterMotionBridge|PluginRegistry|PluginWebActivity|HostApi|NewtonLite'
@@ -1561,8 +943,6 @@ jobs:
           cp -R keyflow-original/newton-native/. "$PATCH/keyflow-original/newton-native/"
           cp .github/workflows/original-apk-build.yml "$PATCH/.github/workflows/"
           mkdir -p "$PATCH/keyflow-original/android"
-          cp keyflow-original/android/PuppetGroupMeshBridge.java "$PATCH/keyflow-original/android/"
-          cp keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java "$PATCH/keyflow-original/android/"
           cat > "$PATCH/README.md" <<'EOF'
           # Newton native engine foundation — incremental patch
 
@@ -1572,7 +952,7 @@ jobs:
 
           The engine is pinned to upstream Box2D v2.4.2 commit 411acc32eb6d4f2e96fc70ddbdf01fe5f9b16230 as a classic Box2D 2.x compatibility baseline. The exact Box2D revision inside Newton 4.0.76 cannot be verified from the supplied archive.
 
-          Included: native C++ world, JNI, Newton editor workspace, actual editor Plugins tool-strip entry, Group Puppet initialization fix and a Keyflow frame adapter. Import supports Keyflow preset Shape and Vector path sources that resolve to one filled contour. Multi-contour fills/holes, unsupported source types, timeline keyframe baking, property graphs and remaining Newton parity features are still follow-up work.
+          Included: native C++ world, JNI, Newton editor workspace, a Keyflow frame adapter. Import supports Keyflow preset Shape and Vector path sources that resolve to one filled contour. Multi-contour fills/holes, unsupported source types, timeline keyframe baking, property graphs and remaining Newton parity features are still follow-up work.
 
           Do not add this engine to MainActivity startup. Load it lazily from the Newton plugin UI once the real toolbar entry and lifecycle integration are implemented.
           EOF
@@ -1589,19 +969,17 @@ jobs:
           retention-days: 30
           include-hidden-files: true
 
-      - name: Package Group Puppet and whole-layer Link incremental patch
+      - name: Package whole-layer Puppet Link incremental patch
         shell: bash
         run: |
           set -euo pipefail
-          PATCH="dist/keyflow-group-puppet-layer-link-patch"
+          PATCH="dist/keyflow-puppet-layer-link-patch"
           mkdir -p "$PATCH"
           for path in \
             .github/workflows/original-apk-build.yml \
             PROJECT-HANDOFF.md \
-            README.md \
-            keyflow-original/android/PuppetGroupMeshBridge.java \
-            keyflow-original/android/PuppetGroupMeshBridgeSelfTest.java \
             keyflow-original/android/PuppetLayerLinkBridge.java \
+            keyflow-original/android/PuppetLayerLinkBridgeSelfTest.java \
             keyflow-original/android/PuppetLayerLinkActivity.java \
             keyflow-original/android/PuppetLayerLinkClick.smali; do
             test -s "$path"
@@ -1609,36 +987,28 @@ jobs:
             cp "$path" "$PATCH/$path"
           done
           cat > "$PATCH/PATCH-INSTRUCTIONS.md" <<'EOF'
-          # Keyflow Group Puppet + whole-layer Puppet Link patch
+          # Keyflow whole-layer Puppet Link patch
 
-          This is an incremental patch containing only the changed/new files. Extract it at the repository root and allow the existing paths to be replaced. Do not extract it over a different branch or unrelated project.
+          Incremental Link-only patch. Extract at the repository root on `work/newton-clean-restart`.
+          It preserves the existing Puppet Tool and Link row in Sway, native layer picker,
+          persistent target-to-source mapping, cycle protection and shared source mesh/pins/Sway lookup.
+          It excludes Group Puppet rendering, mesh generation, pin routing and Group state overrides.
 
-          Branch: `work/newton-clean-restart`
-          Verified source commit before patch packaging: `c464fb71068598d0f873e4239f9f38e18b553043`
-
-          Included:
-          - Group Puppet composite off-screen rendering of ordered Group children, including nested Groups with recursion protection.
-          - Whole-layer Puppet Link row inside the existing Puppet inspector, native layer picker, persistent target-to-source mapping, and shared composite Puppet/Sway render path.
-          - JVM regression tests and the workflow changes needed to rebuild the recovered Keyflow APK.
-          - Updated project handoff and README.
-
-          Build/test:
-          - From the repository root, run GitHub Actions workflow **Build parallel-install Keyflaw APK from recovered original** on `work/newton-clean-restart`.
-          - The successful CI build validates Java compilation, DEX generation, Smali assembly, APK rebuild, alignment and signing.
-          - CI does not prove device runtime. Test Group overlapping layers and whole-layer Link behavior on the installed APK before treating either as complete.
-
-          Do not merge to `main` until the user has tested and approved the behavior.
+          Build with GitHub Actions workflow **Build parallel-install Keyflaw APK from recovered original**.
+          CI compilation/assembly is not an on-device Link behavior test. Do not merge to `main`
+          until reviewed.
           EOF
-          (cd "$PATCH" && zip -q -9 -r ../Keyflow-Group-Puppet-and-Layer-Link-Patch.zip .)
-          unzip -tq dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
-          sha256sum dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
+          (cd "$PATCH" && zip -q -9 -r ../Keyflow-Whole-Layer-Puppet-Link-Patch.zip .)
+          unzip -tq dist/Keyflow-Whole-Layer-Puppet-Link-Patch.zip
+          sha256sum dist/Keyflow-Whole-Layer-Puppet-Link-Patch.zip
 
-      - name: Upload Group Puppet and whole-layer Link patch
+      - name: Upload whole-layer Puppet Link patch
         uses: actions/upload-artifact@v4
         with:
-          name: keyflow-group-puppet-layer-link-patch
-          path: dist/Keyflow-Group-Puppet-and-Layer-Link-Patch.zip
+          name: keyflow-puppet-layer-link-patch
+          path: dist/Keyflow-Whole-Layer-Puppet-Link-Patch.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
           include-hidden-files: true
+
