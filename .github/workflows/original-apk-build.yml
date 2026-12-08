@@ -1248,7 +1248,92 @@ jobs:
           source = source[:start] + method + source[end:]
           target.write_text(source, encoding="utf-8")
 
-          print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
+          # Route whole-layer links through Keyflow's actual Puppet state accessor.
+          # Y83ic7 obtains the mesh and deformed pin data from yY3OkS; redirecting
+          # that lookup to the terminal source makes the target use the same mesh,
+          # pins and time-dependent Sway state instead of only drawing the source.
+          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public final yY3OkS(LKR2XxHdAY;J)LXe0mZuJH;"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet renderer state accessor was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          if "PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;" not in method:
+              if "    .locals 1" not in method:
+                  raise SystemExit("Puppet state accessor register layout changed")
+              old_state = "    iget-object v0, p1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"
+              if method.count(old_state) != 1:
+                  raise SystemExit("Puppet state read point changed")
+              inject = chr(10).join([
+                  "    invoke-static {p1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;",
+                  "    move-result-object v0",
+                  "    if-eqz v0, :puppet_link_state_local",
+                  "    move-object v1, p1",
+                  "    move-object p1, v0",
+                  "    invoke-virtual/range {p0 .. p3}, LsDnRi;->yY3OkS(LKR2XxHdAY;J)LXe0mZuJH;",
+                  "    move-result-object v0",
+                  "    move-object p1, v1",
+                  "    return-object v0",
+                  "    :puppet_link_state_local",
+                  "    invoke-static {p1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
+                  "    move-result-object v0",
+                  "    check-cast v0, LXe0mZuJH;",
+              ])
+              method = method.replace("    .locals 1", "    .locals 2", 1)
+              method = method.replace(old_state, inject, 1)
+          if "PuppetLayerLinkBridge;->sharedSourceLayer(Ljava/lang/Object;)Ljava/lang/Object;" not in method:
+              raise SystemExit("Puppet renderer state routing was not installed")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          # Puppet panel reads and pin placement must see the same Group mesh state,
+          # including the fallback overlay when the Android runtime rejects a write
+          # to Keyflow's final immutable layer field.
+          target = Path("work/keyflaw-decoded/smali/QjdSO9.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public final MT6KOG0()LXe0mZuJH;"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet model state accessor was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start) + len(".end method")
+          method = chr(10).join([
+              signature,
+              "    .locals 0",
+              "    iget-object p0, p0, LQjdSO9;->v1mQyGQ4:LIgRnol01;",
+              "    invoke-virtual {p0}, LIgRnol01;->v1mQyGQ4()LKR2XxHdAY;",
+              "    move-result-object p0",
+              "    invoke-static {p0}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
+              "    move-result-object p0",
+              "    check-cast p0, LXe0mZuJH;",
+              "    return-object p0",
+              ".end method",
+          ])
+          source = source[:start] + method + source[end:]
+
+          signature = ".method public final v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet pin-placement method was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          old_state = "    iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"
+          new_state = chr(10).join([
+              "    invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;",
+              "    move-result-object v1",
+              "    check-cast v1, LXe0mZuJH;",
+          ])
+          if "PuppetGroupMeshBridge;->puppetState(Ljava/lang/Object;)Ljava/lang/Object;" not in method:
+              if method.count(old_state) != 1:
+                  raise SystemExit("Puppet pin state read point changed")
+              method = method.replace(old_state, new_state, 1)
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          print("Linked layers now route through source mesh/pins/Sway state; Group pin tool reads shared mesh state: PASS")
+
+                    print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
           PY
 
           # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
