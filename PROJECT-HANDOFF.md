@@ -1,6 +1,6 @@
 # Keyflow — Newton clean restart handoff
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 ## Exact product request
 
@@ -23,6 +23,20 @@ Newton must ultimately include its actual feature set, settings, controls, workf
 Keyflow already has a Puppet Tool. Do not create a new Puppet Tool or editor. A known bug: when a parent image/head is deformed by the existing Puppet Tool, linked children such as eyes and mouth remain frozen. Fix inheritance of the parent's actual animated mesh deformation while preserving child-local offsets and independent child animation.
 
 A correction is now present in `PuppetParentFollowBridge.java`: it converts child composition-space positions into parent mesh-local coordinates using the parent's position, rotation and non-uniform scale. It also converts local mesh displacement and deformation Jacobians back into composition space. Regression tests cover rotated/scaled parent coordinates and world-space deformation. These source-level tests have passed in GitHub Actions, but the complete APK and on-device behavior are not yet verified.
+
+## Latest incremental progress — 2026-12-08
+
+### Group Puppet frame-snapshot lifetime hardening
+- Updated `PuppetGroupMeshBridge.captureFrame` to keep defensive copies of the current layer and transform collection containers strongly until the next frame is captured. The renderer instance remains weakly referenced.
+- This removes a GC-sensitive failure mode where weak references to short-lived frame collections could be cleared between preview rendering and a later pin-placement gesture.
+- Added JVM regression checks proving the captured collections do not change when the caller later mutates its original containers.
+- **Verification boundary:** source/test changes are committed on the work branch; CI/APK and runtime checks are still required before calling Group Puppet fixed. This is one reliability fix, not proof that every Group pin-placement failure is resolved.
+
+### Remaining implementation
+1. Finish and verify Group Puppet pin placement on the real gesture path, including mesh creation failures and live Group bounds.
+2. Add whole-layer Puppet Link inside the existing Puppet tool, including deformation/bounce modes and preserved local offsets.
+3. Connect Newton's native runtime to real Keyflow layer contours, timeline/property controls, preview and export; then add it to the existing native Plugins toolbar section.
+4. Run CI/APK, emulator and physical-device verification separately.
 
 ## UI requirements
 

@@ -1,5 +1,7 @@
 # Keyflow — Newton clean restart
 
+Last progress update: 2026-12-08 — Group Puppet now retains defensive render-frame layer/transform snapshots so GC cannot clear collection references between preview and pin placement. Regression checks added; APK/device verification remains pending.
+
 This branch preserves the recovered Keyflow application while correcting the existing Puppet parent-child deformation path. The previous experimental Newton/Matter Motion plugin implementation and the later floating placeholder Plugins UI have been removed.
 
 ## Current work order

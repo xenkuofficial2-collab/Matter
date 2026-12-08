@@ -111,6 +111,23 @@ public final class PuppetGroupMeshBridgeSelfTest {
         catch(IllegalArgumentException expected) { badPinBounds=true; }
         check("invalid old mesh dimensions reject pin remap",badPinBounds);
 
+        java.util.List<String> capturedLayers = new java.util.ArrayList<String>();
+        capturedLayers.add("group-child");
+        java.util.Map<String,String> capturedTransforms = new java.util.HashMap<String,String>();
+        capturedTransforms.put("group-child", "transform-at-capture");
+        PuppetGroupMeshBridge.FrameSnapshot snapshot =
+                PuppetGroupMeshBridge.snapshotFrame(capturedLayers, capturedTransforms);
+        capturedLayers.clear();
+        capturedTransforms.put("group-child", "later-transform");
+        check("frame snapshot retains the captured layer collection",
+                snapshot != null && snapshot.layers.size() == 1
+                        && "group-child".equals(snapshot.layers.get(0)));
+        check("frame snapshot retains the captured transform map",
+                snapshot != null && "transform-at-capture".equals(
+                        snapshot.transforms.get("group-child")));
+        check("null frame collections are rejected",
+                PuppetGroupMeshBridge.snapshotFrame(null, capturedTransforms) == null);
+
     }
 
     private static boolean allZero(int[] values) {

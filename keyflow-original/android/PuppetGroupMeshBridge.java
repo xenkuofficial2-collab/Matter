@@ -15,8 +15,12 @@ import java.lang.ref.WeakReference;
 /** Prepares a native Puppet mesh for Keyflow's already-composited Group render path. */
 public final class PuppetGroupMeshBridge {
     private static volatile WeakReference<Object> rendererRef = new WeakReference<Object>(null);
-    private static volatile WeakReference<List> layersRef = new WeakReference<List>(null);
-    private static volatile WeakReference<Map> transformsRef = new WeakReference<Map>(null);
+    // Layer/transform collections supplied by the renderer can be short-lived frame
+    // objects. Keep a defensive snapshot strongly until the next frame is captured;
+    // otherwise GC can clear the only references between preview rendering and a
+    // user's Puppet pin gesture.
+    private static volatile FrameSnapshot frameSnapshot;
+
     private static volatile boolean warned;
     private static final Map<String, MeshCacheEntry> MESH_CACHE =
             Collections.synchronizedMap(new java.util.HashMap<String, MeshCacheEntry>());
@@ -29,8 +33,14 @@ public final class PuppetGroupMeshBridge {
     public static void captureFrame(Object renderer, List layers, Map transforms, long timeMs) {
         if (renderer == null || layers == null || transforms == null) return;
         rendererRef = new WeakReference<Object>(renderer);
-        layersRef = new WeakReference<List>(layers);
-        transformsRef = new WeakReference<Map>(transforms);
+        frameSnapshot = snapshotFrame(layers, transforms);
+    }
+
+    /** Copy only the collection containers; Keyflow layer and transform values remain shared. */
+    static FrameSnapshot snapshotFrame(List<?> layers, Map<?,?> transforms) {
+        if (layers == null || transforms == null) return null;
+        return new FrameSnapshot(new ArrayList<Object>(layers),
+                new java.util.HashMap<Object,Object>(transforms));
     }
 
     /** Called by Keyflow's Puppet inspector gate; only a valid native mesh is eligible. */
@@ -40,7 +50,8 @@ public final class PuppetGroupMeshBridge {
 
     /** Group-size overload used by the native GL renderer. */
     public static Object groupSize(Object layer, long timeMs) {
-        return groupSize(layer, layersRef.get(), timeMs);
+        FrameSnapshot snapshot = frameSnapshot;
+        return groupSize(layer, snapshot == null ? null : snapshot.layers, timeMs);
     }
 
     /** Group-size overload used by Keyflow's rasterized Puppet mesh source path. */
@@ -196,8 +207,9 @@ public final class PuppetGroupMeshBridge {
     /** Calls the exact Group-bounds routine already used by Keyflow's group renderer. */
     private static float[] currentGroupBounds(Object group) {
         Object renderer = rendererRef.get();
-        List<?> all = layersRef.get();
-        Map<?,?> transforms = transformsRef.get();
+        FrameSnapshot snapshot = frameSnapshot;
+        List<?> all = snapshot == null ? null : snapshot.layers;
+        Map<?,?> transforms = snapshot == null ? null : snapshot.transforms;
         if (renderer == null || all == null || transforms == null) return null;
         try {
             Object groupSource = field(group, "JRlVn4f");
@@ -557,6 +569,15 @@ public final class PuppetGroupMeshBridge {
             this.x=x; this.y=y; this.width=width; this.height=height;
             this.scaleX=scaleX; this.scaleY=scaleY; this.rotation=rotation;
             this.anchorX=anchorX; this.anchorY=anchorY;
+        }
+    }
+
+    static final class FrameSnapshot {
+        final List<?> layers;
+        final Map<?,?> transforms;
+        FrameSnapshot(List<?> layers, Map<?,?> transforms) {
+            this.layers = layers;
+            this.transforms = transforms;
         }
     }
 
