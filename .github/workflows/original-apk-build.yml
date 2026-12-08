@@ -766,9 +766,15 @@ jobs:
           old = """    :cond_0
               iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
           new = """    :cond_0
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z
+              move-result v10
+              if-eqz v10, :puppet_group_mesh_ready
+
               invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z
               move-result v10
+              if-eqz v10, :goto_1
 
+              :puppet_group_mesh_ready
               iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
           if method.count(old) != 1:
               raise SystemExit("Puppet pin handler selected-layer/state boundary changed")
@@ -781,10 +787,21 @@ jobs:
           start = verify.index(signature)
           end = verify.index(".end method", start)
           method = verify[start:end]
+          composite_call = "PuppetLayerLinkBridge;->isCompositeSource(Ljava/lang/Object;)Z"
           call = "PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z"
-          if method.count(call) != 1 or method.index(call) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
-              raise SystemExit("Group Puppet mesh is not prepared before pin state lookup")
-          print("Group Puppet pin gesture initializes the selected Group mesh: PASS")
+          if method.count(composite_call) != 1 or method.count(call) != 1:
+              raise SystemExit("Group Puppet composite initialization guard is missing or duplicated")
+          if method.index(composite_call) > method.index(call) or method.index(call) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
+              raise SystemExit("Group Puppet mesh initialization is not before pin state lookup")
+          guard = "if-eqz v10, :goto_1"
+          skip = "if-eqz v10, :puppet_group_mesh_ready"
+          if method.count(guard) != 1 or method.count(skip) != 1:
+              raise SystemExit("Group Puppet must skip mesh preparation for ordinary layers and abort if Group preparation fails")
+          if method.index(guard) < method.index(call) or method.index(guard) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
+              raise SystemExit("Failed Group Puppet mesh initialization does not exit before state lookup")
+          if ".locals 17" not in method:
+              raise SystemExit("Puppet pin handler register layout changed")
+          print("Group Puppet pin handler guards composite initialization and preserves ordinary layer path: PASS")
           PY
 
           # No floating plugin button or placeholder Plugins screen is installed.
