@@ -1145,6 +1145,112 @@ jobs:
           print("Actual Puppet session resolves Group keyframe owner and contains Link row: PASS")
           PY
 
+          # Refresh the complete composition list from the real Puppet session and
+          # move whole-layer Link into the Puppet Tool's Sway panel. The old Link row
+          # in WHNQv was in the wrong panel and relied on a stale static source ID.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          # Publish the actual composition list before the Puppet panels are built.
+          target = Path("work/keyflaw-decoded/smali/WHNQv.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static final iPqmM("
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          capture = "    move-object/from16 v37, p0" + chr(10) + "    invoke-static/range {v37 .. v37}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureLayers(Ljava/util/List;)V"
+          if "PuppetGroupMeshBridge;->captureLayers(Ljava/util/List;)V" not in method:
+              marker = "    move-object/from16 v11, p43"
+              if method.count(marker) != 1:
+                  raise SystemExit("Puppet session layer-list capture point changed")
+              method = method.replace(marker, marker + chr(10) + capture, 1)
+          # Remove the stale Link row from the main inspector. Its only UI placement
+          # is now the actual Sway composer below.
+          row_start = method.find('    const-string v39, "Link layer"')
+          if row_start >= 0:
+              row_end_marker = "    invoke-static/range {v39 .. v46}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"
+              row_end = method.find(row_end_marker, row_start)
+              if row_end < 0:
+                  raise SystemExit("Old Puppet inspector Link row is malformed")
+              row_end = method.find(chr(10), row_end)
+              method = method[:row_start] + method[row_end + 1:]
+          if "Link layer" in method or "PuppetLayerLinkClick" in method:
+              raise SystemExit("Link row still exists in the wrong Puppet inspector")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          # The Sway screen is oRT7k0ik.VcEHm(QjdSO9, SwayState, strings, composer, flags).
+          # Place Link at the end of both the empty Sway state and the active Sway controls.
+          target = Path("work/keyflaw-decoded/smali/oRT7k0ik.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static final VcEHm(LQjdSO9;LXe0mZuJH;Lyia4sM;Ly2ZsNFm;I)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Existing Puppet Sway composable was not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          if "PuppetLayerLinkClick;-><init>(LQjdSO9;)V" not in method:
+              if "    .locals 82" not in method:
+                  raise SystemExit("Puppet Sway register layout changed")
+              method = method.replace("    .locals 82", "    .locals 90", 1)
+              row = chr(10).join([
+                  "    const-string v82, " + chr(34) + "Link layer" + chr(34),
+                  "    const/4 v83, 0x0",
+                  "    const/4 v84, 0x0",
+                  "    const/4 v85, 0x1",
+                  "    new-instance v86, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
+                  "    move-object/from16 v87, p0",
+                  "    invoke-direct/range {v86 .. v87}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>(LQjdSO9;)V",
+                  "    move-object/from16 v87, p3",
+                  "    const/16 v88, 0x6",
+                  "    const/16 v89, 0x0",
+                  "    invoke-static/range {v82 .. v89}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+              ])
+              empty_marker = "    move-object/from16 v6, v24" + chr(10) + chr(10) + "    invoke-virtual {v6}, Ly2ZsNFm;->K1GLKUE()V"
+              active_marker = "    invoke-static/range {v0 .. v7}, LoRT7k0ik;->KUafst(Ljava/lang/String;ILVT7oC;ILpMq06i;LpMq06i;Ly2ZsNFm;I)V" + chr(10) + chr(10) + "    goto :goto_5c"
+              if method.count(empty_marker) != 1 or method.count(active_marker) != 1:
+                  raise SystemExit("Puppet Sway insertion anchors changed")
+              method = method.replace(empty_marker, row + chr(10) + empty_marker, 1)
+              method = method.replace(active_marker, active_marker.replace(chr(10) + chr(10) + "    goto :goto_5c", chr(10) + row + chr(10) + "    goto :goto_5c"), 1)
+          if method.count('"Link layer"') != 2:
+              raise SystemExit("Puppet Link must be available in both empty and active Sway states")
+          if method.count("PuppetLayerLinkClick;-><init>(LQjdSO9;)V") != 2:
+              raise SystemExit("Sway Link callbacks are not bound to the active Puppet model")
+          if "    .locals 90" not in method:
+              raise SystemExit("Puppet Sway callback register expansion missing")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          # Ensure the generic bounds routine refreshes the renderer/list/transform
+          # snapshot too. This catches paused editor-state bounds queries, not only playback.
+          target = Path("work/keyflaw-decoded/smali/sDnRi.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public static eUCyQ(LsDnRi;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;)[F"
+          if source.count(signature) != 1:
+              raise SystemExit("Keyflow bounds calculator signature changed")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          capture_call = "PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V"
+          if capture_call not in method:
+              if "    .locals 9" not in method:
+                  raise SystemExit("Keyflow bounds calculator register layout changed")
+              inject = chr(10).join([
+                  "    move-object/from16 v0, p0",
+                  "    move-object/from16 v1, p3",
+                  "    move-object/from16 v2, p2",
+                  "    const-wide/16 v3, 0x0",
+                  "    invoke-static/range {v0 .. v4}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->captureFrame(Ljava/lang/Object;Ljava/util/List;Ljava/util/Map;J)V",
+              ])
+              method = method.replace("    .locals 9", "    .locals 9" + chr(10) + inject, 1)
+          if method.count(capture_call) != 1:
+              raise SystemExit("Bounds calculator does not refresh the Group frame snapshot exactly once")
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+
+          print("Puppet Sway Link now uses the live QjdSO9 source model; full layer capture and live bounds snapshots installed: PASS")
+          PY
+
           # VpmfFa1 is a layer-settings detail composer, not the editor toolbar.
           # Do not insert a fake Plugins row here; wire Plugins at the real editor-level
           # composition point after locating and validating that exact toolbar code.
