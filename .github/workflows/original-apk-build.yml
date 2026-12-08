@@ -1071,9 +1071,13 @@ jobs:
               public static float[] normalizeGroupPinPosition(Object group, Object mesh, float x, float y) {
                   if (group == null || mesh == null || !PuppetLayerLinkBridge.isGroupSource(group))
                       return new float[]{x, y};
+              try {
                   float width = floatField(mesh, "URJ8dKDdJ", Float.NaN);
                   float height = floatField(mesh, "CndAFIXdM", Float.NaN);
                   return normalizeGroupPinCoordinates(currentGroupBounds(group), width, height, x, y);
+              } catch (Throwable ignored) {
+                  return new float[]{x, y};
+              }
               }
 
           """
