@@ -926,23 +926,39 @@ jobs:
           if "PuppetLayerLinkClick;-><init>()V" not in method:
               if "    .locals 28" not in method:
                   raise SystemExit("Puppet inspector local register layout changed")
-              method = method.replace("    .locals 28", "    .locals 30", 1)
+              # The inserted Compose call uses v8..v15, all of which remain live
+              # in the original inspector after this row. Reserve eight new locals
+              # and preserve every live value around the call; otherwise the new
+              # row corrupts the following inspector composition.
+              method = method.replace("    .locals 28", "    .locals 36", 1)
               row = chr(10).join([
                   marker,
-                  "    move-object/from16 v28, v10",
-                  "    move-object/from16 v29, v15",
+                  "    move/from16 v28, v8",
+                  "    move-object/from16 v29, v9",
+                  "    move-object/from16 v30, v10",
+                  "    move-object/from16 v31, v11",
+                  "    move-object/from16 v32, v12",
+                  "    move-object/from16 v33, v13",
+                  "    move/from16 v34, v14",
+                  "    move/from16 v35, v15",
                   "    const-string v8, " + chr(34) + "Link layer" + chr(34),
                   "    const/4 v9, 0x0",
                   "    const/4 v10, 0x0",
                   "    const/4 v11, 0x0",
                   "    new-instance v12, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;",
                   "    invoke-direct {v12}, Lcom/ryn/keyflaw/plugins/PuppetLayerLinkClick;-><init>()V",
-                  "    move-object/from16 v13, v28",
+                  "    move-object/from16 v13, v30",
                   "    const/4 v14, 0x6",
                   "    const/4 v15, 0x0",
                   "    invoke-static/range {v8 .. v15}, LrKVRNJNi;->rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
-                  "    move-object/from16 v10, v28",
-                  "    move-object/from16 v15, v29",
+                  "    move/from16 v8, v28",
+                  "    move-object/from16 v9, v29",
+                  "    move-object/from16 v10, v30",
+                  "    move-object/from16 v11, v31",
+                  "    move-object/from16 v12, v32",
+                  "    move-object/from16 v13, v33",
+                  "    move/from16 v14, v34",
+                  "    move/from16 v15, v35",
               ])
               method = method.replace(marker, row, 1)
               source = source[:start] + method + source[end:]
@@ -952,9 +968,18 @@ jobs:
           b = check.index(".end method", a)
           body = check[a:b]
           for required in ("Link layer", "PuppetLayerLinkClick;-><init>()V",
-                           "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V"):
+                           "rdC00KvZj(Ljava/lang/String;ZZZLAkmZSXMh;Ly2ZsNFm;II)V",
+                           ".locals 36",
+                           "move/from16 v28, v8", "move-object/from16 v29, v9",
+                           "move-object/from16 v30, v10", "move-object/from16 v31, v11",
+                           "move-object/from16 v32, v12", "move-object/from16 v33, v13",
+                           "move/from16 v34, v14", "move/from16 v35, v15",
+                           "move/from16 v8, v28", "move-object/from16 v9, v29",
+                           "move-object/from16 v10, v30", "move-object/from16 v11, v31",
+                           "move-object/from16 v12, v32", "move-object/from16 v13, v33",
+                           "move/from16 v14, v34", "move/from16 v15, v35"):
               if required not in body:
-                  raise SystemExit("Existing Puppet Link setting missing: " + required)
+                  raise SystemExit("Puppet Link row/register-preservation check failed: " + required)
           if body.index("Link layer") < body.index(marker):
               raise SystemExit("Puppet Link setting is not placed below the inspector title")
           print("Whole-layer Link setting placed at top of existing Puppet inspector: PASS")
