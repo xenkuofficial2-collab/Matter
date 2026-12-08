@@ -607,8 +607,46 @@ jobs:
 
           PY
 
+          # Prepare a Group's generated Puppet mesh on the actual pin-placement gesture path.
+          # The inspector eligibility check only reveals the Puppet controls; QjdSO9
+          # otherwise reads the selected layer's Puppet state directly and returns
+          # before creating a pin when the Group mesh state has not yet been attached.
+          python3 - <<'PY'
+          from pathlib import Path
+          target = Path("work/keyflaw-decoded/smali/QjdSO9.smali")
+          source = target.read_text(encoding="utf-8")
+          signature = ".method public final v1mQyGQ4(FFLjava/lang/Float;Ljava/lang/Float;)V"
+          if source.count(signature) != 1:
+              raise SystemExit("Puppet pin pointer handler not found exactly once")
+          start = source.index(signature)
+          end = source.index(".end method", start)
+          method = source[start:end]
+          old = """    :cond_0
+              iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
+          new = """    :cond_0
+              invoke-static {v1}, Lcom/ryn/keyflaw/plugins/PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z
+              move-result v10
+
+              iget-object v1, v1, LKR2XxHdAY;->uRBL19FxQ:LXe0mZuJH;"""
+          if method.count(old) != 1:
+              raise SystemExit("Puppet pin handler selected-layer/state boundary changed")
+          if ".locals 17" not in method:
+              raise SystemExit("Puppet pin handler register layout changed; expected v10 scratch register")
+          method = method.replace(old, new, 1)
+          source = source[:start] + method + source[end:]
+          target.write_text(source, encoding="utf-8")
+          verify = target.read_text(encoding="utf-8")
+          start = verify.index(signature)
+          end = verify.index(".end method", start)
+          method = verify[start:end]
+          call = "PuppetGroupMeshBridge;->ensureGroupMesh(Ljava/lang/Object;)Z"
+          if method.count(call) != 1 or method.index(call) > method.index("->uRBL19FxQ:LXe0mZuJH;"):
+              raise SystemExit("Group Puppet mesh is not prepared before pin state lookup")
+          print("Group Puppet pin gesture initializes the selected Group mesh: PASS")
+          PY
+
           # No floating plugin button or placeholder Plugins screen is installed.
-          # The real Plugins toolbar section will be implemented with the supplied Newton files.
+          # Newton's real Plugins toolbar section is the next editor integration stage.
 
           # Update package-bound file-sharing and suite-discovery paths for the
           # parallel installation; keep Firebase identity strings unchanged.
