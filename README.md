@@ -1,44 +1,56 @@
-# Keyflow — Newton clean restart
+# Keyflow — Newton integration
 
-Last progress update: 2026-12-08 — A startup VerifyError was reported in the Group recursive renderer: the range invoke omitted p12. The workflow now passes all 13 register words and includes a build-time verifier guard. A replacement APK build is pending; do not use the previous crashing APK.
+Last updated: 2026-12-08.
 
-This branch preserves the recovered Keyflow application while correcting the existing Puppet parent-child deformation path. The previous experimental Newton/Matter Motion plugin implementation and the later floating placeholder Plugins UI have been removed.
+This branch preserves the recovered Keyflow application. The unsuccessful Group Puppet experiment has been reverted. The existing whole-layer Puppet Link feature is retained inside the Puppet Tool's Sway section.
 
-## Current work order
+## Current priorities
 
-1. Correct existing Keyflow Puppet physics/parent-child linking so linked children inherit the parent's evaluated Puppet mesh deformation.
-2. Verify the Puppet behavior in the rebuilt APK and on an Android device.
-3. Inspect the Newton source files supplied by the user.
-4. Integrate Newton itself, including its actual engine, full feature set, settings, controls, preview, simulation and export.
-5. Add Newton under a proper native Plugins section in the existing editor toolbar. Do not add a floating More/Plugins button or generic ZIP plugin installer.
+1. Preserve ordinary Keyflow Puppet behavior and whole-layer Puppet Link.
+2. Integrate Newton as a real tool inside the existing editor, using its native physics workflow and documented controls.
+3. Identify and patch the actual always-visible editor toolbar host so Newton opens from the correct Plugins/tool-strip location.
+4. After correct entry/lifecycle integration, continue toward Newton feature parity: shapes, bodies, joints, constraints, collision options, Sway/bounce behavior, force fields, simulation controls, timeline/keyframe integration, settings, and export.
 
-## Engine decision
+## Puppet Link retained
 
-Box2D is allowed if Newton requires it or if engineering evidence supports it. Do not reject it categorically, and do not add it as a cosmetic substitute. Do not claim access to Motion Boutique's proprietary source unless the user supplies it.
+- Link is displayed in the existing Puppet Tool's Sway panel.
+- It opens a native layer picker.
+- Target-to-source mappings persist in app preferences and reject cycles.
+- Linked targets resolve to the source layer's actual Puppet mesh, pins and time-dependent Sway state.
+- The Group Puppet-specific renderer, mesh, inspector, pin and viewport patches have been removed.
 
-## Existing Puppet Tool
+The Link path is build-verified once the revert build completes, but it still needs a fresh device test. CI compilation does not prove runtime behavior.
 
-Keyflow already has a Puppet Tool. Do not create a second Puppet editor. Linked children such as eyes, mouth and accessories must follow the parent's actual animated Puppet mesh deformation, preserving local offsets and independent child animation. Group Puppet functionality must remain intact.
+## Newton status
+
+The repository contains a clean-room Android Newton-compatible engine foundation. The supplied Newton 4.0.76 archive did not include proprietary C++ source/PDB, and its Windows `.aex` cannot be loaded on Android. The current native port uses pinned Box2D 2.4.2 as a 2D solver baseline; it is not claimed to be an exact rebuild of Newton's proprietary internals.
+
+Already present:
+- Native C++ world and JNI facade.
+- Body and joint models, simulation settings, contact events, and additional Newton-inspired behaviors in the native world.
+- Host-side native tests and Android ABI build pipeline.
+- A first Newton workspace Activity and a Keyflow frame adapter for limited Shape/Vector contour import.
+
+Still missing or incomplete:
+- Verified placement of the Newton button in the real editor toolbar.
+- Reliable editor lifecycle and two-way model integration.
+- Multi-contour paths/holes and broad layer-type support.
+- Full Newton controls/settings and documented feature parity.
+- Timeline keyframe baking/animation integration, export and production-grade preview.
+
+Do not describe the current port as full Newton parity or as an exact copy of Newton. The next step is the real editor toolbar entry, then validate opening Newton from there before expanding engine parity.
 
 ## Delivery and verification
 
-- Keep changes incremental and preserve the existing project.
+- Keep work incremental on `work/newton-clean-restart`; do not merge to `main`.
 - Supply small ZIP patches containing only changed/new files, not the full application.
-- Report completed work, remaining work, exact GitHub/install steps, and verified vs. unverified tests.
-- Separate source checks, automated tests, CI/APK verification, emulator testing and physical-device testing.
-- A green CI build does not prove the UI or physics work on a device.
+- Report completed work, remaining work, installation/GitHub steps, and verified vs. unverified tests.
+- Separate JVM/native tests, Smali/Dex assembly, APK packaging/signing, emulator runtime and physical-device runtime.
+- CI passing is not proof that a feature works on the device.
 
 ## Repository areas
 
-- `keyflow-original/`: recovered host notes and native bridge sources.
-- `reconstructed-project/`: reconstructed Android project workspace.
-- `recovered-apk/`: recovered APK entries used by the build.
-- `recovery/`: historical reverse-engineering evidence, not current product requirements.
-
-
-## Group Puppet + whole-layer Puppet Link — build verified, device test pending
-
-- Group children are rendered into one shared Puppet target, with nested Group cycle protection.
-- Whole-layer Link adds a layer picker inside the existing Puppet inspector and routes linked targets through the source's composite mesh and Sway/bounce render.
-- The prior combined APK passed build/sign checks but crashed at startup due to an omitted invocation register. The corrected p0..p12 call is committed and the replacement build is pending.
-- Actual overlapping Group deformation, Link interaction and local-offset behavior still require emulator/physical-device verification.
+- `keyflow-original/newton-native/`: Newton-compatible Android port and editor workspace.
+- `keyflow-original/android/PuppetLayerLinkBridge.java`: standalone whole-layer Link behavior.
+- `reconstructed-project/`: reconstructed Android workspace.
+- `recovered-apk/`: original APK entries used by the build pipeline.
