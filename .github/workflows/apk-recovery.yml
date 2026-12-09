@@ -489,8 +489,8 @@ jobs:
           out = Path("analysis-output/tool-strip-parent")
           out.mkdir(parents=True, exist_ok=True)
           targets = [
-              re.compile(r"LD0ZQJg0mw;->cXGPd\\("),
-              re.compile(r"LD0ZQJg0mw;->v1mQyGQ4\\("),
+              re.compile(r"LD0ZQJg0mw;->cXGPd\("),
+              re.compile(r"LD0ZQJg0mw;->v1mQyGQ4\("),
               re.compile(r"Lcjmd2a;->(?:KUafst|VcEHm)"),
           ]
           hits = []
@@ -514,12 +514,12 @@ jobs:
                   lo = max(start_method, i - 90) if start_method >= 0 else max(0, i - 90)
                   hi = min(end_method + 1, i + 91)
                   method = lines[start_method].strip() if start_method >= 0 else "(unknown method)"
-                  hits.append((str(source), method, i + 1, "\\n".join(
+                  hits.append((str(source), method, i + 1, "\n".join(
                       f"{j+1}: {lines[j]}" for j in range(lo, hi))))
           with (out / "TOOL-STRIP-PARENT-CALLSITES.txt").open("w", encoding="utf-8") as f:
-              f.write(f"Exact cXGPd/v1mQyGQ4/enum call sites: {len(hits)}\\n")
+              f.write(f"Exact cXGPd/v1mQyGQ4/enum call sites: {len(hits)}\n")
               for source, method, line, excerpt in hits:
-                  f.write(f"\\n===== {source}:{line} ({method}) =====\\n{excerpt}\\n")
+                  f.write(f"\n===== {source}:{line} ({method}) =====\n{excerpt}\n")
           print(f"Found {len(hits)} exact candidate-parent call sites")
           PY
         shell: bash
