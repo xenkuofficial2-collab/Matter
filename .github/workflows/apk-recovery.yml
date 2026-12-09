@@ -91,6 +91,21 @@ jobs:
           echo "Targeted EditorScreenContent-owner fallback JADX exit=$EXIT"
         shell: bash
 
+      - name: Simple-mode decompilation of editor content root
+        if: always()
+        run: |
+          set +e
+          JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
+          mkdir -p analysis-output/jadx-editor-simple
+          "$JADX" --deobf --show-bad-code --type-update-limit 100 \
+            --decompilation-mode simple --single-class p000.WHNQv \
+            -d analysis-output/jadx-editor-simple recovered-input.apk \
+            2>&1 | tee analysis-output/jadx-editor-simple.log
+          EXIT=${PIPESTATUS[0]}
+          echo "$EXIT" > analysis-output/jadx-editor-simple.exit-code
+          echo "Simple-mode editor-root JADX exit=$EXIT"
+        shell: bash
+
       - name: Index editor toolbar candidates from JADX output
         if: always()
         run: |
