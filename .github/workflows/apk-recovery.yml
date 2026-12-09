@@ -397,7 +397,7 @@ jobs:
                                     tool_methods[name], "\n".join(
                                         f"{j+1}: {lines[j]}" for j in range(excerpt_start, excerpt_end))))
           tool_rank.sort(key=lambda x: (-x[0], -x[1], x[2]))
-          constructor_re = re.compile(r"invoke-direct(?:/range)? .*LjQjup;-><init>\\(Lyia4sM;I\\)V")
+          constructor_re = re.compile(r"invoke-direct(?:/range)? .*LjQjup;-><init>\(Lyia4sM;I\\)V")
           constructor_rows = []
           for source in root.rglob("*.smali"):
               try:
@@ -420,11 +420,11 @@ jobs:
                   hi = min(method_end + 1, i + 41)
                   signature = lines[method_start].strip() if method_start >= 0 else "(unknown method)"
                   constructor_rows.append((str(source), signature, i + 1,
-                                           "\\n".join(f"{j+1}: {lines[j]}" for j in range(lo, hi))))
+                                           "\n".join(f"{j+1}: {lines[j]}" for j in range(lo, hi))))
           with (out / "JQJUP-TOOL-RENDERER-CALLERS.txt").open("w", encoding="utf-8") as f:
-              f.write(f"References to LjQjup constructor: {len(constructor_rows)}\\n")
+              f.write(f"References to LjQjup constructor: {len(constructor_rows)}\n")
               for source, signature, line, excerpt in constructor_rows:
-                  f.write(f"\\n===== {source}:{line} ({signature}) =====\\n{excerpt}\\n")
+                  f.write(f"\n===== {source}:{line} ({signature}) =====\n{excerpt}\n")
           with (out / "LOCALIZED-TOOL-INTERFACE-CALLS.txt").open("w", encoding="utf-8") as f:
               f.write("The interface calls identify composables that request the exact editor tool labels.\n")
               for distinct, count, path, methods in tool_rank:
