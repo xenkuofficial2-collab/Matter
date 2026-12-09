@@ -220,6 +220,54 @@ jobs:
           compression-level: 6
           retention-days: 14
 
+      - name: Export complete editor tool-strip candidate bundle
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          index = Path("analysis-output/EDITOR-TOOLBAR-SEARCH.md")
+          root = Path("analysis-output/jadx/sources")
+          out = Path("analysis-output/toolbar-candidates")
+          out.mkdir(parents=True, exist_ok=True)
+          if index.exists():
+              shutil.copy2(index, out / "EDITOR-TOOLBAR-SEARCH.md")
+              text = index.read_text(encoding="utf-8", errors="replace")
+              matches = re.findall(r"^## (.+?) \\(toolbar-name score: (\\d+)\\)", text, re.M)
+              copied = 0
+              for source_name, score in matches[:100]:
+                  source = Path(source_name)
+                  if not source.is_file() or source.stat().st_size > 180000:
+                      continue
+                  safe = re.sub(r"[^A-Za-z0-9_.-]", "_", source_name.replace("/", "__"))
+                  shutil.copy2(source, out / safe)
+                  copied += 1
+              (out / "BUNDLE-INFO.txt").write_text(
+                  f"Indexed candidates: {len(matches)}\\nCopied source files: {copied}\\n"
+                  "Only source candidates are included; this does not assert which file owns the toolbar.\\n",
+                  encoding="utf-8")
+          resources = Path("analysis-output/jadx/resources")
+          if resources.exists():
+              values = sorted(resources.rglob("*.xml"))
+              for source in values:
+                  if "values" not in source.parts or source.stat().st_size > 250000:
+                      continue
+                  safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(source.relative_to(resources)))
+                  shutil.copy2(source, out / ("res__" + safe))
+          print(f"Exported candidate bundle to {out}")
+          PY
+        shell: bash
+
+      - name: Upload complete editor tool-strip candidate bundle
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-editor-toolstrip-candidates
+          path: analysis-output/toolbar-candidates/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 14
+
       - name: Decode manifest and resources with Apktool
         run: |
           curl --fail --location --retry 3 \
