@@ -61,6 +61,48 @@ jobs:
           echo "JADX produced source output; exit=$JADX_EXIT (nonzero indicates individual decompilation errors, which are retained in jadx.log)."
         shell: bash
 
+      - name: Index editor toolbar candidates from JADX output
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("analysis-output/jadx")
+          out = Path("analysis-output/EDITOR-TOOLBAR-SEARCH.md")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          terms = re.compile(
+              r"toolbar|tool.?strip|tool.?bar|EditorScreenContent|"
+              r"Plugins?|Puppet|Undo|Redo|More|ToolItem|NavigationBar",
+              re.IGNORECASE,
+          )
+          files = sorted(root.rglob("*.java")) + sorted(root.rglob("*.kt"))
+          rows = ["# Editor toolbar source search", "",
+                  "Automated candidate index only; matches are not proof of the toolbar host.", ""]
+          matches = []
+          for path in files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              selected = [(i, line.strip()) for i, line in enumerate(lines, 1) if terms.search(line)]
+              if selected:
+                  score = sum(1 for _, line in selected if re.search(
+                      r"toolbar|tool.?strip|tool.?bar|EditorScreenContent|ToolItem",
+                      line, re.IGNORECASE))
+                  matches.append((score, path, selected))
+          matches.sort(key=lambda item: (-item[0], str(item[1])))
+          for score, path, selected in matches[:250]:
+              rows.append(f"## {path} (toolbar-name score: {score})")
+              for number, line in selected[:30]:
+                  rows.append(f"- L{number}: {line[:300]}")
+              rows.append("")
+          rows += ["## Search totals", "", f"- Source files scanned: {len(files)}",
+                   f"- Files with matching lines: {len(matches)}", ""]
+          out.write_text("\\n".join(rows), encoding="utf-8")
+          print(f"Wrote {out}: {len(files)} files scanned, {len(matches)} candidates")
+          PY
+
       - name: Decode manifest and resources with Apktool
         run: |
           curl --fail --location --retry 3 \
