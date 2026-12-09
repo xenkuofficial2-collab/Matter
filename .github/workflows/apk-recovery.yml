@@ -144,7 +144,7 @@ jobs:
               rows.append("")
           rows += ["## Search totals", "", f"- Source files scanned: {len(files)}",
                    f"- Files with matching lines: {len(matches)}", ""]
-          out.write_text("\\n".join(rows), encoding="utf-8")
+          out.write_text("\n".join(rows), encoding="utf-8")
           print(f"Wrote {out}: {len(files)} files scanned, {len(matches)} candidates")
           PY
 
@@ -203,9 +203,9 @@ jobs:
                           f"{j+1}: {lines[j][:500]}" for j in range(start, end))))
           hits.sort(key=lambda x: (0 if "WHNQv" in x[0] or "B1EIkXh" in x[0] else 1, x[0], x[1]))
           with (out / "FOCUSED-TOOLBAR-HITS.txt").open("w", encoding="utf-8") as f:
-              f.write(f"Source files scanned: {len(files)}\\nMatches: {len(hits)}\\n")
+              f.write(f"Source files scanned: {len(files)}\nMatches: {len(hits)}\n")
               for path, line, context in hits[:160]:
-                  f.write(f"\\n===== {path}:{line} =====\\n{context}\\n")
+                  f.write(f"\n===== {path}:{line} =====\n{context}\n")
           print(f"Focused toolbar trace: {len(files)} source files, {len(hits)} matching locations")
           PY
         shell: bash
@@ -233,7 +233,7 @@ jobs:
           if index.exists():
               shutil.copy2(index, out / "EDITOR-TOOLBAR-SEARCH.md")
               text = index.read_text(encoding="utf-8", errors="replace")
-              matches = re.findall(r"^## (.+?) \\(toolbar-name score: (\\d+)\\)", text, re.M)
+              matches = re.findall(r"^## (.+?) \(toolbar-name score: (\d+)\)", text, re.M)
               copied = 0
               for source_name, score in matches[:100]:
                   source = Path(source_name)
@@ -243,8 +243,8 @@ jobs:
                   shutil.copy2(source, out / safe)
                   copied += 1
               (out / "BUNDLE-INFO.txt").write_text(
-                  f"Indexed candidates: {len(matches)}\\nCopied source files: {copied}\\n"
-                  "Only source candidates are included; this does not assert which file owns the toolbar.\\n",
+                  f"Indexed candidates: {len(matches)}\nCopied source files: {copied}\n"
+                  "Only source candidates are included; this does not assert which file owns the toolbar.\n",
                   encoding="utf-8")
           resources = Path("analysis-output/jadx/resources")
           if resources.exists():
