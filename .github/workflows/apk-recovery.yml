@@ -397,7 +397,7 @@ jobs:
                                     tool_methods[name], "\n".join(
                                         f"{j+1}: {lines[j]}" for j in range(excerpt_start, excerpt_end))))
           tool_rank.sort(key=lambda x: (-x[0], -x[1], x[2]))
-          constructor_re = re.compile(r"invoke-direct(?:/range)? .*LjQjup;-><init>\(Lyia4sM;I\\)V")
+          constructor_re = re.compile(r"invoke-direct(?:/range)? .*LjQjup;-><init>\(Lyia4sM;I\)V")
           constructor_rows = []
           for source in root.rglob("*.smali"):
               try:
