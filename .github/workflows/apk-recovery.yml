@@ -61,6 +61,21 @@ jobs:
           echo "JADX produced source output; exit=$JADX_EXIT (nonzero indicates individual decompilation errors, which are retained in jadx.log)."
         shell: bash
 
+      - name: Targeted fallback decompilation of editor root
+        if: always()
+        run: |
+          set +e
+          JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
+          mkdir -p analysis-output/jadx-fallback
+          "$JADX" --deobf --show-bad-code --type-update-limit 100 \
+            --decompilation-mode fallback --single-class p000.WHNQv \
+            -d analysis-output/jadx-fallback recovered-input.apk \
+            2>&1 | tee analysis-output/jadx-fallback.log
+          EXIT=${PIPESTATUS[0]}
+          echo "$EXIT" > analysis-output/jadx-fallback.exit-code
+          echo "Targeted fallback JADX exit=$EXIT"
+        shell: bash
+
       - name: Index editor toolbar candidates from JADX output
         if: always()
         run: |
