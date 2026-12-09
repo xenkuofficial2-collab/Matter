@@ -50,7 +50,7 @@ jobs:
           chmod +x "$JADX"
           "$JADX" --version
           set +e
-          "$JADX" --deobf --show-bad-code --export-gradle \
+          "$JADX" --deobf --show-bad-code --type-update-limit 100 --export-gradle \
             -d analysis-output/jadx recovered-input.apk \
             2>&1 | tee analysis-output/jadx.log
           JADX_EXIT=${PIPESTATUS[0]}
