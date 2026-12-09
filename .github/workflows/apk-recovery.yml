@@ -479,6 +479,61 @@ jobs:
           compression-level: 6
           retention-days: 14
 
+      - name: Trace editor tool-strip parent call sites
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          root = Path("analysis-output/apktool")
+          out = Path("analysis-output/tool-strip-parent")
+          out.mkdir(parents=True, exist_ok=True)
+          targets = [
+              re.compile(r"LD0ZQJg0mw;->cXGPd\\("),
+              re.compile(r"LD0ZQJg0mw;->v1mQyGQ4\\("),
+              re.compile(r"Lcjmd2a;->(?:KUafst|VcEHm)"),
+          ]
+          hits = []
+          for source in root.rglob("*.smali"):
+              try:
+                  lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              indices = [i for i,line in enumerate(lines) if any(p.search(line) for p in targets)]
+              if not indices:
+                  continue
+              if source.stat().st_size <= 700000:
+                  shutil.copy2(source, out / source.name)
+              for i in indices:
+                  start_method = i
+                  while start_method >= 0 and not lines[start_method].lstrip().startswith(".method "):
+                      start_method -= 1
+                  end_method = i
+                  while end_method < len(lines) and lines[end_method].strip() != ".end method":
+                      end_method += 1
+                  lo = max(start_method, i - 90) if start_method >= 0 else max(0, i - 90)
+                  hi = min(end_method + 1, i + 91)
+                  method = lines[start_method].strip() if start_method >= 0 else "(unknown method)"
+                  hits.append((str(source), method, i + 1, "\\n".join(
+                      f"{j+1}: {lines[j]}" for j in range(lo, hi))))
+          with (out / "TOOL-STRIP-PARENT-CALLSITES.txt").open("w", encoding="utf-8") as f:
+              f.write(f"Exact cXGPd/v1mQyGQ4/enum call sites: {len(hits)}\\n")
+              for source, method, line, excerpt in hits:
+                  f.write(f"\\n===== {source}:{line} ({method}) =====\\n{excerpt}\\n")
+          print(f"Found {len(hits)} exact candidate-parent call sites")
+          PY
+        shell: bash
+
+      - name: Upload editor tool-strip parent trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-editor-toolstrip-parent
+          path: analysis-output/tool-strip-parent/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
+
       - name: Create recovery inventory
         if: always()
         run: |
