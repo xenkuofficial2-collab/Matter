@@ -360,6 +360,50 @@ jobs:
               if source.name in targets:
                   shutil.copy2(source, out / source.name)
           labels = re.compile(r"N0nmJCA3K|JAQqUD7XX|rm8qf|HoxXH95hS|lO1JCPU|bPkegG")
+          tool_methods = {
+              "N0nmJCA3K": "Edit",
+              "JAQqUD7XX": "Move",
+              "rm8qf": "Make 3D",
+              "J3Xyu": "Mask",
+              "ym2ZptJa": "Puppet",
+              "wxdj7FV5c": "Plugins",
+          }
+          tool_call = re.compile(r"Lyia4sM;->(" + "|".join(tool_methods) + r")\\(")
+          tool_rows, tool_rank = [], []
+          for source in root.rglob("*.smali"):
+              try:
+                  lines = source.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              hits = [(i, tool_call.search(line).group(1)) for i, line in enumerate(lines) if tool_call.search(line)]
+              if not hits:
+                  continue
+              methods = sorted({name for _, name in hits})
+              tool_rank.append((len(methods), len(hits), str(source), methods))
+              if len(methods) >= 2 or len(hits) >= 3:
+                  if source.stat().st_size <= 700000:
+                      shutil.copy2(source, out / ("TOOLHOST__" + source.name))
+              for i, name in hits:
+                  method_start = i
+                  while method_start >= 0 and not lines[method_start].lstrip().startswith(".method "):
+                      method_start -= 1
+                  method_end = i
+                  while method_end < len(lines) and lines[method_end].strip() != ".end method":
+                      method_end += 1
+                  excerpt_start = max(method_start, i - 70) if method_start >= 0 else max(0, i - 70)
+                  excerpt_end = min(method_end + 1, i + 71)
+                  method_sig = lines[method_start].strip() if method_start >= 0 else "(unknown method)"
+                  tool_rows.append((len(methods), str(source), method_sig, i + 1,
+                                    tool_methods[name], "\\n".join(
+                                        f"{j+1}: {lines[j]}" for j in range(excerpt_start, excerpt_end))))
+          tool_rank.sort(key=lambda x: (-x[0], -x[1], x[2]))
+          with (out / "LOCALIZED-TOOL-INTERFACE-CALLS.txt").open("w", encoding="utf-8") as f:
+              f.write("The interface calls identify composables that request the exact editor tool labels.\\n")
+              for distinct, count, path, methods in tool_rank:
+                  f.write(f"{distinct} labels / {count} calls | {','.join(tool_methods[m] for m in methods)} | {path}\\n")
+              f.write(f"\\nDetailed matching call sites: {len(tool_rows)}\\n")
+              for distinct, path, method, line, label, excerpt in tool_rows:
+                  f.write(f"\\n===== {path}:{line} label={label} method={method} =====\\n{excerpt}\\n")
           helpers = re.compile(r"LVhIZPM1;->(?:CndAFIXdM|vrK4gQ)\(")
           rows, ranks = [], []
           for source in root.rglob("*.smali"):
