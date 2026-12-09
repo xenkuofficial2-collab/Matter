@@ -360,7 +360,7 @@ jobs:
               if source.name in targets:
                   shutil.copy2(source, out / source.name)
           labels = re.compile(r"N0nmJCA3K|JAQqUD7XX|rm8qf|HoxXH95hS|lO1JCPU|bPkegG")
-          helpers = re.compile(r"LVhIZPM1;->(?:CndAFIXdM|vrK4gQ)\\(")
+          helpers = re.compile(r"LVhIZPM1;->(?:CndAFIXdM|vrK4gQ)\(")
           rows, ranks = [], []
           for source in root.rglob("*.smali"):
               try:
@@ -383,16 +383,16 @@ jobs:
                       method_end += 1
                   start, end = max(0, i - 20), min(len(lines), i + 26)
                   method = lines[method_start].strip() if method_start >= 0 else "(no method)"
-                  rows.append((str(source), method, i + 1, "\\n".join(
+                  rows.append((str(source), method, i + 1, "\n".join(
                       f"{j+1}: {lines[j]}" for j in range(start, end))))
           ranks.sort(key=lambda x: (-x[0], x[1]))
           with (out / "TOOL-LABEL-CALLSITES.txt").open("w", encoding="utf-8") as f:
-              f.write("Highest label-method reference counts by class:\\n")
+              f.write("Highest label-method reference counts by class:\n")
               for score, path in ranks[:100]:
-                  f.write(f"{score}\\t{path}\\n")
-              f.write(f"\\nCall-site excerpts: {len(rows)}\\n")
+                  f.write(f"{score}\\t{path}\n")
+              f.write(f"\nCall-site excerpts: {len(rows)}\n")
               for path, method, line, excerpt in rows:
-                  f.write(f"\\n===== {path}:{line} ({method}) =====\\n{excerpt}\\n")
+                  f.write(f"\n===== {path}:{line} ({method}) =====\n{excerpt}\n")
           print(f"Traced {len(rows)} label/helper call-site contexts across {len(ranks)} classes")
           PY
         shell: bash
