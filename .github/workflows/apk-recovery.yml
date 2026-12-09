@@ -368,7 +368,7 @@ jobs:
               "ym2ZptJa": "Puppet",
               "wxdj7FV5c": "Plugins",
           }
-          tool_call = re.compile(r"Lyia4sM;->(" + "|".join(tool_methods) + r")\\(")
+          tool_call = re.compile(r"Lyia4sM;->(" + "|".join(tool_methods) + r")\(")
           tool_rows, tool_rank = [], []
           for source in root.rglob("*.smali"):
               try:
@@ -394,16 +394,16 @@ jobs:
                   excerpt_end = min(method_end + 1, i + 71)
                   method_sig = lines[method_start].strip() if method_start >= 0 else "(unknown method)"
                   tool_rows.append((len(methods), str(source), method_sig, i + 1,
-                                    tool_methods[name], "\\n".join(
+                                    tool_methods[name], "\n".join(
                                         f"{j+1}: {lines[j]}" for j in range(excerpt_start, excerpt_end))))
           tool_rank.sort(key=lambda x: (-x[0], -x[1], x[2]))
           with (out / "LOCALIZED-TOOL-INTERFACE-CALLS.txt").open("w", encoding="utf-8") as f:
-              f.write("The interface calls identify composables that request the exact editor tool labels.\\n")
+              f.write("The interface calls identify composables that request the exact editor tool labels.\n")
               for distinct, count, path, methods in tool_rank:
-                  f.write(f"{distinct} labels / {count} calls | {','.join(tool_methods[m] for m in methods)} | {path}\\n")
-              f.write(f"\\nDetailed matching call sites: {len(tool_rows)}\\n")
+                  f.write(f"{distinct} labels / {count} calls | {','.join(tool_methods[m] for m in methods)} | {path}\n")
+              f.write(f"\nDetailed matching call sites: {len(tool_rows)}\n")
               for distinct, path, method, line, label, excerpt in tool_rows:
-                  f.write(f"\\n===== {path}:{line} label={label} method={method} =====\\n{excerpt}\\n")
+                  f.write(f"\n===== {path}:{line} label={label} method={method} =====\n{excerpt}\n")
           helpers = re.compile(r"LVhIZPM1;->(?:CndAFIXdM|vrK4gQ)\(")
           rows, ranks = [], []
           for source in root.rglob("*.smali"):
