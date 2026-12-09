@@ -534,6 +534,47 @@ jobs:
           compression-level: 6
           retention-days: 14
 
+      - name: Export editor screen owner and string mapping
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          root = Path("analysis-output/apktool")
+          out = Path("analysis-output/editor-owner-mapping")
+          out.mkdir(parents=True, exist_ok=True)
+          wanted = {
+              "B1EIkXh.smali", "WHNQv.smali", "WOD0PK40.smali",
+              "eayJpQT.smali", "Lyia4sM.smali", "jQjup.smali",
+              "VhYpNAeW.smali", "D0ZQJg0mw.smali",
+          }
+          copied = []
+          for source in root.rglob("*.smali"):
+              if source.name in wanted:
+                  destination = out / source.name
+                  shutil.copy2(source, destination)
+                  copied.append(source.name)
+          resources = root / "res"
+          for source in [resources / "values" / "strings.xml", resources / "values" / "public.xml"]:
+              if source.is_file():
+                  shutil.copy2(source, out / source.name)
+                  copied.append(source.name)
+          print("Exported: " + ", ".join(sorted(set(copied))))
+          if "B1EIkXh.smali" not in copied or "eayJpQT.smali" not in copied:
+              raise SystemExit("Editor screen owner or string provider is missing; inspect inventory before patching")
+          PY
+        shell: bash
+
+      - name: Upload editor screen owner mapping
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-editor-owner-mapping
+          path: analysis-output/editor-owner-mapping/
+          if-no-files-found: error
+          compression-level: 6
+          retention-days: 14
+
       - name: Create recovery inventory
         if: always()
         run: |
