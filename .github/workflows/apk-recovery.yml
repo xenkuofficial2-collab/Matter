@@ -148,6 +148,78 @@ jobs:
           print(f"Wrote {out}: {len(files)} files scanned, {len(matches)} candidates")
           PY
 
+      - name: Simple-mode decompilation of EditorScreenContent owner
+        if: always()
+        run: |
+          set +e
+          JADX="$(find /tmp/jadx -type f -path "*/bin/jadx" -print -quit)"
+          mkdir -p analysis-output/jadx-editor-screen-simple
+          "$JADX" --deobf --show-bad-code --type-update-limit 100 \
+            --decompilation-mode simple --single-class p000.B1EIkXh \
+            -d analysis-output/jadx-editor-screen-simple recovered-input.apk \
+            2>&1 | tee analysis-output/jadx-editor-screen-simple.log
+          EXIT=${PIPESTATUS[0]}
+          echo "$EXIT" > analysis-output/jadx-editor-screen-simple.exit-code
+          echo "Simple-mode EditorScreenContent-owner JADX exit=$EXIT"
+        shell: bash
+
+      - name: Build focused editor toolbar trace
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, shutil
+          out = Path("analysis-output/toolbar-focus")
+          out.mkdir(parents=True, exist_ok=True)
+          roots = [
+              Path("analysis-output/jadx/sources"),
+              Path("analysis-output/jadx-editor-simple/sources"),
+              Path("analysis-output/jadx-editor-screen-simple/sources"),
+              Path("analysis-output/jadx-editor-root/sources"),
+          ]
+          wanted = {"WHNQv.java", "B1EIkXh.java"}
+          for root in roots:
+              if root.exists():
+                  for name in wanted:
+                      for src in root.rglob(name):
+                          shutil.copy2(src, out / f"{root.parent.name}-{name}")
+          terms = re.compile(r'"(?:Edit|Make 3D|Move|Mask|Puppet|Undo|Redo|Plugins|More|Effects?)"|'
+                             r'ym2ZptJa|st1hL3krD|Tr69j|AiWWH8vR|v1mQyGQ4|toolbar|ToolItem',
+                             re.I)
+          files = []
+          for root in roots:
+              if root.exists():
+                  files.extend(root.rglob("*.java"))
+          hits = []
+          for path in files:
+              try:
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+              except OSError:
+                  continue
+              for i, line in enumerate(lines):
+                  if terms.search(line):
+                      start, end = max(0, i-12), min(len(lines), i+22)
+                      hits.append((str(path), i+1, "\n".join(
+                          f"{j+1}: {lines[j][:500]}" for j in range(start, end))))
+          hits.sort(key=lambda x: (0 if "WHNQv" in x[0] or "B1EIkXh" in x[0] else 1, x[0], x[1]))
+          with (out / "FOCUSED-TOOLBAR-HITS.txt").open("w", encoding="utf-8") as f:
+              f.write(f"Source files scanned: {len(files)}\\nMatches: {len(hits)}\\n")
+              for path, line, context in hits[:160]:
+                  f.write(f"\\n===== {path}:{line} =====\\n{context}\\n")
+          print(f"Focused toolbar trace: {len(files)} source files, {len(hits)} matching locations")
+          PY
+        shell: bash
+
+      - name: Upload focused editor toolbar trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keyflaw-editor-toolbar-trace
+          path: analysis-output/toolbar-focus/
+          if-no-files-found: warn
+          compression-level: 6
+          retention-days: 14
+
       - name: Decode manifest and resources with Apktool
         run: |
           curl --fail --location --retry 3 \
